@@ -38,12 +38,13 @@ var HTTPClient = &http.Client{
 func publicOnlyTransport() *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
-	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, Control: refuseInternal}).DialContext
+	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, Control: RefuseInternal}).DialContext
 	return transport
 }
 
-// refuseInternal runs on the resolved address just before each connect.
-func refuseInternal(_, address string, _ syscall.RawConn) error {
+// RefuseInternal runs on the resolved address just before each connect, as a
+// net.Dialer Control: anything not public is refused.
+func RefuseInternal(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err

@@ -6,6 +6,8 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/saeedafri/sms-be/internal/webhook"
 )
 
 // DomainChecker reads what the world says about a tenant's link domain: its
@@ -28,9 +30,13 @@ func (NetDomainChecker) TXT(ctx context.Context, host string) ([]string, error) 
 	return net.DefaultResolver.LookupTXT(ctx, host)
 }
 
+// domainDialer never connects to a loopback, private or link-local address: a
+// tenant points its own domain wherever it likes.
+var domainDialer = &net.Dialer{Timeout: 5 * time.Second, Control: webhook.RefuseInternal}
+
 // ServesHTTPS is a TLS handshake that verifies the certificate names host.
 func (NetDomainChecker) ServesHTTPS(ctx context.Context, host string) bool {
-	dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second},
+	dialer := &tls.Dialer{NetDialer: domainDialer,
 		Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, "443"))
 	if err != nil {

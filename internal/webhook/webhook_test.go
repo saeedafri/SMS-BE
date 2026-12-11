@@ -50,7 +50,7 @@ func TestOnlyPublicAddressesMayBeDialled(t *testing.T) {
 		"93.184.215.14:443":    false,
 		"[2606:4700::1]:443":   false,
 	} {
-		err := refuseInternal("tcp", address, nil)
+		err := RefuseInternal("tcp", address, nil)
 		if (err != nil) != refused {
 			t.Errorf("%s: refused = %v, want %v", address, err != nil, refused)
 		}

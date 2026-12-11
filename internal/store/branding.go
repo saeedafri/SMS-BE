@@ -67,6 +67,10 @@ func SaveBranding(ctx context.Context, pool *pgxpool.Pool, id Identity, b Brandi
 			    email_from_name=EXCLUDED.email_from_name, sms_sender_name=EXCLUDED.sms_sender_name,
 			    domain_verified_at = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
 			        EXCLUDED.custom_domain THEN tenant_branding.domain_verified_at ELSE NULL END,
+			    certificate_state = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
+			        EXCLUDED.custom_domain THEN tenant_branding.certificate_state ELSE NULL END,
+			    certificate_checked_at = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
+			        EXCLUDED.custom_domain THEN tenant_branding.certificate_checked_at ELSE NULL END,
 			    custom_domain=EXCLUDED.custom_domain, updated_at=now()
 			RETURNING `+brandingColumns,
 			id.TenantID, b.DisplayName, b.LogoURL, b.PrimaryColor, b.SecondaryColor,
@@ -84,8 +88,20 @@ func SaveBranding(ctx context.Context, pool *pgxpool.Pool, id Identity, b Brandi
 
 func MarkDomainVerified(ctx context.Context, pool *pgxpool.Pool, id Identity) error {
 	return WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE tenant_branding SET domain_verified_at = now()
+		_, err := tx.Exec(ctx, `UPDATE tenant_branding SET domain_verified_at = now(),
+			certificate_state = NULL, certificate_checked_at = NULL
 			WHERE custom_domain IS NOT NULL`)
+		return err
+	})
+}
+
+// SaveCertificateCheck records what domain served, unless the tenant has
+// since moved to another domain or lost its verification.
+func SaveCertificateCheck(ctx context.Context, pool *pgxpool.Pool, id Identity, domain, state string,
+	checkedAt time.Time) error {
+	return WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE tenant_branding SET certificate_state = $2, certificate_checked_at = $3
+			WHERE custom_domain = $1 AND domain_verified_at IS NOT NULL`, domain, state, checkedAt)
 		return err
 	})
 }

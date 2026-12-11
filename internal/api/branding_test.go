@@ -230,3 +230,60 @@ func TestBrandingPutKeepsFieldsItIsNotSent(t *testing.T) {
 		t.Errorf("null cleared the wrong fields: %v", cleared)
 	}
 }
+
+// Ask 95: once the domain is verified, branding says whether the domain serves
+// a certificate for its own name: pending until it does, failed when it still
+// does not 72 hours after verification, issued when it does.
+func TestCertificateStateFollowsWhatTheDomainServes(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	dns := &fakeDomains{txt: map[string][]string{}}
+	h.server.Domains = dns
+	tenant := h.newAccount("owner")
+	domain := uniqueDomain()
+	read := func(res response) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal(res.Body, &out); err != nil || res.Code != 200 {
+			t.Fatalf("%d %s", res.Code, res.Body)
+		}
+		return out
+	}
+
+	put := read(h.do(http.MethodPut, "/v1/branding", tenant.Token, brandBody(domain)))
+	if _, shown := put["certificateState"]; shown {
+		t.Fatalf("an unverified domain has a certificate state: %v", put)
+	}
+	token := put["dnsRecord"].(map[string]any)["value"].(string)
+	h.server.TXT = func(context.Context, string) ([]string, error) { return []string{token}, nil }
+
+	verified := read(h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil))
+	if verified["certificateState"] != "pending" || verified["certificateCheckedAt"] == nil {
+		t.Fatalf("verified, not serving = %v, want pending with a check time", verified)
+	}
+	dns.https = true
+	if got := read(h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil)); got["certificateState"] != "issued" {
+		t.Fatalf("serving = %v, want issued", got)
+	}
+
+	dns.https = false
+	if _, err := h.admin.Exec(context.Background(), `UPDATE tenant_branding
+		SET domain_verified_at = now() - interval '73 hours', certificate_checked_at = now() - interval '73 hours'
+		WHERE tenant_id = $1`, tenant.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil)); got["certificateState"] != "failed" {
+		t.Fatalf("not serving 73 h after verification = %v, want failed", got)
+	}
+
+	changed := read(h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"customDomain": uniqueDomain()}))
+	if _, shown := changed["certificateState"]; shown {
+		t.Errorf("a changed domain kept the old one's certificate state: %v", changed)
+	}
+	var stored *string
+	_ = h.admin.QueryRow(context.Background(), `SELECT certificate_state FROM tenant_branding WHERE tenant_id = $1`,
+		tenant.TenantID).Scan(&stored)
+	if stored != nil {
+		t.Errorf("the stored certificate state survived a domain change: %s", *stored)
+	}
+}

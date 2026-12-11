@@ -61,6 +61,16 @@ func brandingOut(b store.Branding, found bool) map[string]any {
 		"primaryColor": b.PrimaryColor, "secondaryColor": b.SecondaryColor, "supportEmail": b.SupportEmail,
 		"customDomain": b.CustomDomain, "domainVerified": verified, "domainVerifiedAt": b.DomainVerifiedAt,
 		"emailFromName": b.EmailFromName, "smsSenderName": b.SMSSenderName}
+	if verified {
+		state := "pending"
+		if b.CertificateState != nil {
+			state = *b.CertificateState
+		}
+		out["certificateState"] = state
+		if b.CertificateCheckedAt != nil {
+			out["certificateCheckedAt"] = b.CertificateCheckedAt
+		}
+	}
 	if found && b.CustomDomain != nil && !verified {
 		out["dnsRecord"] = map[string]string{"type": "TXT", "name": "_relay-verify." + *b.CustomDomain,
 			"value": "relay-verify=" + b.DomainToken}
@@ -91,7 +101,40 @@ func (s *Server) getBranding(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "an unexpected error occurred")
 		return
 	}
+	s.checkCertificate(r.Context(), identity, &b)
 	writeJSON(w, http.StatusOK, brandingOut(b, found))
+}
+
+// checkCertificate reads, at most every 10 minutes (daily once issued), whether
+// the verified domain serves a certificate for its own name. Nothing here
+// issues one: a domain still without one 72 hours after verification is failed.
+// ponytail: runs inline on GET; move to a worker if GET latency matters.
+func (s *Server) checkCertificate(ctx context.Context, identity store.Identity, b *store.Branding) {
+	if b.CustomDomain == nil || b.DomainVerifiedAt == nil {
+		return
+	}
+	if checked := b.CertificateCheckedAt; checked != nil {
+		age := time.Since(*checked)
+		issued := b.CertificateState != nil && *b.CertificateState == "issued"
+		if age < 10*time.Minute || issued && age < 24*time.Hour {
+			return
+		}
+	}
+	dial, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	state := "pending"
+	switch {
+	case s.domainChecker().ServesHTTPS(dial, *b.CustomDomain):
+		state = "issued"
+	case time.Since(*b.DomainVerifiedAt) > 72*time.Hour:
+		state = "failed"
+	}
+	now := time.Now()
+	if err := store.SaveCertificateCheck(ctx, s.DB, identity, *b.CustomDomain, state, now); err != nil {
+		s.Logger.Error("save certificate check", "error", err.Error())
+		return
+	}
+	b.CertificateState, b.CertificateCheckedAt = &state, &now
 }
 
 func trimmed(p *string) *string {
@@ -250,7 +293,8 @@ func (s *Server) verifyBrandingDomain(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			now := time.Now()
-			b.DomainVerifiedAt = &now
+			b.DomainVerifiedAt, b.CertificateState, b.CertificateCheckedAt = &now, nil, nil
+			s.checkCertificate(r.Context(), identity, &b)
 			writeJSON(w, http.StatusOK, brandingOut(b, true))
 			return
 		}
