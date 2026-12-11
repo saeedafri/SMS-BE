@@ -348,6 +348,12 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 	// Paged so a million-contact list never has to fit in memory at once, and
 	// resumed from where a pause stopped rather than from the top.
 	cursor := campaign.DispatchCursor
+	// A campaign that is already 'sending' is being resumed after the process
+	// running it died. The cursor is saved after each page, so the page that
+	// was in flight is read again — and some of it may already have gone out.
+	// Its recipients who have a message are skipped: a crash may leave someone
+	// unsent (their hold expires back), never sent twice.
+	resumedAfterCrash := campaign.Status == "sending"
 	// Recipients still owed to this instalment. Unused for an ordinary campaign.
 	dripLeft := 0
 	if campaign.Dripping() {
@@ -398,6 +404,12 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 		// it: the instalment is a slice of the LIST, so a recipient the cap
 		// withheld still used up their place in it.
 		dripLeft -= len(contacts)
+		if resumedAfterCrash {
+			resumedAfterCrash = false
+			if contacts, err = s.notYetMessaged(ctx, identity, campaign, batch.sender.Country, contacts); err != nil {
+				return sent, failed, err
+			}
+		}
 
 		// The ceiling, applied before anyone is priced or held for. A withheld
 		// recipient gets no message row, no wallet hold and no error code —
@@ -561,6 +573,49 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 	}
 	s.campaignStatusChanged(ctx, identity, campaign.ID)
 	return sent, failed, nil
+}
+
+// notYetMessaged drops the contacts the campaign has already sent to.
+func (s *Service) notYetMessaged(ctx context.Context, identity store.Identity,
+	campaign store.Campaign, country string, contacts []store.Contact) ([]store.Contact, error) {
+
+	since := time.Time{}
+	if campaign.SendStartedAt != nil {
+		since = *campaign.SendStartedAt
+	}
+	recipients := make([]string, 0, 2*len(contacts))
+	for _, contact := range contacts {
+		recipients = append(recipients, recipientOf(contact, country)...)
+	}
+	messaged, err := store.AlreadyMessaged(ctx, s.ClickHouse, identity.TenantID, campaign.ID, since, recipients)
+	if err != nil {
+		return nil, err
+	}
+	kept := contacts[:0:0]
+	for _, contact := range contacts {
+		sent := false
+		for _, recipient := range recipientOf(contact, country) {
+			sent = sent || messaged[recipient]
+		}
+		if !sent {
+			kept = append(kept, contact)
+		}
+	}
+	return kept, nil
+}
+
+// recipientOf is what a contact's message row records them as: the number as
+// the send path normalises it, and the address.
+func recipientOf(contact store.Contact, country string) []string {
+	msisdn, valid := audience.NormaliseMsisdn(contact.Msisdn, country)
+	if !valid {
+		msisdn, _ = audience.NormaliseE164(contact.Msisdn)
+	}
+	out := []string{msisdn}
+	if contact.Email != nil && *contact.Email != "" {
+		out = append(out, *contact.Email)
+	}
+	return out
 }
 
 // recordWithheld writes down a page's withheld contacts on the path that

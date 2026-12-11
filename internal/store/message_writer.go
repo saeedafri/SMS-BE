@@ -268,3 +268,39 @@ func WriteMessages(ctx context.Context, w *MessageWriter, conn driver.Conn, writ
 	}
 	return InsertMessageRefs(ctx, conn, write.Refs)
 }
+
+// AlreadyMessaged reports which of these recipients — numbers or addresses —
+// already have a message in the campaign since it started sending.
+func AlreadyMessaged(ctx context.Context, conn driver.Conn, tenantID, campaignID uuid.UUID,
+	since time.Time, recipients []string) (map[string]bool, error) {
+
+	found := map[string]bool{}
+	if len(recipients) == 0 {
+		return found, nil
+	}
+	args := []any{tenantID, since, campaignID}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(recipients)), ",")
+	for _, recipient := range recipients {
+		args = append(args, recipient)
+	}
+	for _, recipient := range recipients {
+		args = append(args, recipient)
+	}
+	rows, err := conn.Query(ctx, `
+		SELECT DISTINCT msisdn, ifNull(email, '') FROM messages
+		WHERE tenant_id = ? AND created_at >= ? AND campaign_id = ?
+		  AND (msisdn IN (`+marks+`) OR email IN (`+marks+`))`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: already messaged: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var msisdn, email string
+		if err := rows.Scan(&msisdn, &email); err != nil {
+			return nil, err
+		}
+		found[msisdn], found[email] = true, true
+	}
+	delete(found, "")
+	return found, rows.Err()
+}
