@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/saeedafri/sms-be/internal/store"
@@ -70,6 +71,15 @@ func ReconcileStuckCampaigns(ctx context.Context, tenants, db *pgxpool.Pool,
 			continue
 		}
 		for _, campaign := range stuck {
+			// A process that can fan campaigns out in the background resumes a
+			// stuck one from its cursor instead: landing it would call a
+			// campaign "sent" with most of its list never reached.
+			if resumer := resumerOf(notifier); resumer != nil {
+				if resumer.ContinueCampaign(ctx, tenantID, campaign.ID) {
+					landed++
+				}
+				continue
+			}
 			counts, err := store.CountCampaignMessages(ctx, clickhouse, tenantID, campaign.ID)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("campaign %s: %w", campaign.ID, err))
@@ -90,4 +100,18 @@ func ReconcileStuckCampaigns(ctx context.Context, tenants, db *pgxpool.Pool,
 		}
 	}
 	return landed, errors.Join(failures...)
+}
+
+// CampaignResumer continues a campaign another process left 'sending'.
+type CampaignResumer interface {
+	ContinueCampaign(ctx context.Context, tenantID, campaignID uuid.UUID) bool
+}
+
+func resumerOf(notifiers []CampaignNotifier) CampaignResumer {
+	for _, n := range notifiers {
+		if resumer, ok := n.(CampaignResumer); ok {
+			return resumer
+		}
+	}
+	return nil
 }

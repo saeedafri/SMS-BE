@@ -141,6 +141,8 @@ type SMPPBind struct {
 type pendingSubmit struct {
 	waiter    chan pdu.PDU
 	messageID string
+	tenantID  string
+	createdAt time.Time
 	// ref is the operator's id for segment one, when this is a later segment.
 	ref string
 	// late is set once the send path stopped waiting. The response is then
@@ -387,7 +389,8 @@ func (b *SMPPBind) handle(p pdu.PDU) (pdu.PDU, bool) {
 
 // lateOutcome turns a response nobody was waiting for into the message's outcome.
 func (b *SMPPBind) lateOutcome(entry *pendingSubmit, resp pdu.PDU) LateSubmit {
-	outcome := LateSubmit{MessageID: entry.messageID, Carrier: b.config.Carrier}
+	outcome := LateSubmit{MessageID: entry.messageID, TenantID: entry.tenantID,
+		CreatedAt: entry.createdAt, Carrier: b.config.Carrier}
 	ok, isResp := resp.(*pdu.SubmitSMResp)
 	if !isResp || ok.CommandStatus != data.ESME_ROK {
 		outcome.ErrorCode = fmt.Sprintf("0x%08X", uint32(resp.GetHeader().CommandStatus))
@@ -465,7 +468,7 @@ func (b *SMPPBind) submitOne(ctx context.Context, s Submission) *Receipt {
 	}
 	ref := ""
 	for i, part := range parts {
-		resp, sent, err := b.exchange(ctx, part, s.Priority, s.MessageID, ref)
+		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref)
 		switch {
 		case err != nil && !sent:
 			go b.sendLater(s, parts[i:], ref)
@@ -502,7 +505,7 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 		}
 	}()
 	for _, part := range parts {
-		resp, sent, err := b.exchange(ctx, part, s.Priority, s.MessageID, ref)
+		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref)
 		if err != nil && sent {
 			// Sent and unanswered: handle reports the late response.
 			return
@@ -511,13 +514,13 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 			// Never sent, and now never will be on this bind: it closed, or the
 			// window passed. Refused at cost 0, so the hold does not wait forever
 			// for a receipt that cannot come.
-			b.events.LateSubmit(LateSubmit{MessageID: s.MessageID, Carrier: b.config.Carrier,
+			b.events.LateSubmit(LateSubmit{MessageID: s.MessageID, TenantID: s.TenantID, CreatedAt: s.CreatedAt, Carrier: b.config.Carrier,
 				ErrorCode: "NO_OPERATOR_BIND"})
 			return
 		}
 		ok, isResp := resp.(*pdu.SubmitSMResp)
 		if !isResp || ok.CommandStatus != data.ESME_ROK {
-			b.events.LateSubmit(LateSubmit{MessageID: s.MessageID, Carrier: b.config.Carrier,
+			b.events.LateSubmit(LateSubmit{MessageID: s.MessageID, TenantID: s.TenantID, CreatedAt: s.CreatedAt, Carrier: b.config.Carrier,
 				ErrorCode: fmt.Sprintf("0x%08X", uint32(resp.GetHeader().CommandStatus))})
 			return
 		}
@@ -525,18 +528,18 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 			ref = ok.MessageID
 		}
 	}
-	b.events.LateSubmit(LateSubmit{MessageID: s.MessageID, Carrier: b.config.Carrier,
+	b.events.LateSubmit(LateSubmit{MessageID: s.MessageID, TenantID: s.TenantID, CreatedAt: s.CreatedAt, Carrier: b.config.Carrier,
 		Accepted: true, CarrierRef: ref})
 }
 
 // exchange waits for room, writes one submit_sm and waits for its response.
 // sent reports whether the submit reached the socket: a wait that ends first is
 // not a submit, and a timeout after writing is not a refusal.
-func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, priority bool,
-	messageID, ref string) (resp pdu.PDU, sent bool, err error) {
+func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, s Submission,
+	ref string) (resp pdu.PDU, sent bool, err error) {
 
 	tokens := b.priorityTokens
-	if !priority {
+	if !s.Priority {
 		tokens = b.bulkTokens
 		select {
 		case b.bulkWindow <- struct{}{}:
@@ -557,8 +560,8 @@ func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, priority bo
 		return nil, false, ctx.Err()
 	}
 
-	entry := &pendingSubmit{waiter: make(chan pdu.PDU, 1), messageID: messageID,
-		ref: ref, since: time.Now()}
+	entry := &pendingSubmit{waiter: make(chan pdu.PDU, 1), messageID: s.MessageID,
+		tenantID: s.TenantID, createdAt: s.CreatedAt, ref: ref, since: time.Now()}
 	part.AssignSequenceNumber()
 	seq := part.GetSequenceNumber()
 	b.pending.Store(seq, entry)
@@ -583,6 +586,44 @@ func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, priority bo
 	default:
 	}
 	return nil, true, errNoSubmitResp
+}
+
+// throttleBackoff is the first wait after an operator says it is throttled or
+// its queue is full; it doubles per attempt up to throttleBackoffMax, and the
+// message is refused after throttleRetries. Variables so a test can shorten them.
+var (
+	throttleBackoff    = 250 * time.Millisecond
+	throttleBackoffMax = 4 * time.Second
+	throttleRetries    = 6
+)
+
+// exchangeThrottled is exchange, retried while the operator answers
+// ESME_RTHROTTLED or ESME_RMSGQFUL.
+//
+// Both mean "not now", not "no": the operator took nothing, so sending again is
+// not a duplicate. They used to be recorded as a carrier refusal — the message
+// failed and its hold was released — which turned every burst over an
+// operator's rate into failures the customer saw.
+func (b *SMPPBind) exchangeThrottled(ctx context.Context, part *pdu.SubmitSM, s Submission,
+	ref string) (pdu.PDU, bool, error) {
+
+	wait := throttleBackoff
+	for attempt := 0; ; attempt++ {
+		resp, sent, err := b.exchange(ctx, part, s, ref)
+		if err != nil || attempt == throttleRetries {
+			return resp, sent, err
+		}
+		status := resp.GetHeader().CommandStatus
+		if status != data.ESME_RTHROTTLED && status != data.ESME_RMSGQFUL {
+			return resp, sent, err
+		}
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return resp, sent, err
+		}
+		wait = min(2*wait, throttleBackoffMax)
+	}
 }
 
 // smppParts builds the submit_sm PDUs for one message: GSM 03.38 when every

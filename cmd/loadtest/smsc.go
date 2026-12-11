@@ -20,9 +20,10 @@ import (
 // submitted it while that bind lives, else on any live bind, else once one
 // binds again, as an operator queues receipts for a system id.
 type operator struct {
-	tps      int
-	dlrDelay time.Duration
-	failPct  float64
+	tps       int
+	dlrDelay  time.Duration
+	respDelay time.Duration
+	failPct   float64
 
 	binds       atomic.Int64
 	submits     atomic.Int64
@@ -61,12 +62,16 @@ func (s *session) send(p pdu.PDU) bool {
 
 const throttled = 0x58 // ESME_RTHROTTLED
 
-func startOperator(addr string, tps int, dlrDelay time.Duration, failPct float64) (*operator, net.Listener, error) {
+func startOperator(addr string, tps int, dlrDelay, respDelay time.Duration, failPct float64) (*operator, net.Listener, error) {
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, nil, err
 	}
-	o := &operator{tps: tps, dlrDelay: dlrDelay, failPct: failPct, sessions: map[*session]string{}}
+	o := &operator{tps: tps, dlrDelay: dlrDelay, respDelay: respDelay, failPct: failPct,
+		sessions: map[*session]string{}}
+	// Ids unique across runs, as an operator's are: a receipt must never match
+	// a reference an earlier run left behind.
+	o.nextID.Store(uint64(time.Now().UnixMicro()))
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -155,7 +160,11 @@ func (o *operator) serve(conn net.Conn) {
 			o.submits.Add(1)
 			id := o.nextID.Add(1)
 			resp.MessageID = fmt.Sprint(id)
-			s.send(resp)
+			if o.respDelay > 0 {
+				time.AfterFunc(o.respDelay, func() { s.send(resp) })
+			} else {
+				s.send(resp)
+			}
 			receipt, delivered := o.receipt(id, v.DestAddr, v.SourceAddr)
 			if !delivered {
 				o.undelivered.Add(1)

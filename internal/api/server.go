@@ -129,6 +129,17 @@ type Server struct {
 	DLTChain        []string
 	SMPPEnvironment string
 
+	// Writer gathers every ClickHouse message write into large inserts, and
+	// Settler applies delivery reports in batches through it. Both nil until
+	// StartSettlement, which tests mostly never call: then each write and each
+	// settlement goes straight through, as before.
+	runner   *campaignRunner
+	webhooks *webhookPool
+
+	Writer         *store.MessageWriter
+	Settler        *sending.Settler
+	stopSettlement func()
+
 	// RCS holds the RCS operator accounts from rcs_connections, in the same
 	// environment as SMPP. Unused while RCSCarrier comes from the environment.
 	RCS *connector.RCSRouter

@@ -321,6 +321,7 @@ func (s *Server) CreateWebhookEndpoint(ctx context.Context, request gen.CreateWe
 	if err != nil {
 		return nil, err
 	}
+	s.forgetWebhooks(identity.TenantID)
 	created := toWebhook(hook)
 	return gen.CreateWebhookEndpoint201JSONResponse(gen.WebhookEndpointCreated{
 		Id: created.Id, Environment: created.Environment, Url: created.Url,
@@ -371,6 +372,7 @@ func (s *Server) UpdateWebhookEndpoint(ctx context.Context, request gen.UpdateWe
 		return gen.UpdateWebhookEndpoint404JSONResponse(errorBody("not_found", "No such endpoint.")), nil
 	}
 	hook, err := store.UpdateWebhook(ctx, s.DB, identity, hookID, nil, events, status)
+	s.forgetWebhooks(identity.TenantID)
 	if errors.Is(err, store.ErrNotFound) {
 		return gen.UpdateWebhookEndpoint404JSONResponse(errorBody("not_found", "No such endpoint.")), nil
 	}
@@ -394,6 +396,7 @@ func (s *Server) DeleteWebhookEndpoint(ctx context.Context, request gen.DeleteWe
 		return gen.DeleteWebhookEndpoint404JSONResponse(errorBody("not_found", "No such endpoint.")), nil
 	}
 	err := store.DeleteWebhook(ctx, s.DB, identity, hookID)
+	s.forgetWebhooks(identity.TenantID)
 	if errors.Is(err, store.ErrNotFound) {
 		return gen.DeleteWebhookEndpoint404JSONResponse(errorBody("not_found", "No such endpoint.")), nil
 	}

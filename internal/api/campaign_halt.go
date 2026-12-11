@@ -162,6 +162,9 @@ func (s *Server) ResumeCampaign(ctx context.Context, request gen.ResumeCampaignR
 func (s *Server) resumeDispatch(ctx context.Context, identity store.Identity,
 	campaign store.Campaign) {
 
+	if s.launchInBackground(identity, campaign) {
+		return
+	}
 	service := s.sendingService(ctx)
 	if service == nil {
 		return

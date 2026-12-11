@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -323,17 +324,29 @@ func ListContactsAfter(ctx context.Context, pool *pgxpool.Pool, id Identity,
 		return nil, "", err
 	}
 
+	// Only the conditions that apply are written into the statement. A
+	// "$3 IS NULL OR (created_at, id) < ($3, $4)" form let Postgres cache one
+	// generic plan that cannot use the cursor as an index bound, so every page
+	// re-read the list from its top and a deep page of a large list cost
+	// hundreds of milliseconds — quadratic over a whole campaign.
+	query := `SELECT ` + contactColumns + ` FROM contacts c WHERE true` + reachableOnChannel
+	args := []any{listID, channels}
+	if listID != nil {
+		query += ` AND EXISTS (SELECT 1 FROM contact_list_members m
+		                       WHERE m.contact_id = c.id AND m.list_id = $1)`
+	} else {
+		query += ` AND $1::uuid IS NULL` // a one-time filter: keeps $1 typed
+	}
+	if cursorTime != nil {
+		query += ` AND (c.created_at, c.id) < ($3::timestamptz, $4::uuid)`
+		args = append(args, *cursorTime, *cursorID)
+	}
+	args = append(args, limit+1)
+	query += ` ORDER BY c.created_at DESC, c.id DESC LIMIT $` + strconv.Itoa(len(args))
+
 	var contacts []Contact
 	err = WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `
-			SELECT `+contactColumns+` FROM contacts c
-			WHERE ($1::uuid IS NULL OR EXISTS (
-			        SELECT 1 FROM contact_list_members m
-			        WHERE m.contact_id = c.id AND m.list_id = $1))
-			  AND ($3::timestamptz IS NULL OR (c.created_at, c.id) < ($3, $4))`+
-			reachableOnChannel+`
-			ORDER BY c.created_at DESC, c.id DESC
-			LIMIT $5`, listID, channels, cursorTime, cursorID, limit+1)
+		rows, err := tx.Query(ctx, query, args...)
 		if err != nil {
 			return err
 		}

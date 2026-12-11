@@ -93,18 +93,14 @@ func (s *Service) ApplyLateSubmit(ctx context.Context, late connector.LateSubmit
 	if err != nil {
 		return nil
 	}
-	tenantID, err := store.FindMessageTenant(ctx, s.ClickHouse, messageID)
-	if err != nil {
-		return nil
-	}
-	identity := store.Identity{TenantID: tenantID}
-	current, err := store.LoadMessageState(ctx, s.ClickHouse, tenantID, messageID)
+	current, err := s.lateSubmitted(ctx, late, messageID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	identity := store.Identity{TenantID: current.TenantID}
 	from := messaging.State(current.Status)
 	if from != messaging.StateQueued && from != messaging.StateSubmitted {
 		return nil
@@ -139,6 +135,30 @@ func (s *Service) ApplyLateSubmit(ctx context.Context, late connector.LateSubmit
 	}
 	s.campaignProgressed(ctx, identity, record.CampaignID)
 	return nil
+}
+
+// lateSubmitted reads the message a late outcome is for: by primary key from
+// what the bind echoed back, or — for a submit that carried no key — by
+// searching every tenant's messages for its id, which reads the whole table.
+func (s *Service) lateSubmitted(ctx context.Context, late connector.LateSubmit,
+	messageID uuid.UUID) (store.MessageRecord, error) {
+
+	if tenantID, err := uuid.Parse(late.TenantID); err == nil && !late.CreatedAt.IsZero() {
+		found, err := store.LoadMessageStates(ctx, s.ClickHouse, []store.MessageKey{{
+			TenantID: tenantID, ID: messageID, CreatedAt: late.CreatedAt}})
+		if err != nil {
+			return store.MessageRecord{}, err
+		}
+		if record, ok := found[messageID]; ok {
+			return record, nil
+		}
+		return store.MessageRecord{}, store.ErrNotFound
+	}
+	tenantID, err := store.FindMessageTenant(ctx, s.ClickHouse, messageID)
+	if err != nil {
+		return store.MessageRecord{}, store.ErrNotFound
+	}
+	return store.LoadMessageState(ctx, s.ClickHouse, tenantID, messageID)
 }
 
 func carrierRefSpellings(ref string) []string {

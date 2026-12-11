@@ -1,0 +1,125 @@
+package sending_test
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/saeedafri/sms-be/internal/connector"
+	"github.com/saeedafri/sms-be/internal/sending"
+	"github.com/saeedafri/sms-be/internal/store"
+)
+
+// seedSubmitted writes a campaign message the way the send path does — queued,
+// then accepted with its operator id — events and, withRef, the ref.
+func (f *fixture) seedSubmitted(campaign uuid.UUID, carrier, ref string, withRef bool) uuid.UUID {
+	f.t.Helper()
+	ctx := context.Background()
+	id, now := uuid.New(), time.Now().UTC()
+	queued := store.MessageRecord{TenantID: f.identity.TenantID, ID: id, Channel: "SMS", Country: "IN",
+		SenderHeader: "SENDCO", Msisdn: "919876543210", Status: "queued", FraudFlag: "none",
+		Segments: 1, CostMinor: 12, Currency: "INR", Carrier: carrier, CampaignID: &campaign,
+		CreatedAt: now, UpdatedAt: now, Version: 1}
+	accepted := queued
+	accepted.Status, accepted.CarrierRef, accepted.Version = "accepted", &ref, 2
+	write := store.MessageWrite{
+		Records: []store.MessageRecord{queued, accepted},
+		Events: []store.MessageEvent{
+			{TenantID: f.identity.TenantID, MessageID: id, CampaignID: &campaign, ToState: "queued", OccurredAt: now},
+			{TenantID: f.identity.TenantID, MessageID: id, CampaignID: &campaign, FromState: "queued",
+				ToState: "accepted", OccurredAt: now},
+		},
+	}
+	if withRef {
+		write.Refs = []store.MessageRef{{Key: store.RefKey(carrier, ref), TenantID: f.identity.TenantID,
+			MessageID: id, CreatedAt: now}}
+	}
+	if err := store.WriteMessages(ctx, nil, f.service.ClickHouse, write); err != nil {
+		f.t.Fatalf("seed: %v", err)
+	}
+	return id
+}
+
+func (f *fixture) startSettler() *sending.Settler {
+	f.t.Helper()
+	settler := sending.NewSettler(func(context.Context) (*sending.Service, error) {
+		return f.service, nil
+	}, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { settler.Run(ctx); close(done) }()
+	f.t.Cleanup(func() { stop(); <-done })
+	return settler
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Receipts are settled in a batch off the bind's read loop. A failed one
+// releases its hold once, however many times the operator repeats it, and the
+// campaign's counts follow every transition.
+func TestTheSettlerSettlesABatchAndReleasesEachHoldOnce(t *testing.T) {
+	f := newFixture(t)
+	// Operator ids are unique, and so are these: a fixed one would find the
+	// reference an earlier run of this test left behind.
+	campaign, one, two := uuid.New(), uuid.NewString(), uuid.NewString()
+	delivered := f.seedSubmitted(campaign, "AIRTEL", one, true)
+	failed := f.seedSubmitted(campaign, "AIRTEL", two, true)
+	before := f.balance()
+
+	settler := f.startSettler()
+	settler.Receipt("airtel", connector.DeliveryReport{CarrierRef: one, Delivered: true, Stat: "DELIVRD"})
+	for range 3 { // the operator repeats itself
+		settler.Receipt("AIRTEL", connector.DeliveryReport{CarrierRef: two, ErrorCode: "UNDELIV:001", Stat: "UNDELIV"})
+	}
+	waitFor(t, "both receipts settled", func() bool { return settler.Settled.Load() >= 2 })
+	time.Sleep(300 * time.Millisecond) // any repeat that would wrongly settle again has had its batch
+
+	if got := f.message(delivered).Status; got != "delivered" {
+		t.Errorf("delivered message is %s", got)
+	}
+	if got := f.message(failed); got.Status != "undelivered" || got.CostMinor != 0 {
+		t.Errorf("failed message is %s at %d, want undelivered at 0", got.Status, got.CostMinor)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Errorf("released %d, want one hold of 12", released)
+	}
+	if settled := settler.Settled.Load(); settled != 2 {
+		t.Errorf("settled %d transitions, want 2", settled)
+	}
+	counts, err := store.CountCampaignMessages(context.Background(), f.service.ClickHouse, f.identity.TenantID, campaign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.Delivered != 1 || counts.Failed != 1 || counts.Queued != 0 || counts.Sent != 0 {
+		t.Errorf("counts %+v, want 1 delivered, 1 failed and nothing queued or sent", counts)
+	}
+}
+
+// The lost-receipt bug: an operator that answers faster than the send path
+// writes its submit response used to have its receipt dropped without a word,
+// leaving a delivered message to be expired and refunded. The receipt now
+// waits for its message.
+func TestAReceiptThatBeatsItsMessageWaitsForIt(t *testing.T) {
+	f := newFixture(t)
+	settler, ref := f.startSettler(), uuid.NewString()
+	settler.Receipt("JIO", connector.DeliveryReport{CarrierRef: ref, Delivered: true, Stat: "DELIVRD"})
+	time.Sleep(1500 * time.Millisecond) // the receipt has missed at least once
+	id := f.seedSubmitted(uuid.New(), "JIO", ref, true)
+	waitFor(t, "the early receipt to settle", func() bool { return f.message(id).Status == "delivered" })
+	if unmatched := settler.Unmatched.Load(); unmatched != 0 {
+		t.Errorf("%d receipts given up on", unmatched)
+	}
+}

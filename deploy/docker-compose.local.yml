@@ -25,3 +25,7 @@ services:
     image: relay-local-api:latest
     build: ./local/release
     env_file: !override ./local/api.env
+    environment:
+      PPROF_ADDR: 0.0.0.0:6060
+    ports:
+      - "127.0.0.1:6060:6060"

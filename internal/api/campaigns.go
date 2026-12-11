@@ -510,7 +510,10 @@ func (s *Server) CreateCampaign(ctx context.Context, request gen.CreateCampaignR
 		return nil, err
 	}
 
-	if service != nil && created.Status == "queued" {
+	// In the background where there is a runner: the response says 'queued'
+	// and the campaign's counts and status move as it sends. Without one (tests)
+	// it is sent here, inside the request, as before.
+	if service != nil && created.Status == "queued" && !s.launchInBackground(identity, created) {
 		if _, _, err := service.LaunchCampaign(ctx, identity, created); err != nil {
 			return nil, err
 		}
@@ -718,7 +721,8 @@ func (s *Server) rawSendingService(ctx context.Context) *sending.Service {
 		Carriers: s.Carriers, Logger: s.Logger, Hot: s.Hot, Settled: s.MessageSettled, DND: s.DND,
 		Notifier: s, Redis: s.Redis, Async: s.runAsync, LinkBaseURL: s.LinkBaseURL,
 		Channels: s.channelDisposition, ApprovedLinkCountries: s.ApprovedLinkCountries,
-		AppBaseURL: s.AppBaseURL, APIBaseURL: s.LinkBaseURL, EmailEvents: s.EmailEventWebhook}
+		AppBaseURL: s.AppBaseURL, APIBaseURL: s.LinkBaseURL, EmailEvents: s.EmailEventWebhook,
+		Writer: s.Writer, Settler: s.Settler}
 }
 
 // StartSendCoalescer turns on batching for the transactional send API. Called
@@ -735,6 +739,43 @@ func (s *Server) StartSendCoalescer() {
 func (s *Server) StopSendCoalescer() {
 	if s.Sends != nil {
 		s.Sends.Stop()
+	}
+}
+
+// StartSettlement starts the shared ClickHouse writer and the settler that
+// applies delivery reports through it. Called once at startup, before binds
+// can deliver receipts.
+func (s *Server) StartSettlement() {
+	writerCtx, stopWriter := context.WithCancel(context.Background())
+	settlerCtx, stopSettler := context.WithCancel(context.Background())
+	s.Writer = store.NewMessageWriter(s.clickhouse, 100*time.Millisecond, 50_000)
+	writerDone := make(chan struct{})
+	go func() { s.Writer.Run(writerCtx); close(writerDone) }()
+	s.Settler = sending.NewSettler(func(ctx context.Context) (*sending.Service, error) {
+		service := s.rawSendingService(ctx)
+		if service == nil {
+			return nil, errClickHouseUnavailable
+		}
+		service.Settler = nil // the settler's own service settles directly
+		return service, nil
+	}, s.Logger)
+	settlerDone := make(chan struct{})
+	go func() { s.Settler.Run(settlerCtx); close(settlerDone) }()
+	// Settler first: what it settles on the way out is written by the writer.
+	s.stopSettlement = func() {
+		stopSettler()
+		<-settlerDone
+		stopWriter()
+		<-writerDone
+	}
+}
+
+// StopSettlement settles the receipts already queued and writes what is
+// waiting, then returns. After the HTTP server and the binds have stopped, so
+// nothing new arrives behind them.
+func (s *Server) StopSettlement() {
+	if s.stopSettlement != nil {
+		s.stopSettlement()
 	}
 }
 

@@ -330,7 +330,7 @@ func closeRoute(operator client, route string, connections []string) error {
 // dropTenant deletes the tenant's Postgres rows and its ClickHouse messages.
 // The wallet ledger is append-only, so its trigger is switched off for the
 // delete inside one transaction, as the test harness does.
-func dropTenant(ctx context.Context, admin *pgxpool.Pool, ch clickhouse, t tenant) error {
+func dropTenant(ctx context.Context, admin *pgxpool.Pool, t tenant) error {
 	tx, err := admin.Begin(ctx)
 	if err != nil {
 		return err
@@ -352,9 +352,16 @@ func dropTenant(ctx context.Context, admin *pgxpool.Pool, ch clickhouse, t tenan
 	if _, err := admin.Exec(ctx, `VACUUM FULL contacts, contact_list_members`); err != nil {
 		return err
 	}
-	for _, table := range []string{"messages", "message_events", "message_rollup_hourly"} {
-		if _, err := ch.query(fmt.Sprintf("ALTER TABLE %s DELETE WHERE tenant_id = '%s' SETTINGS mutations_sync = 1",
-			table, t.ID)); err != nil {
+	return nil
+}
+
+// truncateClickHouse empties the message tables. The local stack holds nothing
+// but load-test traffic, and one TRUNCATE is far cheaper than a delete mutation
+// per tenant over millions of rows.
+func truncateClickHouse(ch clickhouse) error {
+	for _, table := range []string{"messages", "message_events", "message_rollup_hourly",
+		"campaign_counts", "message_refs"} {
+		if _, err := ch.query("TRUNCATE TABLE IF EXISTS " + table); err != nil {
 			return err
 		}
 	}

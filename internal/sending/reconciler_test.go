@@ -61,7 +61,7 @@ func TestReconcilerExpiresSilentMessagesAndRefunds(t *testing.T) {
 	visible := false
 	for attempt := 0; attempt < 25 && !visible; attempt++ {
 		stale, err := store.FindStaleMessages(context.Background(),
-			f.service.ClickHouse, time.Now().UTC(), 200)
+			f.service.ClickHouse, time.Now().UTC(), 6*time.Hour, 200)
 		if err != nil {
 			t.Fatalf("find stale: %v", err)
 		}

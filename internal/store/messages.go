@@ -139,8 +139,11 @@ func InsertMessages(ctx context.Context, conn driver.Conn, records []MessageReco
 
 // MessageEvent is one entry in the append-only transition log.
 type MessageEvent struct {
-	TenantID   uuid.UUID
-	MessageID  uuid.UUID
+	TenantID  uuid.UUID
+	MessageID uuid.UUID
+	// CampaignID is set on a campaign's messages; the campaign's live counts
+	// are summed from these events (campaign_counts).
+	CampaignID *uuid.UUID
 	FromState  string
 	ToState    string
 	ErrorCode  *string
@@ -152,13 +155,14 @@ func InsertMessageEvents(ctx context.Context, conn driver.Conn, events []Message
 	if len(events) == 0 {
 		return nil
 	}
-	batch, err := conn.PrepareBatch(ctx, `INSERT INTO message_events`)
+	batch, err := conn.PrepareBatch(ctx, `INSERT INTO message_events
+		(tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id)`)
 	if err != nil {
 		return fmt.Errorf("store: prepare event batch: %w", err)
 	}
 	for _, event := range events {
 		if err := batch.Append(event.TenantID, event.MessageID, event.FromState,
-			event.ToState, event.ErrorCode, event.Detail, event.OccurredAt); err != nil {
+			event.ToState, event.ErrorCode, event.Detail, event.OccurredAt, event.CampaignID); err != nil {
 			return fmt.Errorf("store: append event: %w", err)
 		}
 	}
@@ -317,17 +321,27 @@ func LoadMessageState(ctx context.Context, conn driver.Conn, tenantID, messageID
 	// settled, and — worse — a second webhook for the same message could no
 	// longer find it, because carrier_ref is the only key an Airtel callback
 	// carries.
-	err := conn.QueryRow(ctx, `
-		SELECT id, status, segments, cost_minor, currency, campaign_id,
+	err := scanMessageState(conn.QueryRow(ctx, `
+		SELECT `+messageStateColumns+`
+		FROM messages FINAL WHERE tenant_id = ? AND id = ?`,
+		tenantID, messageID), &record)
+	if err != nil {
+		return MessageRecord{}, ErrNotFound
+	}
+	record.TenantID = tenantID
+	return record, nil
+}
+
+const messageStateColumns = `id, status, segments, cost_minor, currency, campaign_id,
 		       campaign_name, journey_id, journey_name, channel, country, sender_header, template_id,
 		       msisdn, email, route_id, carrier_ref, carrier, delivered_channel,
 		       created_at, sent_at, delivered_at, read_at, sent_by_kind, sent_by_id,
 		       error_code, error_class, version, rendered_text, otp, dlr_stat, dlr_err,
 		       dlr_submitted_at, dlr_done_at, dlr_received_at, dlr_raw, simulated, fallback_reason,
-		       provider_billing
-		FROM messages FINAL WHERE tenant_id = ? AND id = ?`,
-		tenantID, messageID,
-	).Scan(&record.ID, &record.Status, &record.Segments, &record.CostMinor,
+		       provider_billing, tenant_id`
+
+func scanMessageState(row interface{ Scan(...any) error }, record *MessageRecord) error {
+	return row.Scan(&record.ID, &record.Status, &record.Segments, &record.CostMinor,
 		&record.Currency, &record.CampaignID, &record.CampaignName,
 		&record.JourneyID, &record.JourneyName,
 		&record.Channel, &record.Country, &record.SenderHeader, &record.TemplateID,
@@ -337,12 +351,71 @@ func LoadMessageState(ctx context.Context, conn driver.Conn, tenantID, messageID
 		&record.ErrorCode, &record.ErrorClass, &record.Version, &record.RenderedText,
 		&record.OTP, &record.DLRStat, &record.DLRErr, &record.DLRSubmittedAt,
 		&record.DLRDoneAt, &record.DLRReceivedAt, &record.DLRRaw, &record.Simulated,
-		&record.FallbackReason, &record.ProviderBilling)
-	if err != nil {
-		return MessageRecord{}, ErrNotFound
+		&record.FallbackReason, &record.ProviderBilling, &record.TenantID)
+}
+
+// MessageKey is a message's full sort key: enough to read it by primary key
+// rather than by scanning its tenant's history.
+type MessageKey struct {
+	TenantID  uuid.UUID
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// LoadMessageStates reads many messages' current versions in one query, by
+// primary key. LoadMessageState names only tenant and id, and with the table
+// sorted by (tenant_id, created_at, id) that reads every row the tenant has:
+// about 28,000 rows per receipt in a measured run, growing with the tenant.
+func LoadMessageStates(ctx context.Context, conn driver.Conn, keys []MessageKey) (map[uuid.UUID]MessageRecord, error) {
+	out := map[uuid.UUID]MessageRecord{}
+	if len(keys) == 0 {
+		return out, nil
 	}
-	record.TenantID = tenantID
-	return record, nil
+	tuples := make([]string, len(keys))
+	earliest, latest := keys[0].CreatedAt, keys[0].CreatedAt
+	for i, key := range keys {
+		// Only uuids and formatted times go into the statement.
+		tuples[i] = fmt.Sprintf("('%s', %s, '%s')", key.TenantID, clickhouseMillis(key.CreatedAt), key.ID)
+		earliest, latest = minTime(earliest, key.CreatedAt), maxTime(latest, key.CreatedAt)
+	}
+	// The bounds are written out to the millisecond: a bound time.Time is sent
+	// to the second, which cut off every row in the batch's last second.
+	rows, err := conn.Query(ctx, `
+		SELECT `+messageStateColumns+`
+		FROM messages FINAL
+		WHERE created_at BETWEEN `+clickhouseMillis(earliest)+` AND `+clickhouseMillis(latest)+`
+		  AND (tenant_id, created_at, id) IN (`+strings.Join(tuples, ",")+`)`)
+	if err != nil {
+		return nil, fmt.Errorf("store: load message states: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var record MessageRecord
+		if err := scanMessageState(rows, &record); err != nil {
+			return nil, fmt.Errorf("store: scan message state: %w", err)
+		}
+		out[record.ID] = record
+	}
+	return out, rows.Err()
+}
+
+// clickhouseMillis is a DateTime64(3) literal for t.
+func clickhouseMillis(t time.Time) string {
+	return "toDateTime64('" + t.UTC().Format("2006-01-02 15:04:05.000") + "', 3, 'UTC')"
+}
+
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // deliveredChannelColumn is delivered_channel for display, with rows written
@@ -436,16 +509,24 @@ func InsertRollups(ctx context.Context, conn driver.Conn, rows []RollupRow) erro
 // tenant: the reconciler is a system process, not a request, and a tenant whose
 // carrier went silent is precisely the tenant who cannot ask for their money
 // back themselves.
+//
+// Only messages created within lookback of the cutoff are read. Unbounded, this
+// read every row of every tenant through FINAL every fifteen minutes; at
+// crores of messages a day that is the whole table, every time. Each run looks
+// back further than the run interval, so nothing falls between two runs; a
+// reconciler that was down for longer than lookback leaves the older ones for
+// a run with a longer one.
 func FindStaleMessages(ctx context.Context, conn driver.Conn,
-	olderThan time.Time, limit int) ([]MessageRecord, error) {
+	olderThan time.Time, lookback time.Duration, limit int) ([]MessageRecord, error) {
 
 	rows, err := conn.Query(ctx, `
 		SELECT tenant_id, id, status, segments, cost_minor, currency, campaign_id,
 		       channel, country, sender_header, msisdn, created_at, version
 		FROM messages FINAL
-		WHERE status IN ('submitted', 'accepted') AND updated_at < ?
+		WHERE created_at >= ? AND created_at < ?
+		  AND status IN ('queued', 'submitted', 'accepted') AND updated_at < ?
 		ORDER BY updated_at ASC
-		LIMIT ?`, olderThan, limit)
+		LIMIT ?`, olderThan.Add(-lookback), olderThan, olderThan, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: find stale messages: %w", err)
 	}
@@ -477,32 +558,18 @@ type CampaignCounts struct {
 
 // CountCampaignMessages groups a campaign's messages by contract status.
 //
-// It reads the raw messages table rather than the hourly rollup because the
-// rollup is keyed by the hour a transition happened: a message that went
-// queued then delivered contributes a row to both, so summing the rollup would
-// count it twice. FINAL on the message rows gives one row per message.
+// Read from campaign_counts, which sums every transition's +1 and -1 as its
+// event is written. Counting the message rows themselves (FINAL, one row per
+// message) read the tenant's whole history on every poll, because messages are
+// sorted by tenant and time, not by campaign.
 func CountCampaignMessages(ctx context.Context, conn driver.Conn, tenantID,
 	campaignID uuid.UUID) (CampaignCounts, error) {
 
-	rows, err := conn.Query(ctx, `
-		SELECT status, count() FROM messages FINAL
-		WHERE tenant_id = ? AND campaign_id = ?
-		GROUP BY status`, tenantID, campaignID)
+	counts, err := CountCampaignMessagesForPage(ctx, conn, tenantID, []uuid.UUID{campaignID})
 	if err != nil {
-		return CampaignCounts{}, fmt.Errorf("store: count campaign messages: %w", err)
+		return CampaignCounts{}, err
 	}
-	defer rows.Close()
-
-	var counts CampaignCounts
-	for rows.Next() {
-		var status string
-		var total uint64
-		if err := rows.Scan(&status, &total); err != nil {
-			return CampaignCounts{}, fmt.Errorf("store: scan campaign count: %w", err)
-		}
-		counts.addTo(status, int(total))
-	}
-	return counts, rows.Err()
+	return counts[campaignID], nil
 }
 
 // addTo folds one internal state into its contract bucket.
@@ -547,7 +614,7 @@ func CountCampaignMessagesForPage(ctx context.Context, conn driver.Conn,
 		return out, nil
 	}
 	rows, err := conn.Query(ctx, `
-		SELECT campaign_id, status, count() FROM messages FINAL
+		SELECT campaign_id, status, sum(delta) FROM campaign_counts
 		WHERE tenant_id = ? AND campaign_id IN (?)
 		GROUP BY campaign_id, status`, tenantID, campaignIDs)
 	if err != nil {
@@ -557,7 +624,7 @@ func CountCampaignMessagesForPage(ctx context.Context, conn driver.Conn,
 	for rows.Next() {
 		var campaignID uuid.UUID
 		var status string
-		var total uint64
+		var total int64
 		if err := rows.Scan(&campaignID, &status, &total); err != nil {
 			return nil, fmt.Errorf("store: scan campaign page count: %w", err)
 		}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"strconv"
@@ -55,6 +56,14 @@ func (n liveCampaignNotifier) CampaignProgressed(ctx context.Context, tenantID, 
 	}
 }
 
+// ContinueCampaign makes the stuck-campaign sweep resume rather than land.
+func (n liveCampaignNotifier) ContinueCampaign(ctx context.Context, tenantID, campaignID uuid.UUID) bool {
+	if server := n.server.Load(); server != nil {
+		return server.ContinueCampaign(ctx, tenantID, campaignID)
+	}
+	return false
+}
+
 func main() {
 	if err := run(); err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
@@ -68,6 +77,15 @@ func run() error {
 		return err
 	}
 	logger := telemetry.NewLogger(cfg.LogLevel)
+
+	// Profiling for load tests, never on unless asked for. A separate mux on its
+	// own address, so nothing of it is reachable through the public listener.
+	if addr := os.Getenv("PPROF_ADDR"); addr != "" {
+		profiles := http.NewServeMux()
+		profiles.HandleFunc("/debug/pprof/", pprof.Index)
+		profiles.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		go func() { logger.Warn("pprof stopped", "error", http.ListenAndServe(addr, profiles)) }()
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -156,6 +174,9 @@ func run() error {
 				}
 				drainer := &sending.Service{DB: pool, ClickHouse: conn, Connector: sandbox,
 					Settled: messageSettled, Notifier: notifier}
+				if server := liveServer.Load(); server != nil {
+					drainer.Settler, drainer.Writer = server.Settler, server.Writer
+				}
 				applied, err := drainer.DrainSandboxReports(ctx)
 				if err != nil {
 					clickhouse.Drop()
@@ -178,7 +199,10 @@ func run() error {
 				}
 				reconciler := &sending.Service{DB: pool, ClickHouse: conn, Logger: logger,
 					Settled: messageSettled, Notifier: notifier}
-				expired, err := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, 1000)
+				if server := liveServer.Load(); server != nil {
+					reconciler.Settler, reconciler.Writer = server.Settler, server.Writer
+				}
+				expired, err := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, 50_000)
 				if err != nil {
 					clickhouse.Drop()
 				}
@@ -376,6 +400,14 @@ func run() error {
 	// instead of that many round trips each. Callers still wait for their own
 	// real outcome; nothing is deferred and nothing is acknowledged early.
 	apiServer.StartSendCoalescer()
+	// Delivery reports are settled in batches by one goroutine, and every
+	// message write goes through one writer. Started before the binds are
+	// dialled, so no receipt arrives with nowhere to go.
+	apiServer.StartSettlement()
+	// Campaigns fan out in the background, side by side.
+	apiServer.StartCampaignRunner(cfg.CampaignConcurrency)
+	// Message webhooks go out on a fixed set of workers.
+	apiServer.StartWebhookWorkers(32)
 
 	// Said at every boot, because "rotate the seeded password" is exactly the
 	// kind of task that stays open forever when nothing mentions it again.
@@ -392,6 +424,11 @@ func run() error {
 	// from one without, and a minute of SMS after every deploy would be handed to
 	// the sandbox, marked delivered and charged.
 	logger.Info(apiServer.BootSMPP(ctx))
+	// After the binds: a campaign the last process left half-sent continues from
+	// its cursor now, not when the stuck-campaign sweep next notices it.
+	if resumed, err := apiServer.ResumeOrphanedCampaigns(ctx); resumed > 0 || err != nil {
+		logger.Info("resumed campaigns left sending", "count", resumed, "error", err)
+	}
 
 	// Then keeps the binds in step with the console once a minute: a new
 	// connection goes live within a minute and a failed dial is retried without
@@ -468,6 +505,12 @@ func run() error {
 	// drained. A batch in flight has money held against it and messages already
 	// recorded; abandoning it there is the one shutdown that loses something.
 	apiServer.StopSendCoalescer()
+	// Binds first: once they are closed no receipt can arrive, and the ones
+	// already acknowledged are all in the settler's queue to be drained.
+	if apiServer.SMPP != nil {
+		apiServer.SMPP.Sync(nil, connector.SMPPEvents{}, apiServer.SMPP.Configured())
+	}
+	apiServer.StopSettlement()
 	return err
 }
 

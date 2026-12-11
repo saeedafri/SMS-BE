@@ -1,0 +1,261 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
+)
+
+// MessageRef ties an operator's own id for a message back to the message: the
+// only thing a delivery receipt names. Key is "<CARRIER>:<operator id>".
+type MessageRef struct {
+	Key       string
+	TenantID  uuid.UUID
+	MessageID uuid.UUID
+	CreatedAt time.Time
+}
+
+// RefKey is the lookup key for an operator's id. Operators number messages
+// independently, so the carrier is part of the key: Airtel and Jio can both
+// issue 4471902.
+func RefKey(carrier, ref string) string { return carrier + ":" + ref }
+
+// MessageWrite is everything one sender wants written for its messages.
+type MessageWrite struct {
+	Records []MessageRecord
+	Events  []MessageEvent
+	Rollups []RollupRow
+	Refs    []MessageRef
+}
+
+func (w MessageWrite) empty() bool {
+	return len(w.Records)+len(w.Events)+len(w.Rollups)+len(w.Refs) == 0
+}
+
+// MessageWriter gathers the message writes of every campaign, send and receipt
+// in the process into a few large ClickHouse inserts.
+//
+// Each page and each receipt used to insert its own three parts. At thousands
+// of messages a second that is thousands of tiny parts a second, and the
+// merges rewriting them used more CPU than the sends: 6,568 parts for 30,000
+// rows in one measured run. Gathered here, it is one part per table per flush.
+//
+// Write returns once its rows are durable, so callers keep the guarantee they
+// had: nothing is submitted before its queued row exists, and a receipt is not
+// acknowledged as settled before its row is written. Refs are written after the
+// rows they point at, so a receipt that finds its ref always finds its row.
+type MessageWriter struct {
+	conn     func(context.Context) (driver.Conn, error)
+	requests chan writeRequest
+	interval time.Duration
+	maxRows  int
+}
+
+type writeRequest struct {
+	write MessageWrite
+	done  chan error
+}
+
+// NewMessageWriter writes through conn, flushing every interval or once
+// maxRows are waiting, whichever comes first.
+func NewMessageWriter(conn func(context.Context) (driver.Conn, error),
+	interval time.Duration, maxRows int) *MessageWriter {
+
+	return &MessageWriter{conn: conn, requests: make(chan writeRequest, 4096),
+		interval: interval, maxRows: maxRows}
+}
+
+// Write queues the rows and waits until they are written.
+func (w *MessageWriter) Write(ctx context.Context, write MessageWrite) error {
+	if write.empty() {
+		return nil
+	}
+	request := writeRequest{write: write, done: make(chan error, 1)}
+	select {
+	case w.requests <- request:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case err := <-request.done:
+		return err
+	case <-ctx.Done():
+		// The rows are still written: the caller only stopped waiting.
+		return ctx.Err()
+	}
+}
+
+// Run flushes until ctx ends, then writes what is still waiting and returns.
+func (w *MessageWriter) Run(ctx context.Context) {
+	var pending []writeRequest
+	rows := 0
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	flush := func() {
+		if len(pending) == 0 {
+			return
+		}
+		err := w.flush(context.WithoutCancel(ctx), pending)
+		for _, request := range pending {
+			request.done <- err
+		}
+		pending, rows = nil, 0
+	}
+	for {
+		select {
+		case request := <-w.requests:
+			if len(pending) == 0 {
+				timer.Reset(w.interval)
+			}
+			pending = append(pending, request)
+			rows += len(request.write.Records) + len(request.write.Events)
+			if rows >= w.maxRows {
+				timer.Stop()
+				flush()
+			}
+		case <-timer.C:
+			flush()
+		case <-ctx.Done():
+			for {
+				select {
+				case request := <-w.requests:
+					pending = append(pending, request)
+				default:
+					flush()
+					return
+				}
+			}
+		}
+	}
+}
+
+func (w *MessageWriter) flush(ctx context.Context, pending []writeRequest) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	conn, err := w.conn(ctx)
+	if err != nil {
+		return err
+	}
+	var all MessageWrite
+	for _, request := range pending {
+		all.Records = append(all.Records, request.write.Records...)
+		all.Events = append(all.Events, request.write.Events...)
+		all.Rollups = append(all.Rollups, request.write.Rollups...)
+		all.Refs = append(all.Refs, request.write.Refs...)
+	}
+	if err := InsertMessages(ctx, conn, all.Records); err != nil {
+		return err
+	}
+	if err := InsertMessageEvents(ctx, conn, all.Events); err != nil {
+		return err
+	}
+	if err := InsertRollups(ctx, conn, SumRollups(all.Rollups)); err != nil {
+		return err
+	}
+	return InsertMessageRefs(ctx, conn, all.Refs)
+}
+
+// SumRollups folds rollup rows that share a key into one. The table sums them
+// anyway; folding first sends one row per hour and status instead of one per
+// message.
+func SumRollups(rows []RollupRow) []RollupRow {
+	type key struct {
+		tenant                             uuid.UUID
+		hour                               time.Time
+		channel, country, status, currency string
+	}
+	index := map[key]int{}
+	var out []RollupRow
+	for _, row := range rows {
+		k := key{row.TenantID, row.Hour, row.Channel, row.Country, row.Status, row.Currency}
+		if i, ok := index[k]; ok {
+			out[i].MessageCount += row.MessageCount
+			out[i].SegmentCount += row.SegmentCount
+			out[i].CostMinor += row.CostMinor
+			continue
+		}
+		index[k] = len(out)
+		out = append(out, row)
+	}
+	return out
+}
+
+// InsertMessageRefs records operators' ids for their messages.
+func InsertMessageRefs(ctx context.Context, conn driver.Conn, refs []MessageRef) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	batch, err := conn.PrepareBatch(ctx, `INSERT INTO message_refs (key, tenant_id, message_id, created_at)`)
+	if err != nil {
+		return fmt.Errorf("store: prepare ref batch: %w", err)
+	}
+	for _, ref := range refs {
+		if err := batch.Append(ref.Key, ref.TenantID, ref.MessageID, ref.CreatedAt); err != nil {
+			return fmt.Errorf("store: append ref: %w", err)
+		}
+	}
+	if err := batch.Send(); err != nil {
+		return fmt.Errorf("store: send ref batch: %w", err)
+	}
+	return nil
+}
+
+// FindMessageRefs resolves operators' ids in one round trip. Keys that match
+// nothing are absent from the result.
+func FindMessageRefs(ctx context.Context, conn driver.Conn, keys []string) (map[string]MessageRef, error) {
+	found := map[string]MessageRef{}
+	if len(keys) == 0 {
+		return found, nil
+	}
+	// One placeholder per key: a bound slice is sent as a single array, which
+	// IN compares against as one value and matches nothing. Keys are operator
+	// data, so they are bound, never spliced in.
+	args := make([]any, len(keys))
+	for i, key := range keys {
+		args[i] = key
+	}
+	rows, err := conn.Query(ctx, `SELECT key, tenant_id, message_id, created_at
+		FROM message_refs WHERE key IN (`+strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: find refs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref MessageRef
+		if err := rows.Scan(&ref.Key, &ref.TenantID, &ref.MessageID, &ref.CreatedAt); err != nil {
+			return nil, fmt.Errorf("store: scan ref: %w", err)
+		}
+		found[ref.Key] = ref
+	}
+	return found, rows.Err()
+}
+
+// errNoWriter is returned by WriteMessages's callers when neither a writer nor
+// a connection is available.
+var errNoWriter = errors.New("store: no ClickHouse writer")
+
+// WriteMessages writes through w when there is one and straight to conn when
+// not — tests and one-off tools write directly.
+func WriteMessages(ctx context.Context, w *MessageWriter, conn driver.Conn, write MessageWrite) error {
+	if w != nil {
+		return w.Write(ctx, write)
+	}
+	if conn == nil {
+		return errNoWriter
+	}
+	if err := InsertMessages(ctx, conn, write.Records); err != nil {
+		return err
+	}
+	if err := InsertMessageEvents(ctx, conn, write.Events); err != nil {
+		return err
+	}
+	if err := InsertRollups(ctx, conn, SumRollups(write.Rollups)); err != nil {
+		return err
+	}
+	return InsertMessageRefs(ctx, conn, write.Refs)
+}

@@ -3,6 +3,7 @@ package sending
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -96,7 +97,9 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 		return 0, 0, 0, err
 	}
 
-	now := time.Now().UTC()
+	// To the millisecond ClickHouse keeps, so the time a late outcome echoes
+	// back is the row's own sort key.
+	now := time.Now().UTC().Truncate(time.Millisecond)
 	paused, err := s.emailPaused(ctx, identity, context.sender.Channel)
 	if err != nil {
 		return 0, 0, 0, err
@@ -302,6 +305,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 		} else {
 			submissions = append(submissions, connector.Submission{
 				MessageID: plan.messageID.String(), Msisdn: plan.msisdn,
+				TenantID: identity.TenantID.String(), CreatedAt: now,
 				Sender:  context.sender.Header,
 				Body:    plan.message.text(context.sender.Channel),
 				Channel: context.sender.Channel, Country: context.sender.Country,
@@ -451,13 +455,37 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 func (s *Service) writeBatch(ctx context.Context, records []store.MessageRecord,
 	events []store.MessageEvent, rollups []store.RollupRow) error {
 
-	if err := store.InsertMessages(ctx, s.ClickHouse, records); err != nil {
-		return err
+	// Every event carries its message's campaign: the campaign's live counts
+	// are summed from them.
+	campaigns := make(map[uuid.UUID]*uuid.UUID, len(records))
+	for _, record := range records {
+		campaigns[record.ID] = record.CampaignID
 	}
-	if err := store.InsertMessageEvents(ctx, s.ClickHouse, events); err != nil {
-		return err
+	for i := range events {
+		if events[i].CampaignID == nil {
+			events[i].CampaignID = campaigns[events[i].MessageID]
+		}
 	}
-	return store.InsertRollups(ctx, s.ClickHouse, rollups)
+	return store.WriteMessages(ctx, s.Writer, s.ClickHouse,
+		store.MessageWrite{Records: records, Events: events, Rollups: rollups, Refs: refsFor(records)})
+}
+
+// refsFor records the operator's id of every message an operator has just
+// accepted, so its receipt can find it. Written in the same flush as the rows
+// and after them: a receipt that finds its ref always finds the accepted row.
+func refsFor(records []store.MessageRecord) []store.MessageRef {
+	var refs []store.MessageRef
+	for _, record := range records {
+		if record.Status != string(messaging.StateAccepted) || record.CarrierRef == nil ||
+			*record.CarrierRef == "" || record.Carrier == "" {
+			continue
+		}
+		refs = append(refs, store.MessageRef{
+			Key:      store.RefKey(strings.ToUpper(record.Carrier), *record.CarrierRef),
+			TenantID: record.TenantID, MessageID: record.ID, CreatedAt: record.CreatedAt,
+		})
+	}
+	return refs
 }
 
 // batchContext is everything identical across a campaign's recipients,

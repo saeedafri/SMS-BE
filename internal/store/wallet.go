@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -893,4 +895,59 @@ type InvoiceLine struct {
 	Quantity    int64
 	UnitMinor   int64
 	AmountMinor int64
+}
+
+// TenantLedgerEntry is a ledger entry and the tenant whose wallet it moves.
+type TenantLedgerEntry struct {
+	TenantID uuid.UUID
+	Entry    LedgerEntry
+}
+
+// AppendLedgerEntries writes entries for many tenants in ONE transaction: all
+// of them or none. A batch of receipts releases holds on several wallets, and
+// a retry after a partial write would release the ones that landed twice.
+// Wallets are locked in tenant order, so two batches cannot deadlock.
+func AppendLedgerEntries(ctx context.Context, pool *pgxpool.Pool, entries []TenantLedgerEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	sorted := append([]TenantLedgerEntry{}, entries...)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].TenantID.String() < sorted[j].TenantID.String()
+	})
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("store: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, e := range sorted {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, e.TenantID.String()); err != nil {
+			return fmt.Errorf("store: set tenant scope: %w", err)
+		}
+		// A tenant deleted since it sent has no wallet to credit: its entry is
+		// skipped rather than allowed to fail every other tenant's in the batch.
+		// ClickHouse keeps a deleted tenant's messages for months, so this is a
+		// standing case, not a race.
+		if _, err := tx.Exec(ctx, `SAVEPOINT entry`); err != nil {
+			return err
+		}
+		if _, err := appendLedgerInTx(ctx, tx, Identity{TenantID: e.TenantID}, e.Entry); err != nil {
+			if !TenantGone(err) {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT entry`); err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("store: commit: %w", err)
+	}
+	return nil
+}
+
+// TenantGone reports a write refused because its tenant no longer exists.
+func TenantGone(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }

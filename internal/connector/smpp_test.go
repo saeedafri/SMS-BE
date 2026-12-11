@@ -29,6 +29,8 @@ type fakeSMSC struct {
 	refuse  bool
 	// respondAfter delays every submit_sm_resp, to play a slow operator.
 	respondAfter time.Duration
+	// throttleFirst answers that many submits ESME_RTHROTTLED before accepting.
+	throttleFirst int
 }
 
 func startFakeSMSC(t *testing.T) *fakeSMSC {
@@ -95,6 +97,17 @@ func (f *fakeSMSC) serve(conn net.Conn) {
 			}
 
 			resp := v.GetResponse().(*pdu.SubmitSMResp)
+			f.mu.Lock()
+			throttle := f.throttleFirst > 0
+			if throttle {
+				f.throttleFirst--
+			}
+			f.mu.Unlock()
+			if throttle {
+				resp.CommandStatus = 0x00000058 // ESME_RTHROTTLED
+				write(resp)
+				continue
+			}
 			if refuse {
 				resp.CommandStatus = 0x00000045 // ESME_RSUBMITFAIL
 				write(resp)
@@ -390,5 +403,26 @@ func TestChangingAConnectionsAddressMovesItsBind(t *testing.T) {
 	if o, n := len(oldSMSC.sent()), len(newSMSC.sent()); o != 1 || n != 1 {
 		t.Errorf("old SMSC saw %d submits, new saw %d; want 1 and 1 — the edited "+
 			"connection must send on its new address only", o, n)
+	}
+}
+
+// An operator that says "throttled" has taken nothing: the message waits and
+// goes again, rather than being failed and refunded as a carrier refusal.
+func TestAThrottledSubmitIsRetriedNotRefused(t *testing.T) {
+	throttleBackoff = 10 * time.Millisecond
+	t.Cleanup(func() { throttleBackoff = 250 * time.Millisecond })
+	smsc := startFakeSMSC(t)
+	smsc.throttleFirst = 2
+	bind, _ := dialFake(t, smsc, nil)
+	receipts, err := bind.Submit(context.Background(), []Submission{{MessageID: "m1",
+		Msisdn: "+919876543210", Sender: "RELAYS", Body: "hello", Channel: "SMS", Country: "IN"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(receipts) != 1 || !receipts[0].Accepted || receipts[0].ErrorCode != "" {
+		t.Fatalf("receipts %+v, want one accepted after two throttles", receipts)
+	}
+	if submits := len(smsc.sent()); submits != 3 {
+		t.Errorf("operator saw %d submits, want 3 (two throttled, one accepted)", submits)
 	}
 }

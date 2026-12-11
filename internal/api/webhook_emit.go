@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ import (
 func (s *Server) emitWebhookEvent(ctx context.Context, identity store.Identity,
 	eventType string, data any) {
 
-	hooks, err := store.ListWebhooks(ctx, s.DB, identity, nil)
+	hooks, err := s.webhookEndpoints(ctx, identity)
 	if err != nil {
 		s.Logger.Warn("webhook fan-out skipped — endpoints unreadable",
 			"event", eventType, "error", err)
@@ -203,14 +204,126 @@ func (s *Server) MessageSettled(_ context.Context, identity store.Identity, reco
 		"errorCode": record.ErrorCode, "errorClass": record.ErrorClass,
 		"deliveredAt": record.DeliveredAt, "updatedAt": record.UpdatedAt,
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
+	deliver := func(ctx context.Context) {
 		// The same object the message log returns for this message, so a
 		// handler can branch on layer and retryable without a second call.
 		if event == "message.failed" {
 			data["failure"] = messageFailure(s.failureRules(ctx), record)
 		}
 		s.emitWebhookEvent(ctx, identity, event, data)
-	}()
+	}
+	pool := s.webhooks
+	if pool == nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			deliver(ctx)
+		}()
+		return
+	}
+	select {
+	case pool.jobs <- deliver:
+	default:
+		// Every worker busy and the queue full: a customer's endpoint is slow
+		// and the receipts behind it must not wait for it. Parked as a retry,
+		// which the retry worker delivers in a minute.
+		go s.parkWebhook(identity, event, data)
+	}
+}
+
+// webhookPool delivers message webhooks on a fixed number of workers, and
+// keeps each tenant's endpoints in memory.
+//
+// One goroutine and one endpoint query per settled message was fine at a few a
+// second. At thousands a second it is thousands of Postgres queries and, the
+// moment one customer's endpoint slows down, an unbounded pile of goroutines
+// each holding a thirty-second request open.
+type webhookPool struct {
+	jobs chan func(context.Context)
+
+	mu        sync.Mutex
+	endpoints map[uuid.UUID]cachedEndpoints
+}
+
+type cachedEndpoints struct {
+	hooks []store.WebhookEndpoint
+	read  time.Time
+}
+
+// webhookEndpointsFor is how long a tenant's endpoint list is reused. Every
+// change made through this API forgets it at once; the expiry only bounds an
+// edit made some other way.
+const webhookEndpointsFor = time.Minute
+
+// StartWebhookWorkers delivers message webhooks on workers goroutines.
+func (s *Server) StartWebhookWorkers(workers int) {
+	pool := &webhookPool{jobs: make(chan func(context.Context), 20_000),
+		endpoints: map[uuid.UUID]cachedEndpoints{}}
+	for range workers {
+		go func() {
+			for job := range pool.jobs {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				job(ctx)
+				cancel()
+			}
+		}()
+	}
+	s.webhooks = pool
+}
+
+func (s *Server) webhookEndpoints(ctx context.Context, identity store.Identity) ([]store.WebhookEndpoint, error) {
+	pool := s.webhooks
+	if pool == nil {
+		return store.ListWebhooks(ctx, s.DB, identity, nil)
+	}
+	pool.mu.Lock()
+	cached, ok := pool.endpoints[identity.TenantID]
+	pool.mu.Unlock()
+	if ok && time.Since(cached.read) < webhookEndpointsFor {
+		return cached.hooks, nil
+	}
+	hooks, err := store.ListWebhooks(ctx, s.DB, identity, nil)
+	if err != nil {
+		return nil, err
+	}
+	pool.mu.Lock()
+	pool.endpoints[identity.TenantID] = cachedEndpoints{hooks: hooks, read: time.Now()}
+	pool.mu.Unlock()
+	return hooks, nil
+}
+
+// forgetWebhooks drops a tenant's cached endpoints after they changed.
+func (s *Server) forgetWebhooks(tenantID uuid.UUID) {
+	if pool := s.webhooks; pool != nil {
+		pool.mu.Lock()
+		delete(pool.endpoints, tenantID)
+		pool.mu.Unlock()
+	}
+}
+
+// parkWebhook records an event the workers had no room for as a retry on each
+// endpoint that wants it, so it is delivered late rather than not at all.
+func (s *Server) parkWebhook(identity store.Identity, event string, data map[string]any) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	hooks, err := s.webhookEndpoints(ctx, identity)
+	if err != nil {
+		s.Logger.Error("webhook event lost — endpoints unreadable", "event", event, "error", err)
+		return
+	}
+	payload, err := json.Marshal(map[string]any{"id": uuid.New(), "type": event,
+		"createdAt": s.now().UTC(), "event": event, "data": data})
+	if err != nil {
+		return
+	}
+	for _, hook := range hooks {
+		if hook.Status != "enabled" || !oneOf(event, hook.SubscribedEvents) || hook.SealedSecret == nil {
+			continue
+		}
+		if err := store.ScheduleWebhookRetry(ctx, s.DB, identity, hook.ID, event, payload, 1,
+			s.now().Add(time.Minute)); err != nil {
+			s.Logger.Error("webhook event lost — could not be parked", "event", event,
+				"endpoint", hook.ID, "error", err)
+		}
+	}
 }

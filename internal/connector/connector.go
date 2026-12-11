@@ -23,6 +23,10 @@ type Submission struct {
 	UnsubscribeURL string
 
 	MessageID string
+	// TenantID and CreatedAt are echoed back on a LateSubmit, so its message
+	// can be read by primary key instead of searched for across every tenant.
+	TenantID  string
+	CreatedAt time.Time
 	Msisdn    string
 	Sender    string
 	Body      string
@@ -171,6 +175,8 @@ type InboundSMS struct {
 // left pending with its hold, and this settles which way it went.
 type LateSubmit struct {
 	MessageID  string
+	TenantID   string
+	CreatedAt  time.Time
 	Carrier    string
 	Accepted   bool
 	CarrierRef string

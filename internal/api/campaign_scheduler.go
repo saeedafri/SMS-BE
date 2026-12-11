@@ -58,6 +58,10 @@ func (s *Server) LaunchDueCampaigns(ctx context.Context) error {
 			continue
 		}
 		s.CampaignStatusChanged(ctx, identity.TenantID, campaign.ID)
+		// Due campaigns go out side by side, not one after another.
+		if s.launchInBackground(identity, campaign) {
+			continue
+		}
 		sent, failed, err := service.LaunchCampaign(ctx, identity, campaign)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("campaign %s: %w", entry.ID, err))

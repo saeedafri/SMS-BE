@@ -277,7 +277,11 @@ type StuckCampaign struct {
 	StartedAt time.Time
 }
 
-// FindStuckCampaigns lists campaigns left in 'sending' since before cutoff.
+// FindStuckCampaigns lists campaigns left in 'sending' that have not moved
+// since before cutoff. updated_at is the heartbeat: fan-out saves its cursor,
+// and so touches the row, after every page. Judging by when the send STARTED
+// called every campaign longer than the window stuck — a three-crore campaign
+// runs for hours.
 //
 // Fan-out sets 'sending' and then sets a terminal status when it finishes. Any
 // path between those two that does not return normally — a ClickHouse blip
@@ -291,11 +295,11 @@ func FindStuckCampaigns(ctx context.Context, pool *pgxpool.Pool, id Identity,
 	var stuck []StuckCampaign
 	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id, name, COALESCE(send_started_at, updated_at)
+			SELECT id, name, updated_at
 			  FROM campaigns
 			 WHERE status = 'sending'
-			   AND COALESCE(send_started_at, updated_at) < $1
-			 ORDER BY COALESCE(send_started_at, updated_at)
+			   AND updated_at < $1
+			 ORDER BY updated_at
 			 LIMIT $2`, cutoff, limit)
 		if err != nil {
 			return err

@@ -24,6 +24,10 @@ type Config struct {
 	JWTSigningKey    string
 	LogLevel         string
 
+	// CampaignConcurrency is how many campaigns fan out at once; the rest wait,
+	// still queued. CAMPAIGN_CONCURRENCY, default 32.
+	CampaignConcurrency int
+
 	// Transactional email. All three are optional and travel together: with no
 	// ResendAPIKey the mailer logs instead of sending, which is what local
 	// development and the test suite want — neither should be able to put real
@@ -268,6 +272,9 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("config: TRUSTED_PROXY_CIDRS: %w", err)
 	}
 	cfg.TrustedProxies = trusted.Networks()
+	if cfg.CampaignConcurrency, err = intEnv("CAMPAIGN_CONCURRENCY", 32); err != nil || cfg.CampaignConcurrency < 1 {
+		return Config{}, fmt.Errorf("CAMPAIGN_CONCURRENCY must be a positive whole number")
+	}
 	if cfg.AbuseIPPerMinute, err = intEnv("ABUSE_IP_PER_MINUTE", 1200); err != nil {
 		return Config{}, err
 	}

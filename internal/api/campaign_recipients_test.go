@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/saeedafri/sms-be/internal/store"
 )
 
 // A campaign's dispatched recipients are what it SENT to, whatever consent
@@ -275,17 +277,26 @@ func (h *harness) seedCampaignMessages(acct account, campaignID string,
 	}
 	out := map[string]string{}
 	now := time.Now().UTC()
+	campaign := uuid.MustParse(campaignID)
+	var events []store.MessageEvent
 	for i, msisdn := range identities {
 		id := uuid.New()
 		out[msisdn] = id.String()
-		if err := batch.Append(acct.TenantID, id, uuid.MustParse(campaignID), "SMS", "IN",
+		if err := batch.Append(acct.TenantID, id, campaign, "SMS", "IN",
 			"Acme", msisdn, "delivered", "none", uint8(1), int64(10), "INR",
 			now.Add(-time.Duration(i)*time.Minute), now, uint64(1)); err != nil {
 			h.t.Fatalf("append %s: %v", msisdn, err)
 		}
+		// The transition the send path writes with every row: a campaign's
+		// counts are summed from these.
+		events = append(events, store.MessageEvent{TenantID: acct.TenantID,
+			MessageID: id, CampaignID: &campaign, ToState: "delivered", OccurredAt: now})
 	}
 	if err := batch.Send(); err != nil {
 		h.t.Fatalf("send batch: %v", err)
+	}
+	if err := store.InsertMessageEvents(ctx, conn, events); err != nil {
+		h.t.Fatalf("seed events: %v", err)
 	}
 	return out
 }

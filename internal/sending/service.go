@@ -76,6 +76,14 @@ type Service struct {
 	// state, after the new state is written. Nil tells nobody.
 	Settled func(context.Context, store.Identity, store.MessageRecord)
 
+	// Settler serialises every settlement into batches. Nil settles each one
+	// where it arrives, which is what tests and one-off tools do.
+	Settler *Settler
+
+	// Writer gathers ClickHouse message writes into large inserts. Nil writes
+	// each straight through ClickHouse, which is what tests and tools do.
+	Writer *store.MessageWriter
+
 	// Notifier is told when a campaign's status or message counts move, so a
 	// screen can refresh without polling. Nil tells nobody.
 	Notifier CampaignNotifier
@@ -660,12 +668,18 @@ func (s *Service) ApplyDeliveryReport(ctx context.Context, identity store.Identi
 // `undelivered` — "the carrier said it failed" and "the carrier never said
 // anything" are different facts, and a tenant debugging a route needs to tell
 // them apart. Both release the hold; only the label differs.
+//
+// With a Settler, the report joins the batch every other settlement goes
+// through, so no two paths ever settle (and refund) the same message at once.
 func (s *Service) settle(ctx context.Context, identity store.Identity,
 	report connector.DeliveryReport, to messaging.State) error {
 
 	messageID, err := uuid.Parse(report.MessageID)
 	if err != nil {
 		return fmt.Errorf("sending: bad message id in report: %w", err)
+	}
+	if s.Settler != nil {
+		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
 	}
 	current, err := store.LoadMessageState(ctx, s.ClickHouse, identity.TenantID, messageID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -675,6 +689,40 @@ func (s *Service) settle(ctx context.Context, identity store.Identity,
 	if err != nil {
 		return err
 	}
+	change, ok := settlementFor(current, report, to)
+	if !ok {
+		return nil
+	}
+	if change.release > 0 {
+		if err := s.release(ctx, identity, current.Currency, change.release, messageID); err != nil {
+			return err
+		}
+	}
+	if err := store.WriteMessages(ctx, s.Writer, s.ClickHouse, change.write(identity)); err != nil {
+		return err
+	}
+	s.afterSettlement(ctx, identity, change, nil)
+	s.campaignProgressed(ctx, identity, change.record.CampaignID)
+	return nil
+}
+
+// settlement is what one report does to one message: the row that replaces
+// the current one, the transition it records, and the money it releases.
+type settlement struct {
+	record    store.MessageRecord
+	from, to  string
+	errorCode string
+	release   int64
+	// read is a read receipt on a message already delivered: the row gains
+	// read_at, nothing else moves.
+	read bool
+}
+
+// settlementFor decides what report does to current. ok is false when it does
+// nothing: a replayed receipt, a READ already recorded, an illegal transition.
+// Pure, so the single-message path and the batched Settler cannot disagree.
+func settlementFor(current store.MessageRecord, report connector.DeliveryReport,
+	to messaging.State) (settlement, bool) {
 
 	from := messaging.State(current.Status)
 
@@ -684,30 +732,34 @@ func (s *Service) settle(ctx context.Context, identity store.Identity,
 	// a replayed READ must not move read_at.
 	if report.Read && from == messaging.StateDelivered {
 		if current.ReadAt != nil {
-			return nil
+			return settlement{}, false
 		}
-		if err := s.markRead(ctx, identity, current, report.OccurredAt); err != nil {
-			return err
+		at := report.OccurredAt
+		if at.IsZero() {
+			at = time.Now().UTC()
 		}
-		s.campaignProgressed(ctx, identity, current.CampaignID)
-		return nil
+		record := current
+		record.ReadAt = &at
+		record.UpdatedAt = time.Now().UTC()
+		record.Version = current.Version + 1
+		if record.FraudFlag == "" {
+			record.FraudFlag = "none"
+		}
+		return settlement{record: record, from: current.Status, to: current.Status, read: true}, true
 	}
 
 	// Replayed receipts are common: carriers retry, and a terminal message must
 	// not move again. Refusing the transition here is what makes the ingest
 	// path idempotent.
 	if !messaging.CanTransition(from, to) {
-		return nil
+		return settlement{}, false
 	}
 
-	switch messaging.EffectOf(to) {
-	case messaging.EffectCharge:
+	change := settlement{from: string(from), to: string(to), errorCode: report.ErrorCode}
+	if messaging.EffectOf(to) == messaging.EffectRelease {
 		// The hold already debited the wallet at send time, so a delivery needs
 		// no further ledger movement — the money simply stays spent.
-	case messaging.EffectRelease:
-		if err := s.release(ctx, identity, current.Currency, current.CostMinor, messageID); err != nil {
-			return err
-		}
+		change.release = current.CostMinor
 	}
 
 	occurred := report.OccurredAt
@@ -724,7 +776,8 @@ func (s *Service) settle(ctx context.Context, identity store.Identity,
 	// READ, and its payload carries no id of ours — the reference is the only
 	// way back. After the first settle there was nothing left to match on.
 	record := store.MessageRecord{
-		ID: messageID, Channel: current.Channel, Country: current.Country,
+		TenantID: current.TenantID,
+		ID:       current.ID, Channel: current.Channel, Country: current.Country,
 		SenderHeader: current.SenderHeader, Msisdn: current.Msisdn,
 		Email:      current.Email,
 		TemplateID: current.TemplateID,
@@ -735,9 +788,14 @@ func (s *Service) settle(ctx context.Context, identity store.Identity,
 		CostMinor: current.CostMinor, CampaignID: current.CampaignID,
 		JourneyID: current.JourneyID, JourneyName: current.JourneyName,
 		SentByKind: current.SentByKind, SentByID: current.SentByID,
-		CreatedAt: current.CreatedAt, UpdatedAt: occurred, Version: current.Version + 1,
+		CreatedAt: current.CreatedAt, UpdatedAt: occurred,
+		// At least 3: above the send path's own version 2 for the same
+		// message, so a settlement that read the queued row is never replaced
+		// by the send path's later "submitted" write.
+		Version:      max(current.Version+1, 3),
 		RenderedText: current.RenderedText, OTP: current.OTP, Simulated: current.Simulated,
 		FallbackReason: current.FallbackReason, ProviderBilling: current.ProviderBilling,
+		FraudFlag: "none",
 	}
 	if report.ProviderBilling != "" {
 		billing := report.ProviderBilling
@@ -760,18 +818,58 @@ func (s *Service) settle(ctx context.Context, identity store.Identity,
 			record.ErrorCode, record.ErrorClass = &code, &classValue
 		}
 	}
-	if err := s.record(ctx, identity, record, string(from), string(to), report.ErrorCode); err != nil {
-		return err
+	change.record = record
+	return change, true
+}
+
+// write is the row, the transition event and the rollup a settlement records.
+// A read writes the row and its event only: it moves no count and no money.
+func (c settlement) write(identity store.Identity) store.MessageWrite {
+	record := c.record
+	record.TenantID = identity.TenantID
+	var code *string
+	if c.errorCode != "" {
+		value := c.errorCode
+		code = &value
 	}
-	if s.Settled != nil {
+	event := store.MessageEvent{TenantID: identity.TenantID, MessageID: record.ID,
+		CampaignID: record.CampaignID, FromState: c.from, ToState: c.to,
+		ErrorCode: code, OccurredAt: record.UpdatedAt}
+	if c.read {
+		event.ErrorCode, event.Detail, event.OccurredAt = nil, "read", *record.ReadAt
+		return store.MessageWrite{Records: []store.MessageRecord{record}, Events: []store.MessageEvent{event}}
+	}
+	// Rollups are permanent while raw rows age out, so they are written on the
+	// same path rather than derived later from data that may be gone.
+	return store.MessageWrite{
+		Records: []store.MessageRecord{record},
+		Events:  []store.MessageEvent{event},
+		Rollups: []store.RollupRow{{
+			TenantID: identity.TenantID, Hour: record.UpdatedAt.Truncate(time.Hour),
+			Channel: record.Channel, Country: record.Country, Status: c.to,
+			MessageCount: 1, SegmentCount: uint64(record.Segments),
+			CostMinor: record.CostMinor, Currency: record.Currency,
+		}},
+	}
+}
+
+// afterSettlement tells whoever listens that a message settled: the webhook
+// fan-out and, for a failure on a campaign's first leg, its fallback. The
+// campaign's live counts are the caller's to announce, once per campaign. hasFallback, when given, says whether the campaign has a
+// fallback leg at all, so a batch need not read each campaign once per failure.
+func (s *Service) afterSettlement(ctx context.Context, identity store.Identity,
+	change settlement, hasFallback func(uuid.UUID) bool) {
+
+	record := change.record
+	record.TenantID = identity.TenantID
+	if !change.read && s.Settled != nil {
 		s.Settled(ctx, identity, record)
 	}
-	s.campaignProgressed(ctx, identity, record.CampaignID)
 	// A definite failure on a campaign's first leg is its fallback's cue.
-	if to == messaging.StateUndelivered {
+	if change.to == string(messaging.StateUndelivered) &&
+		(hasFallback == nil || (record.CampaignID != nil && hasFallback(*record.CampaignID))) {
 		s.fallbackAfterFailure(ctx, identity, record)
 	}
-	return nil
 }
 
 // applyReceipt records the carrier's report on the row that settles the message.
@@ -804,33 +902,6 @@ func applyReceipt(record *store.MessageRecord, report connector.DeliveryReport) 
 	}
 }
 
-// markRead writes the next version of a delivered message with read_at set.
-// Nothing else changes: no money moves and no rollup counts it again, because
-// the message was already counted as delivered.
-func (s *Service) markRead(ctx context.Context, identity store.Identity,
-	current store.MessageRecord, at time.Time) error {
-
-	if at.IsZero() {
-		at = time.Now().UTC()
-	}
-	record := current
-	record.TenantID = identity.TenantID
-	record.ReadAt = &at
-	record.UpdatedAt = time.Now().UTC()
-	record.Version = current.Version + 1
-	if record.FraudFlag == "" {
-		record.FraudFlag = "none"
-	}
-	if err := store.InsertMessages(ctx, s.ClickHouse, []store.MessageRecord{record}); err != nil {
-		return err
-	}
-	return store.InsertMessageEvents(ctx, s.ClickHouse, []store.MessageEvent{{
-		TenantID: identity.TenantID, MessageID: current.ID,
-		FromState: current.Status, ToState: current.Status,
-		Detail: "read", OccurredAt: at,
-	}})
-}
-
 // release returns held money to the wallet.
 func (s *Service) release(ctx context.Context, identity store.Identity,
 	currency string, amount int64, messageID uuid.UUID) error {
@@ -842,6 +913,11 @@ func (s *Service) release(ctx context.Context, identity store.Identity,
 		Currency: currency, Type: "refund", AmountMinor: amount,
 		Description: "Released hold for undelivered message " + messageID.String(),
 	})
+	// A deleted tenant has no wallet left to credit. Its messages outlive it in
+	// ClickHouse, and failing here would fail them on every sweep, forever.
+	if store.TenantGone(err) {
+		return nil
+	}
 	return err
 }
 
@@ -854,29 +930,26 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 	if record.FraudFlag == "" {
 		record.FraudFlag = "none"
 	}
-	if err := store.InsertMessages(ctx, s.ClickHouse, []store.MessageRecord{record}); err != nil {
-		return err
-	}
-
 	var code *string
 	if errorCode != "" {
 		code = &errorCode
 	}
-	if err := store.InsertMessageEvents(ctx, s.ClickHouse, []store.MessageEvent{{
-		TenantID: identity.TenantID, MessageID: record.ID,
-		FromState: from, ToState: to, ErrorCode: code, OccurredAt: record.UpdatedAt,
-	}}); err != nil {
-		return err
-	}
-
 	// Rollups are permanent while raw rows age out, so they are written on the
 	// same path rather than derived later from data that may be gone.
-	return store.InsertRollups(ctx, s.ClickHouse, []store.RollupRow{{
-		TenantID: identity.TenantID, Hour: record.UpdatedAt.Truncate(time.Hour),
-		Channel: record.Channel, Country: record.Country, Status: to,
-		MessageCount: 1, SegmentCount: uint64(record.Segments),
-		CostMinor: record.CostMinor, Currency: record.Currency,
-	}})
+	return store.WriteMessages(ctx, s.Writer, s.ClickHouse, store.MessageWrite{
+		Records: []store.MessageRecord{record},
+		Refs:    refsFor([]store.MessageRecord{record}),
+		Events: []store.MessageEvent{{
+			TenantID: identity.TenantID, MessageID: record.ID, CampaignID: record.CampaignID,
+			FromState: from, ToState: to, ErrorCode: code, OccurredAt: record.UpdatedAt,
+		}},
+		Rollups: []store.RollupRow{{
+			TenantID: identity.TenantID, Hour: record.UpdatedAt.Truncate(time.Hour),
+			Channel: record.Channel, Country: record.Country, Status: to,
+			MessageCount: 1, SegmentCount: uint64(record.Segments),
+			CostMinor: record.CostMinor, Currency: record.Currency,
+		}},
+	})
 }
 
 // carrierTemplateStatusFor returns the carrier's verdict on a template, and

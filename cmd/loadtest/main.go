@@ -39,9 +39,11 @@ const apiContainer = "relay-local-api"
 var containers = []string{apiContainer, "relay-local-postgres", "relay-local-clickhouse", "relay-local-redis"}
 
 func main() {
-	n := flag.Int("n", 1000, "recipients")
+	n := flag.Int("n", 1000, "recipients per tenant")
+	tenantCount := flag.Int("tenants", 1, "tenants, each launching one campaign of n at the same moment")
 	operatorTPS := flag.Int("operator-tps", 500, "submits a second the fake operator accepts; above it ESME_RTHROTTLED")
 	dlrDelay := flag.Duration("dlr-delay", 2*time.Second, "delay before each delivery receipt")
+	respDelay := flag.Duration("resp-delay", 0, "operator's delay before each submit_sm_resp (a real one takes 20-80ms)")
 	dlrFailPct := flag.Float64("dlr-fail-pct", 0, "percent of receipts that are UNDELIV")
 	maxTPS := flag.Int("max-tps", 0, "max_tps per bind on the connection (default operator-tps / binds)")
 	window := flag.Int("window", 100, "window size per bind")
@@ -82,10 +84,10 @@ func main() {
 	}
 
 	r := report{N: *n, Config: map[string]any{"operatorTps": *operatorTPS, "dlrDelay": dlrDelay.String(),
-		"dlrFailPct": *dlrFailPct, "maxTpsPerBind": *maxTPS, "window": *window, "binds": *binds,
-		"batchSize": 500, "smsc": *smscHost + ":" + portOf(*listen)}}
-	if err := run(ctx, &r, admin, ch, *apiURL, *listen, *smscHost, *operatorTPS, *dlrDelay, *dlrFailPct,
-		bindPlan{host: *smscHost, binds: *binds, tps: *maxTPS, window: *window}, *timeout, *keep); err != nil {
+		"dlrFailPct": *dlrFailPct, "respDelay": respDelay.String(), "maxTpsPerBind": *maxTPS, "window": *window, "binds": *binds,
+		"batchSize": 500, "tenants": *tenantCount, "smsc": *smscHost + ":" + portOf(*listen)}}
+	if err := run(ctx, &r, admin, ch, *apiURL, *listen, *smscHost, *operatorTPS, *dlrDelay, *respDelay, *dlrFailPct,
+		bindPlan{host: *smscHost, binds: *binds, tps: *maxTPS, window: *window}, *timeout, *keep, *tenantCount); err != nil {
 		r.Errors = append(r.Errors, err.Error())
 		log.Print(err)
 	}
@@ -102,9 +104,9 @@ func main() {
 }
 
 func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, apiURL, listen, smscHost string,
-	operatorTPS int, dlrDelay time.Duration, dlrFailPct float64, plan bindPlan, timeout time.Duration, keep bool) error {
+	operatorTPS int, dlrDelay, respDelay time.Duration, dlrFailPct float64, plan bindPlan, timeout time.Duration, keep bool, tenantCount int) error {
 
-	smsc, listener, err := startOperator(listen, operatorTPS, dlrDelay, dlrFailPct)
+	smsc, listener, err := startOperator(listen, operatorTPS, dlrDelay, respDelay, dlrFailPct)
 	if err != nil {
 		return err
 	}
@@ -118,22 +120,39 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 	}
 	r.Sizes = map[string]sizes{"start": measure(ctx, admin, ch)}
 
-	t, err := provision(ctx, api, admin, r.N)
-	if err != nil {
-		return err
+	ts := make([]tenant, tenantCount)
+	for i := range ts {
+		t, err := provision(ctx, api, admin, r.N)
+		if err != nil {
+			return err
+		}
+		ts[i] = t
+		r.Tenants = append(r.Tenants, t.ID)
 	}
-	r.Tenant = t.ID
 	if !keep {
 		defer func() {
-			if err := dropTenant(ctx, admin, ch, t); err != nil {
-				r.Errors = append(r.Errors, "drop tenant: "+err.Error())
-			} else {
-				r.Dropped = true
+			for _, t := range ts {
+				if err := dropTenant(ctx, admin, t); err != nil {
+					r.Errors = append(r.Errors, "drop tenant: "+err.Error())
+					return
+				}
 			}
+			if err := truncateClickHouse(ch); err != nil {
+				r.Errors = append(r.Errors, "truncate clickhouse: "+err.Error())
+				return
+			}
+			r.Dropped = true
 		}()
 	}
 	seedStart := time.Now()
-	if err := loadContacts(ctx, admin, t, r.N); err != nil {
+	var seed sync.WaitGroup
+	seedErrs := make([]error, len(ts))
+	for i, t := range ts {
+		seed.Add(1)
+		go func() { defer seed.Done(); seedErrs[i] = loadContacts(ctx, admin, t, r.N) }()
+	}
+	seed.Wait()
+	if err := errors.Join(seedErrs...); err != nil {
 		return err
 	}
 	r.SeedSeconds = time.Since(seedStart).Seconds()
@@ -158,64 +177,96 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 		time.Sleep(time.Second)
 	}
 	r.Sizes["seeded"] = measure(ctx, admin, ch)
-	before := balance(t.api)
+	before := make([]int64, len(ts))
+	for i, t := range ts {
+		before[i] = balance(t.api)
+	}
 
 	sample := startSampling()
 	start := time.Now()
-	type launched struct {
-		campaign campaign
-		err      error
+	current := make([]campaign, len(ts))
+	launchErrs := make([]error, len(ts))
+	var launches sync.WaitGroup
+	for i, t := range ts {
+		launches.Add(1)
+		go func() {
+			defer launches.Done()
+			long := t.api
+			long.http = &http.Client{Timeout: timeout}
+			var c campaign
+			launchErrs[i] = long.call("POST", "/v1/campaigns", map[string]any{"name": "Load test " + start.Format(time.RFC3339),
+				"channel": "SMS", "country": "IN", "listId": t.List, "senderId": t.Sender, "templateId": t.Template}, &c)
+			current[i].ID = c.ID // the poll below fills the rest
+		}()
 	}
-	done := make(chan launched, 1)
-	go func() {
-		long := t.api
-		long.http = &http.Client{Timeout: timeout}
-		var c campaign
-		err := long.call("POST", "/v1/campaigns", map[string]any{"name": "Load test " + start.Format(time.RFC3339),
-			"channel": "SMS", "country": "IN", "listId": t.List, "senderId": t.Sender, "templateId": t.Template}, &c)
-		done <- launched{c, err}
-	}()
+	launchesDone := make(chan struct{})
+	go func() { launches.Wait(); close(launchesDone) }()
 
-	var current campaign
 	var launchedAt, settledAt time.Time
 	lastChange, lastSettled := time.Now(), -1
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	deadline := time.After(timeout)
+	ids := func() bool {
+		for _, c := range current {
+			if c.ID == "" {
+				return false
+			}
+		}
+		return true
+	}
 wait:
 	for {
 		select {
-		case l := <-done:
-			if l.err != nil {
+		case <-launchesDone:
+			launchesDone = nil
+			launchedAt = time.Now()
+			if err := errors.Join(launchErrs...); err != nil {
 				sample.stop()
-				return fmt.Errorf("launch: %w", l.err)
+				return fmt.Errorf("launch: %w", err)
 			}
-			current, launchedAt = l.campaign, time.Now()
 		case <-deadline:
 			r.Errors = append(r.Errors, fmt.Sprintf("timed out after %s", timeout))
 			break wait
 		case <-tick.C:
 		}
-		if current.ID != "" {
-			if err := t.api.call("GET", "/v1/campaigns/"+current.ID, nil, &current); err != nil {
+		var total campaign
+		finished := 0
+		for i := range current {
+			if current[i].ID == "" {
+				continue
+			}
+			if err := ts[i].api.call("GET", "/v1/campaigns/"+current[i].ID, nil, &current[i]); err != nil {
 				r.Errors = append(r.Errors, err.Error())
 			}
+			k := current[i].Counts
+			if k.Queued == 0 && k.Sent == 0 && k.Delivered+k.Failed+k.Rejected+k.Read >= current[i].Recipients &&
+				current[i].Recipients > 0 {
+				finished++
+			}
+			total.Recipients += current[i].Recipients
+			total.Counts.Queued += k.Queued
+			total.Counts.Sent += k.Sent
+			total.Counts.Delivered += k.Delivered
+			total.Counts.Failed += k.Failed
+			total.Counts.Rejected += k.Rejected
+			total.Counts.Read += k.Read
 		}
-		k := current.Counts
+		k := total.Counts
 		settled := k.Delivered + k.Failed + k.Rejected + k.Read
-		fmt.Printf("%6.0fs submits=%d throttled=%d dlrs=%d acks=%d | %s queued=%d sent=%d delivered=%d failed=%d rejected=%d\n",
+		fmt.Printf("%6.0fs submits=%d throttled=%d dlrs=%d acks=%d | done %d/%d queued=%d sent=%d delivered=%d failed=%d rejected=%d\n",
 			time.Since(start).Seconds(), smsc.submits.Load(), smsc.throttles.Load(), smsc.dlrs.Load(),
-			smsc.dlrAcks.Load(), current.Status, k.Queued, k.Sent, k.Delivered, k.Failed, k.Rejected)
+			smsc.dlrAcks.Load(), finished, len(ts), k.Queued, k.Sent, k.Delivered, k.Failed, k.Rejected)
 		if settled != lastSettled {
 			lastSettled, lastChange = settled, time.Now()
 		}
-		if current.ID != "" && k.Queued == 0 && k.Sent == 0 && settled >= current.Recipients {
+		if ids() && finished == len(ts) {
 			settledAt = time.Now()
 			break
 		}
 		// Every receipt was sent and acknowledged and the counts stopped moving:
 		// whatever is still unsettled never will be.
-		if current.ID != "" && smsc.dlrAcks.Load() >= smsc.submits.Load() && time.Since(lastChange) > time.Minute {
+		if ids() && smsc.dlrAcks.Load() >= smsc.submits.Load() && time.Since(lastChange) > time.Minute {
 			r.Errors = append(r.Errors, fmt.Sprintf("stalled: %d messages still 'sent' a minute after the last receipt was acknowledged", k.Sent))
 			break
 		}
@@ -223,7 +274,7 @@ wait:
 	r.Containers, r.Postgres = sample.stop()
 	r.Sizes["after"] = measure(ctx, admin, ch)
 
-	r.Campaign = current
+	r.Campaigns = current
 	r.Operator = map[string]int64{"binds": smsc.binds.Load(), "submits": smsc.submits.Load(),
 		"throttled": smsc.throttles.Load(), "dlrsSent": smsc.dlrs.Load(), "undelivered": smsc.undelivered.Load(),
 		"dlrAcks": smsc.dlrAcks.Load()}
@@ -234,35 +285,42 @@ wait:
 		settledAt = lastChange // stalled or timed out: up to the last settlement seen
 	}
 	r.WallSeconds = settledAt.Sub(start).Seconds()
+	settledCount := 0
+	for _, c := range current {
+		settledCount += c.Counts.Delivered + c.Counts.Failed
+	}
 	if first, last := smsc.first.Load(), smsc.last.Load(); last > first {
 		window := time.Duration(last - first).Seconds()
 		r.SubmitRate = float64(smsc.submits.Load()) / window
-		r.SettleRate = float64(current.Counts.Delivered+current.Counts.Failed) /
-			settledAt.Sub(time.Unix(0, first).Add(dlrDelay)).Seconds()
+		r.SettleRate = float64(settledCount) / settledAt.Sub(time.Unix(0, first).Add(dlrDelay)).Seconds()
 	}
-	r.Outcomes = outcomes(ch, t.ID)
+	r.Outcomes = outcomes(ch)
 	r.SlowClickHouse = slowClickHouse(ch, start)
 	r.Merges = merges(ch, start)
 	r.APIErrors = apiErrors(start)
 
-	if current.ID == "" {
-		return nil // never launched or still launching: no counts to check
+	var delivered, accepted int64
+	for i, c := range current {
+		if c.ID == "" {
+			continue // never launched: no counts to check
+		}
+		k := c.Counts
+		charged := before[i] - balance(ts[i].api)
+		expected := int64(c.Recipients-k.Failed-k.Rejected) * perSegmentMinor
+		if charged != expected {
+			r.Errors = append(r.Errors, fmt.Sprintf("tenant %d: wallet charged %d, expected %d (not failed x %d)",
+				i, charged, expected, perSegmentMinor))
+		}
+		if k.Delivered+k.Failed+k.Rejected+k.Read != c.Recipients {
+			r.Errors = append(r.Errors, fmt.Sprintf("tenant %d: counts do not add up: delivered %d + failed %d + rejected %d != recipients %d",
+				i, k.Delivered, k.Failed, k.Rejected, c.Recipients))
+		}
+		delivered += int64(k.Delivered + k.Read)
 	}
-	after := balance(t.api)
-	r.Wallet = map[string]int64{"funded": t.funded, "before": before, "after": after, "charged": before - after,
-		"expected": int64(current.Recipients-current.Counts.Failed-current.Counts.Rejected) * perSegmentMinor}
-	if r.Wallet["charged"] != r.Wallet["expected"] {
-		r.Errors = append(r.Errors, fmt.Sprintf("wallet charged %d, expected %d (not failed x %d)",
-			r.Wallet["charged"], r.Wallet["expected"], perSegmentMinor))
-	}
-	k := current.Counts
-	if k.Delivered+k.Failed+k.Rejected+k.Read != current.Recipients {
-		r.Errors = append(r.Errors, fmt.Sprintf("counts do not add up: delivered %d + failed %d + rejected %d != recipients %d",
-			k.Delivered, k.Failed, k.Rejected, current.Recipients))
-	}
-	if accepted := smsc.submits.Load() - smsc.undelivered.Load(); int64(k.Delivered+k.Read) != accepted {
+	accepted = smsc.submits.Load() - smsc.undelivered.Load()
+	if delivered != accepted {
 		r.Errors = append(r.Errors, fmt.Sprintf("delivered %d, but the operator accepted %d and reported %d undelivered",
-			k.Delivered+k.Read, smsc.submits.Load(), smsc.undelivered.Load()))
+			delivered, smsc.submits.Load(), smsc.undelivered.Load()))
 	}
 	return nil
 }
@@ -279,13 +337,13 @@ type campaign struct {
 type report struct {
 	N              int               `json:"n"`
 	Config         map[string]any    `json:"config"`
-	Tenant         string            `json:"tenant"`
+	Tenants        []string          `json:"tenants"`
 	SeedSeconds    float64           `json:"seedSeconds"`
 	LaunchSeconds  float64           `json:"launchSeconds"`
 	WallSeconds    float64           `json:"wallSeconds"`
 	SubmitRate     float64           `json:"submitPerSecond"`
 	SettleRate     float64           `json:"settlePerSecond"`
-	Campaign       campaign          `json:"campaign"`
+	Campaigns      []campaign        `json:"campaigns"`
 	Operator       map[string]int64  `json:"operator"`
 	Wallet         map[string]int64  `json:"wallet"`
 	Outcomes       map[string]int    `json:"outcomes"`
@@ -300,11 +358,13 @@ type report struct {
 }
 
 func (r report) print() {
-	k := r.Campaign.Counts
-	fmt.Printf("\nN=%d  launch %.1fs  wall %.1fs  submit %.0f/s  settle %.0f/s\n",
-		r.N, r.LaunchSeconds, r.WallSeconds, r.SubmitRate, r.SettleRate)
-	fmt.Printf("campaign %s %s: delivered %d failed %d rejected %d sent %d queued %d\n",
-		r.Campaign.ID, r.Campaign.Status, k.Delivered, k.Failed, k.Rejected, k.Sent, k.Queued)
+	fmt.Printf("\nN=%d x %d tenants  launch %.1fs  wall %.1fs  submit %.0f/s  settle %.0f/s\n",
+		r.N, len(r.Tenants), r.LaunchSeconds, r.WallSeconds, r.SubmitRate, r.SettleRate)
+	for _, c := range r.Campaigns {
+		k := c.Counts
+		fmt.Printf("campaign %s %s: delivered %d failed %d rejected %d sent %d queued %d\n",
+			c.ID, c.Status, k.Delivered, k.Failed, k.Rejected, k.Sent, k.Queued)
+	}
 	fmt.Printf("operator %v\nwallet %v\noutcomes %v\n", r.Operator, r.Wallet, r.Outcomes)
 	for _, name := range containers {
 		if u := r.Containers[name]; u != nil {
@@ -315,13 +375,13 @@ func (r report) print() {
 	if seeded, ok := r.Sizes["seeded"]; ok {
 		after, start := r.Sizes["after"], r.Sizes["start"]
 		fmt.Printf("postgres: contacts %+d bytes (%.0f/contact), campaign %+d bytes (%.0f/msg)\n",
-			seeded.Postgres-start.Postgres, float64(seeded.Postgres-start.Postgres)/float64(r.N),
-			after.Postgres-seeded.Postgres, float64(after.Postgres-seeded.Postgres)/float64(r.N))
+			seeded.Postgres-start.Postgres, float64(seeded.Postgres-start.Postgres)/float64(r.N*max(len(r.Tenants), 1)),
+			after.Postgres-seeded.Postgres, float64(after.Postgres-seeded.Postgres)/float64(r.N*max(len(r.Tenants), 1)))
 		var grown int64
 		for table, size := range after.ClickHouse {
 			grown += size - seeded.ClickHouse[table]
 		}
-		fmt.Printf("clickhouse: %+d bytes (%.0f/msg) %v\n", grown, float64(grown)/float64(r.N), after.ClickHouse)
+		fmt.Printf("clickhouse: %+d bytes (%.0f/msg) %v\n", grown, float64(grown)/float64(r.N*max(len(r.Tenants), 1)), after.ClickHouse)
 	}
 	fmt.Printf("postgres active (samples): %v\n", top(r.Postgres, 6))
 	for _, q := range r.SlowClickHouse {
@@ -473,9 +533,8 @@ func measure(ctx context.Context, admin *pgxpool.Pool, ch clickhouse) sizes {
 	return s
 }
 
-func outcomes(ch clickhouse, tenantID string) map[string]int {
-	out, err := ch.query(fmt.Sprintf(`SELECT status, ifNull(error_code, ''), count() FROM messages FINAL
-		WHERE tenant_id = '%s' GROUP BY 1, 2 FORMAT TSV`, tenantID))
+func outcomes(ch clickhouse) map[string]int {
+	out, err := ch.query(`SELECT status, ifNull(error_code, ''), count() FROM messages FINAL GROUP BY 1, 2 FORMAT TSV`)
 	result := map[string]int{}
 	if err != nil {
 		result["error: "+err.Error()] = 0

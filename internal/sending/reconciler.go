@@ -32,21 +32,37 @@ func (s *Service) Reconcile(ctx context.Context, window time.Duration, limit int
 		limit = 1000
 	}
 
-	stale, err := store.FindStaleMessages(ctx, s.ClickHouse, time.Now().UTC().Add(-window), limit)
+	stale, err := store.FindStaleMessages(ctx, s.ClickHouse, time.Now().UTC().Add(-window),
+		ReconcileLookback, limit)
 	if err != nil {
 		return 0, err
 	}
 
-	expired, failures := 0, []error(nil)
-	for _, message := range stale {
-		// Routed through the normal settlement path rather than a bespoke one,
-		// so the transition legality check and the refund rules stay identical
-		// to a real carrier report arriving late.
-		err := s.settle(ctx, store.Identity{TenantID: message.TenantID},
-			connector.DeliveryReport{
+	// Routed through the normal settlement path rather than a bespoke one, so
+	// the transition legality check and the refund rules stay identical to a
+	// real carrier report arriving late.
+	requests := make([]SettleRequest, len(stale))
+	for i, message := range stale {
+		requests[i] = SettleRequest{
+			Identity: store.Identity{TenantID: message.TenantID}, To: messaging.StateExpired,
+			CreatedAt: message.CreatedAt,
+			Report: connector.DeliveryReport{
 				MessageID: message.ID.String(), Delivered: false,
 				ErrorCode: "EXPIRED", Stat: "EXPIRED", OccurredAt: time.Now().UTC(),
-			}, messaging.StateExpired)
+			},
+		}
+	}
+	var errs []error
+	if s.Settler != nil {
+		errs = s.Settler.SettleMany(ctx, requests)
+	} else {
+		for _, request := range requests {
+			errs = append(errs, s.settle(ctx, request.Identity, request.Report, request.To))
+		}
+	}
+
+	expired, failures := 0, []error(nil)
+	for i, err := range errs {
 		if err != nil {
 			// One tenant must never stall the sweep for everybody else. This is
 			// not hypothetical: ClickHouse retains messages for 90 days while a
@@ -54,10 +70,15 @@ func (s *Service) Reconcile(ctx context.Context, window time.Duration, limit int
 			// stale messages will fail to settle forever. Abandoning the whole
 			// run there would leave every other tenant's held money stuck.
 			failures = append(failures, fmt.Errorf("message %s (tenant %s): %w",
-				message.ID, message.TenantID, err))
+				stale[i].ID, stale[i].TenantID, err))
 			continue
 		}
 		expired++
 	}
 	return expired, errors.Join(failures...)
 }
+
+// ReconcileLookback is how far before the validity cutoff the reconciler
+// looks. Longer than its fifteen-minute interval by a wide margin, and short
+// enough that a run reads hours of messages, not the whole table.
+const ReconcileLookback = 6 * time.Hour

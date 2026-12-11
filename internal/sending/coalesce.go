@@ -615,7 +615,8 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 // recordMixedQueued writes every message in the batch — queued and refused
 // alike — in one ClickHouse round trip per table.
 func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) error {
-	now := time.Now().UTC()
+	// To the millisecond ClickHouse keeps: see SendBatch.
+	now := time.Now().UTC().Truncate(time.Millisecond)
 	records := make([]store.MessageRecord, 0, len(plans))
 	events := make([]store.MessageEvent, 0, len(plans))
 	rollups := make([]store.RollupRow, 0, len(plans))
@@ -700,6 +701,7 @@ func (s *Service) submitMixedBatch(ctx context.Context, plans []*mixedPlan) (
 		byChannel[group] = append(byChannel[group],
 			connector.Submission{
 				MessageID: plan.messageID.String(), Msisdn: plan.msisdn,
+				TenantID: plan.pending.identity.TenantID.String(), CreatedAt: plan.createdAt,
 				Sender:  plan.sender.Header,
 				Body:    plan.message.text(plan.sender.Channel),
 				Channel: plan.sender.Channel, Country: plan.sender.Country,

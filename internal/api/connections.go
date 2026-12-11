@@ -581,6 +581,12 @@ func (s *Server) ReloadSMPPBinds(ctx context.Context) error {
 
 	events := connector.SMPPEvents{
 		Report: func(report connector.DeliveryReport) {
+			// Queued, not settled here: this runs on the bind's read loop, and
+			// the submit responses behind it wait for it to return.
+			if s.Settler != nil {
+				s.Settler.Receipt(report.Carrier, report)
+				return
+			}
 			settleCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if err := s.sendingService(settleCtx).SettleCarrierReport(settleCtx, report); err != nil && s.Logger != nil {

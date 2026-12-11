@@ -40,7 +40,10 @@ var legalTransitions = map[State][]State{
 	// Rejected is reachable only BEFORE submission — it is our own gate saying
 	// no. Once a message has been handed over, a refusal is the carrier's and
 	// lands in CarrierRejected.
-	StateQueued:     {StateSubmitting, StateRejected},
+	// Queued can expire: a process that died between recording a message and
+	// handing it to an operator leaves it queued with its hold taken, and the
+	// reconciler is what gives that money back.
+	StateQueued:     {StateSubmitting, StateRejected, StateExpired},
 	StateSubmitting: {StateSubmitted, StateRejected},
 	StateSubmitted:  {StateAccepted, StateCarrierRejected, StateExpired},
 	StateAccepted:   {StateDelivered, StateUndelivered, StateExpired},
