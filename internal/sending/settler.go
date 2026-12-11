@@ -85,7 +85,7 @@ const (
 // ClickHouse reconnect is picked up by the next batch.
 func NewSettler(service func(context.Context) (*Service, error), logger *slog.Logger) *Settler {
 	return &Settler{service: service, logger: logger,
-		requests: make(chan SettleRequest, 100_000), batchSize: 5000, interval: 100 * time.Millisecond}
+		requests: make(chan SettleRequest, 20_000), batchSize: 5000, interval: 100 * time.Millisecond}
 }
 
 // Receipt queues an operator's receipt and returns at once. It blocks only

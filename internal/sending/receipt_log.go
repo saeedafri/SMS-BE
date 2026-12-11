@@ -74,7 +74,7 @@ func OpenReceiptLog(dir string, settler *Settler, logger *slog.Logger) (*Receipt
 		return nil, 0, fmt.Errorf("receipt log: %w", err)
 	}
 	l := &ReceiptLog{dir: dir, settler: settler, logger: logger,
-		in: make(chan loggedReceipt, 100_000), segments: map[uint64]*receiptSegment{}}
+		in: make(chan loggedReceipt, 20_000), segments: map[uint64]*receiptSegment{}}
 	replayed, err := l.replay()
 	if err != nil {
 		return nil, 0, err
@@ -83,7 +83,7 @@ func OpenReceiptLog(dir string, settler *Settler, logger *slog.Logger) (*Receipt
 }
 
 // Append logs a receipt and calls ack once it is on disk. It blocks only when
-// the log is a hundred thousand receipts behind, which slows the bind rather
+// the log is twenty thousand receipts behind, which slows the bind rather
 // than dropping anything.
 func (l *ReceiptLog) Append(carrier string, report connector.DeliveryReport, ack func()) {
 	l.in <- loggedReceipt{Carrier: strings.ToUpper(carrier), Report: report, ack: ack}

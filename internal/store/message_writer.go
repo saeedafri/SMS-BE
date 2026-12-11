@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -54,6 +55,20 @@ type MessageWriter struct {
 	requests chan writeRequest
 	interval time.Duration
 	maxRows  int
+	// later counts writes nobody waits for; Run finishes them before it stops.
+	later sync.WaitGroup
+}
+
+// WriteLater writes without the caller waiting, and reports a failure to
+// failed. Run does not stop until every such write has landed or failed.
+func (w *MessageWriter) WriteLater(write MessageWrite, failed func(error)) {
+	w.later.Add(1)
+	go func() {
+		defer w.later.Done()
+		if err := w.Write(context.Background(), write); err != nil && failed != nil {
+			failed(err)
+		}
+	}()
 }
 
 type writeRequest struct {
@@ -100,7 +115,13 @@ func (w *MessageWriter) Run(ctx context.Context) {
 		if len(pending) == 0 {
 			return
 		}
+		// A ClickHouse blip is retried before anyone is told: every writer
+		// in the process is waiting on this flush.
 		err := w.flush(context.WithoutCancel(ctx), pending)
+		for wait := time.Second; err != nil && wait <= 4*time.Second; wait *= 2 {
+			time.Sleep(wait)
+			err = w.flush(context.WithoutCancel(ctx), pending)
+		}
 		for _, request := range pending {
 			request.done <- err
 		}
@@ -121,13 +142,28 @@ func (w *MessageWriter) Run(ctx context.Context) {
 		case <-timer.C:
 			flush()
 		case <-ctx.Done():
+			// Writes nobody waits for are still served, each flushed as it
+			// comes — they may be waiting on a flush themselves — until all of
+			// them are in.
+			timer.Stop()
+			flush()
+			landed := make(chan struct{})
+			go func() { w.later.Wait(); close(landed) }()
 			for {
 				select {
 				case request := <-w.requests:
 					pending = append(pending, request)
-				default:
 					flush()
-					return
+				case <-landed:
+					for {
+						select {
+						case request := <-w.requests:
+							pending = append(pending, request)
+						default:
+							flush()
+							return
+						}
+					}
 				}
 			}
 		}

@@ -447,7 +447,29 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 		}
 	}
 
-	return sent, failed, holdTotal - releaseTotal, s.writeBatch(ctx, records, events, rollups)
+	if s.Writer == nil {
+		return sent, failed, holdTotal - releaseTotal, s.writeBatch(ctx, records, events, rollups)
+	}
+	// With the shared writer, the page's outcomes are written while the next
+	// page is prepared. Nothing waits on them: receipts for these messages
+	// wait for their refs, and a crash before they land leaves the messages
+	// queued, to expire with their holds released — the same as any page in
+	// flight. Waiting cost a writer flush per page, a third of a campaign's
+	// time against an operator answering in 30ms.
+	s.writeOutcomesLater(records, events, rollups)
+	return sent, failed, holdTotal - releaseTotal, nil
+}
+
+// writeOutcomesLater writes a page's outcomes without the page waiting.
+func (s *Service) writeOutcomesLater(records []store.MessageRecord,
+	events []store.MessageEvent, rollups []store.RollupRow) {
+
+	s.Writer.WriteLater(pageWrite(records, events, rollups), func(err error) {
+		if s.Logger != nil {
+			s.Logger.Error("page outcomes not written; those messages expire with their holds released",
+				"count", len(records), "error", err)
+		}
+	})
 }
 
 // writeBatch performs the three ClickHouse writes for a page. Three round
@@ -455,8 +477,15 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 func (s *Service) writeBatch(ctx context.Context, records []store.MessageRecord,
 	events []store.MessageEvent, rollups []store.RollupRow) error {
 
-	// Every event carries its message's campaign: the campaign's live counts
-	// are summed from them.
+	return store.WriteMessages(ctx, s.Writer, s.ClickHouse, pageWrite(records, events, rollups))
+}
+
+// pageWrite is a page's rows as one write: every event carries its message's
+// campaign — the campaign's live counts are summed from them — and every
+// message an operator accepted carries its ref.
+func pageWrite(records []store.MessageRecord, events []store.MessageEvent,
+	rollups []store.RollupRow) store.MessageWrite {
+
 	campaigns := make(map[uuid.UUID]*uuid.UUID, len(records))
 	for _, record := range records {
 		campaigns[record.ID] = record.CampaignID
@@ -466,8 +495,7 @@ func (s *Service) writeBatch(ctx context.Context, records []store.MessageRecord,
 			events[i].CampaignID = campaigns[events[i].MessageID]
 		}
 	}
-	return store.WriteMessages(ctx, s.Writer, s.ClickHouse,
-		store.MessageWrite{Records: records, Events: events, Rollups: rollups, Refs: refsFor(records)})
+	return store.MessageWrite{Records: records, Events: events, Rollups: rollups, Refs: refsFor(records)}
 }
 
 // refsFor records the operator's id of every message an operator has just
