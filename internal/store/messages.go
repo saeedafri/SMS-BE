@@ -393,9 +393,13 @@ func loadMessageStateChunk(ctx context.Context, conn driver.Conn, keys []Message
 	}
 	// The bounds are written out to the millisecond: a bound time.Time is sent
 	// to the second, which cut off every row in the batch's last second.
+	//
+	// Without FINAL: every version of these few rows comes back and the newest
+	// wins below. FINAL merged every part the keys touched before filtering —
+	// 40% of ClickHouse's time in a million-message run.
 	rows, err := conn.Query(ctx, `
 		SELECT `+messageStateColumns+`
-		FROM messages FINAL
+		FROM messages
 		WHERE created_at BETWEEN `+clickhouseMillis(earliest)+` AND `+clickhouseMillis(latest)+`
 		  AND (tenant_id, created_at, id) IN (`+strings.Join(tuples, ",")+`)`)
 	if err != nil {
@@ -407,7 +411,11 @@ func loadMessageStateChunk(ctx context.Context, conn driver.Conn, keys []Message
 		if err := scanMessageState(rows, &record); err != nil {
 			return fmt.Errorf("store: scan message state: %w", err)
 		}
-		out[record.ID] = record
+		// The newest version, as ReplacingMergeTree(version) keeps; on a tie
+		// the later row, which is what it keeps too.
+		if held, ok := out[record.ID]; !ok || record.Version >= held.Version {
+			out[record.ID] = record
+		}
 	}
 	return rows.Err()
 }

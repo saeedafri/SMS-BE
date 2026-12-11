@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/saeedafri/sms-be/internal/domain/audience"
 	"github.com/saeedafri/sms-be/internal/domain/billing"
 	"github.com/saeedafri/sms-be/internal/store"
 )
@@ -640,40 +641,75 @@ func (s *Service) splitAudience(ctx context.Context, identity store.Identity,
 			mapping: mapping, link: linkFill}
 	}
 
+	// The leg choice reads only which of the template's fields a contact has,
+	// whether they have a number and an address, their consent and their
+	// suppressions. So the list is grouped on exactly that, in one query, and
+	// each group is put through chooseLeg once as a stand-in contact: the same
+	// answer as walking every contact, without reading a list of crores page by
+	// page inside the request for a quote.
+	legs := []legSpec{primary}
+	channels := []string{channel}
+	if fallbackSpec != nil {
+		legs = append(legs, *fallbackSpec)
+		channels = append(channels, fallbackSpec.channel)
+	}
+	var fields []string
+	seen := map[string]bool{}
+	for _, leg := range legs {
+		for _, slot := range templateSlots(leg.template, templateText(leg.template)) {
+			key := slot
+			if mapped, named := leg.mapping[slot]; named {
+				key = mapped
+			}
+			if slot != audience.LinkSlot && !seen[key] {
+				seen[key] = true
+				fields = append(fields, key)
+			}
+		}
+	}
+	signatures, err := store.AudienceSignatures(ctx, s.DB, identity, listID, channel, fields, channels)
+	if err != nil {
+		return audienceSplit{}, err
+	}
+
 	tally := &skipTally{}
 	split := audienceSplit{}
-	cursor := ""
-	for {
-		contacts, next, err := store.ListContactsAfter(ctx, s.DB, identity, listID,
-			cursor, estimateScanPage, channel)
-		if err != nil {
-			return audienceSplit{}, err
+	for _, signature := range signatures {
+		contact := standInContact(signature)
+		if fallback != nil && reachableOn(contact, fallback.Channel) {
+			split.fallbackEligible += signature.Count
 		}
-		for _, contact := range contacts {
-			if fallback != nil && reachableOn(contact, fallback.Channel) {
-				split.fallbackEligible++
-			}
-			choice := chooseLeg(primary, fallbackSpec, contact, true)
-			switch {
-			case choice.excluded:
-			case choice.skipped:
+		choice := chooseLeg(primary, fallbackSpec, contact, true)
+		switch {
+		case choice.excluded:
+		case choice.skipped:
+			for range signature.Count {
 				tally.add(choice.missing)
-			case choice.onFallback:
-				split.fallbackForced++
-			default:
-				split.primary++
 			}
+		case choice.onFallback:
+			split.fallbackForced += signature.Count
+		default:
+			split.primary += signature.Count
 		}
-		if next == "" {
-			break
-		}
-		cursor = next
 	}
 	split.skipped, split.byName = tally.Total, tally.ByName
 	return split, nil
 }
 
-// estimateScanPage is how many contacts the estimate reads at a time. Larger
-// than the console's page because this walk is ours and pays a round trip per
-// page over a link where that is the dominant cost.
-const estimateScanPage = 500
+// standInContact is a contact with exactly signature's facts: its present
+// fields hold a placeholder, its absent ones are missing.
+func standInContact(signature store.AudienceSignature) store.Contact {
+	contact := store.Contact{Fields: map[string]string{}, Consent: signature.Consent,
+		PhoneSuppressed: signature.PhoneSuppressed, EmailSuppressed: signature.EmailSuppressed}
+	for field := range signature.Fields {
+		contact.Fields[field] = "x"
+	}
+	if signature.HasMsisdn {
+		contact.Msisdn = "x"
+	}
+	if signature.HasEmail {
+		email := "x"
+		contact.Email = &email
+	}
+	return contact
+}

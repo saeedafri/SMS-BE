@@ -1271,3 +1271,77 @@ func GetContact(ctx context.Context, pool *pgxpool.Pool, id Identity,
 	})
 	return contact, err
 }
+
+// AudienceSignature is every fact about a group of contacts that decides which
+// leg of a campaign carries them: which of the asked-for fields they have,
+// whether they have a number and an address, their consent on two channels,
+// and whether either identity is suppressed. Count is how many share it.
+type AudienceSignature struct {
+	Fields                           map[string]bool
+	HasMsisdn, HasEmail              bool
+	Consent                          map[string]string
+	PhoneSuppressed, EmailSuppressed bool
+	Count                            int
+}
+
+// AudienceSignatures groups a list's audience on channel by signature, in one
+// pass. fields are the contact columns a template reads; channels are the
+// channels whose consent matters (both legs').
+//
+// The campaign estimate used to read the whole list page by page to put every
+// contact through the leg choice: minutes for a list of crores, inside the
+// request that asks for the quote. The choice depends on nothing but the
+// signature, and a list has a handful of them.
+func AudienceSignatures(ctx context.Context, pool *pgxpool.Pool, id Identity,
+	listID *uuid.UUID, channel string, fields, channels []string) ([]AudienceSignature, error) {
+
+	args := []any{listID, []string{channel}, fields, channels}
+	query := `
+		SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f
+		              WHERE btrim(coalesce(c.fields ->> f, '')) <> ''),
+		       c.msisdn IS NOT NULL AND c.msisdn <> '',
+		       c.email IS NOT NULL AND c.email <> '',
+		       ARRAY(SELECT coalesce(c.consent ->> ch, '') FROM unnest($4::text[]) AS ch),
+		       EXISTS (SELECT 1 FROM suppressions s WHERE s.identity = c.msisdn),
+		       c.email IS NOT NULL AND EXISTS (SELECT 1 FROM suppressions s WHERE s.identity = c.email),
+		       count(*)
+		FROM contacts c WHERE true` + reachableOnChannel
+	if listID != nil {
+		query += ` AND EXISTS (SELECT 1 FROM contact_list_members m
+		                       WHERE m.contact_id = c.id AND m.list_id = $1)`
+	} else {
+		query += ` AND $1::uuid IS NULL`
+	}
+	query += ` GROUP BY 1, 2, 3, 4, 5, 6`
+
+	var out []AudienceSignature
+	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var present, consent []string
+			var signature AudienceSignature
+			if err := rows.Scan(&present, &signature.HasMsisdn, &signature.HasEmail, &consent,
+				&signature.PhoneSuppressed, &signature.EmailSuppressed, &signature.Count); err != nil {
+				return err
+			}
+			signature.Fields = map[string]bool{}
+			for _, field := range present {
+				signature.Fields[field] = true
+			}
+			signature.Consent = map[string]string{}
+			for i, ch := range channels {
+				signature.Consent[ch] = consent[i]
+			}
+			out = append(out, signature)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: audience signatures: %w", err)
+	}
+	return out, nil
+}
