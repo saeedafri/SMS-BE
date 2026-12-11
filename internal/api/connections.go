@@ -580,6 +580,8 @@ func (s *Server) ReloadSMPPBinds(ctx context.Context) error {
 	}
 
 	events := connector.SMPPEvents{
+		// Kept on disk, then answered: see sending.ReceiptLog.
+		ReportAck: s.logReceipt(),
 		Report: func(report connector.DeliveryReport) {
 			// Queued, not settled here: this runs on the bind's read loop, and
 			// the submit responses behind it wait for it to return.
@@ -639,6 +641,17 @@ func (s *Server) ReloadSMPPBinds(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// logReceipt is the bind's receipt handler when there is a receipt log, nil
+// when there is none.
+func (s *Server) logReceipt() func(connector.DeliveryReport, func()) {
+	if s.Receipts == nil {
+		return nil
+	}
+	return func(report connector.DeliveryReport, ack func()) {
+		s.Receipts.Append(report.Carrier, report, ack)
+	}
 }
 
 // smppBootTimeout bounds the first reload, which runs before the server takes

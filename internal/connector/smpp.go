@@ -104,7 +104,12 @@ func DLTChainHash(entityID string, telemarketers []string) string {
 // SMPPEvents is what a bind tells the rest of the system after Submit has
 // returned: delivery receipts, and the outcome of submits it stopped waiting for.
 type SMPPEvents struct {
-	Report     func(DeliveryReport)
+	Report func(DeliveryReport)
+	// ReportAck, when set, takes receipts instead of Report, with the answer
+	// the operator is owed: ack sends it. Until then the operator keeps the
+	// receipt and sends it again if the bind goes away, so a receipt is
+	// answered only once it is safe to forget it.
+	ReportAck  func(DeliveryReport, func())
 	LateSubmit func(LateSubmit)
 	// Inbound receives a handset's reply. It runs on the bind's read loop, so a
 	// slow handler delays every receipt behind it.
@@ -132,6 +137,8 @@ type SMPPBind struct {
 	bulkTokens     chan struct{}
 
 	pending sync.Map // sequence number -> *pendingSubmit
+	// live is session, published for the answers sent after handle returns.
+	live    atomic.Pointer[gosmpp.Session]
 	bound   atomic.Bool
 	boundAt atomic.Value // time.Time
 	lastErr atomic.Value // string
@@ -233,6 +240,7 @@ func dialSMPP(ctx context.Context, config SMPPConfig, events SMPPEvents) (*SMPPB
 		return nil, fmt.Errorf("smpp %s bind %s: %w", config.Carrier, config.Addr, err)
 	}
 	b.session = session
+	b.live.Store(session)
 	b.bound.Store(true)
 	b.boundAt.Store(time.Now().UTC())
 	go b.issueTokens()
@@ -368,6 +376,15 @@ func (b *SMPPBind) handle(p pdu.PDU) (pdu.PDU, bool) {
 	case *pdu.DeliverSM:
 		if report, ok := parseDeliveryReceipt(v); ok {
 			report.Carrier = b.config.Carrier
+			if b.events.ReportAck != nil {
+				answer := v.GetResponse()
+				b.events.ReportAck(report, func() {
+					if session := b.live.Load(); session != nil {
+						_ = session.Transceiver().Submit(answer)
+					}
+				})
+				return nil, false
+			}
 			b.events.Report(report)
 		} else if v.EsmClass&0x04 == 0 {
 			// Not a receipt: a person replying. Acknowledged either way, because

@@ -742,12 +742,14 @@ func (s *Server) StopSendCoalescer() {
 	}
 }
 
-// StartSettlement starts the shared ClickHouse writer and the settler that
-// applies delivery reports through it. Called once at startup, before binds
-// can deliver receipts.
-func (s *Server) StartSettlement() {
+// StartSettlement starts the shared ClickHouse writer, the settler that
+// applies delivery reports through it, and — with a receiptLogDir — the log
+// operator receipts are kept in until settled. Called once at startup, before
+// binds can deliver receipts.
+func (s *Server) StartSettlement(receiptLogDir string) {
 	writerCtx, stopWriter := context.WithCancel(context.Background())
 	settlerCtx, stopSettler := context.WithCancel(context.Background())
+	logCtx, stopLog := context.WithCancel(context.Background())
 	s.Writer = store.NewMessageWriter(s.clickhouse, 100*time.Millisecond, 50_000)
 	writerDone := make(chan struct{})
 	go func() { s.Writer.Run(writerCtx); close(writerDone) }()
@@ -761,8 +763,28 @@ func (s *Server) StartSettlement() {
 	}, s.Logger)
 	settlerDone := make(chan struct{})
 	go func() { s.Settler.Run(settlerCtx); close(settlerDone) }()
-	// Settler first: what it settles on the way out is written by the writer.
+	logDone := make(chan struct{})
+	close(logDone)
+	if receiptLogDir != "" {
+		receipts, replayed, err := sending.OpenReceiptLog(receiptLogDir, s.Settler, s.Logger)
+		if err != nil {
+			// Receipts are then answered as they are queued, as before the log:
+			// a crash loses the ones not yet settled.
+			s.Logger.Error("receipt log unavailable; receipts answered before they are safe", "error", err)
+		} else {
+			s.Receipts = receipts
+			logDone = make(chan struct{})
+			go func() { receipts.Run(logCtx); close(logDone) }()
+			if replayed > 0 {
+				s.Logger.Info("receipts left unsettled by the last process are being settled", "count", replayed)
+			}
+		}
+	}
+	// The log first, then the settler, then the writer: each hands its work
+	// to the next.
 	s.stopSettlement = func() {
+		stopLog()
+		<-logDone
 		stopSettler()
 		<-settlerDone
 		stopWriter()

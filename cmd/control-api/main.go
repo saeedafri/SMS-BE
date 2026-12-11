@@ -403,7 +403,7 @@ func run() error {
 	// Delivery reports are settled in batches by one goroutine, and every
 	// message write goes through one writer. Started before the binds are
 	// dialled, so no receipt arrives with nowhere to go.
-	apiServer.StartSettlement()
+	apiServer.StartSettlement(cfg.ReceiptLogDir)
 	// Campaigns fan out in the background, side by side.
 	apiServer.StartCampaignRunner(cfg.CampaignConcurrency)
 	// Message webhooks go out on a fixed set of workers.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -157,4 +158,61 @@ func TestTheSettlerSettlesAFullBatch(t *testing.T) {
 	if err != nil || counts.Delivered != n || counts.Sent != 0 {
 		t.Fatalf("counts %+v (%v), want %d delivered", counts, err, n)
 	}
+}
+
+// A receipt is answered only once it is on disk, and a process killed before
+// settling it leaves it in the log, where the next process settles it.
+func TestReceiptsSurviveAProcessKilledBeforeSettlingThem(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	const n = 50
+	campaign, refs := uuid.New(), make([]string, n)
+	ids := make([]uuid.UUID, n)
+	for i := range refs {
+		refs[i] = uuid.NewString()
+		ids[i] = f.seedSubmitted(campaign, "AIRTEL", refs[i], true)
+	}
+
+	// The first process logs and answers every receipt, and dies before its
+	// settler gets to any of them: its settler is never run.
+	stalled := sending.NewSettler(func(context.Context) (*sending.Service, error) { return f.service, nil }, nil)
+	first, _, err := sending.OpenReceiptLog(dir, stalled, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, kill := context.WithCancel(context.Background())
+	go first.Run(ctx)
+	answered := make(chan struct{}, n)
+	for _, ref := range refs {
+		first.Append("AIRTEL", connector.DeliveryReport{CarrierRef: ref, Delivered: true, Stat: "DELIVRD"},
+			func() { answered <- struct{}{} })
+	}
+	for range n {
+		select {
+		case <-answered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("receipts were not answered once logged")
+		}
+	}
+	kill() // nothing settled; the operator has forgotten them
+
+	// The next process finds them in the log and settles them.
+	settler := f.startSettler()
+	_, replayed, err := sending.OpenReceiptLog(dir, settler, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed != n {
+		t.Fatalf("replayed %d receipts, want %d", replayed, n)
+	}
+	waitFor(t, "replayed receipts settled", func() bool { return settler.Settled.Load() == n })
+	for _, id := range ids {
+		if got := f.message(id).Status; got != "delivered" {
+			t.Fatalf("message %s is %s after replay", id, got)
+		}
+	}
+	waitFor(t, "settled segments removed", func() bool {
+		left, _ := filepath.Glob(filepath.Join(dir, "receipts-*.log"))
+		return len(left) == 0
+	})
 }

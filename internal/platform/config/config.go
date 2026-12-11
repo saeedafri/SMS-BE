@@ -24,6 +24,11 @@ type Config struct {
 	JWTSigningKey    string
 	LogLevel         string
 
+	// ReceiptLogDir is where operator receipts are kept until settled,
+	// RECEIPT_LOG_DIR. Empty disables the log: receipts are then answered as
+	// soon as they are queued, and a crash loses the ones not yet settled.
+	ReceiptLogDir string
+
 	// CampaignConcurrency is how many campaigns fan out at once; the rest wait,
 	// still queued. CAMPAIGN_CONCURRENCY, default 32.
 	CampaignConcurrency int
@@ -199,6 +204,7 @@ func Load() (Config, error) {
 		ControlAPIAddr:   envOr("CONTROL_API_ADDR", ":8080"),
 		JWTSigningKey:    os.Getenv("JWT_SIGNING_KEY"),
 		LogLevel:         envOr("LOG_LEVEL", "info"),
+		ReceiptLogDir:    envOr("RECEIPT_LOG_DIR", "/var/lib/relay/receipts"),
 		ResendAPIKey:     os.Getenv("RESEND_API_KEY"),
 		MailFrom:         envOr("MAIL_FROM", "Relay <noreply@srv2130239.hstgr.cloud>"),
 		AppBaseURL:       strings.TrimRight(envOr("APP_BASE_URL", "http://localhost:3000"), "/"),

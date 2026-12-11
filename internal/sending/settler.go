@@ -2,7 +2,6 @@ package sending
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -30,6 +29,15 @@ type SettleRequest struct {
 	attempts int
 	due      time.Time
 	done     chan error
+	// finish is called once the request is done with for good — settled,
+	// found to change nothing, or given up on — and never for a retry.
+	finish func()
+}
+
+func (r SettleRequest) finished() {
+	if r.finish != nil {
+		r.finish()
+	}
 }
 
 // Settler applies delivery reports in batches, one batch at a time.
@@ -83,11 +91,15 @@ func NewSettler(service func(context.Context) (*Service, error), logger *slog.Lo
 // Receipt queues an operator's receipt and returns at once. It blocks only
 // when the queue is full, which slows the bind rather than dropping receipts.
 func (t *Settler) Receipt(carrier string, report connector.DeliveryReport) {
+	t.receipt(carrier, report, nil)
+}
+
+func (t *Settler) receipt(carrier string, report connector.DeliveryReport, finish func()) {
 	to := messaging.StateUndelivered
 	if report.Delivered {
 		to = messaging.StateDelivered
 	}
-	t.requests <- SettleRequest{Carrier: strings.ToUpper(carrier), Report: report, To: to}
+	t.requests <- SettleRequest{Carrier: strings.ToUpper(carrier), Report: report, To: to, finish: finish}
 }
 
 // Settle applies one report and waits for it.
@@ -183,7 +195,7 @@ func (t *Settler) dueRetries(now time.Time) []SettleRequest {
 }
 
 func (t *Settler) process(ctx context.Context, batch []SettleRequest) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	service, err := t.service(ctx)
 	if err != nil {
@@ -235,6 +247,7 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 		return
 	}
 	ready := batch[:0:0]
+	var late []SettleRequest
 	for _, request := range batch {
 		if request.Report.MessageID != "" {
 			ready = append(ready, request)
@@ -246,23 +259,35 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 			continue
 		}
 		if !found {
-			// Sent before operator ids were recorded, or never ours. The slow
-			// lookup reads the messages table itself.
-			ref, found = slowRef(ctx, service, request)
+			late = append(late, request)
+			continue
 		}
-		if !found {
+		ready = append(ready, resolved(request, ref))
+	}
+	// Receipts whose message has no recorded operator id: sent before ids were
+	// recorded, or by a process that died before writing them, or never ours.
+	// One lookup of the messages table for all of them rather than one each —
+	// one each, after a crash, held a batch for a minute.
+	if len(late) > 0 {
+		found, err := slowRefs(ctx, service, late)
+		if err != nil {
+			t.fail(late, err)
+		}
+		for _, request := range late {
+			if err != nil {
+				continue
+			}
+			if ref, ok := found[request.Carrier+":"+request.Report.CarrierRef]; ok {
+				ready = append(ready, resolved(request, ref))
+				continue
+			}
 			t.Unmatched.Add(1)
 			if t.logger != nil {
 				t.logger.Warn("delivery receipt matched no message",
 					"carrier", request.Carrier, "carrier_ref", request.Report.CarrierRef)
 			}
-			continue
+			request.finished()
 		}
-		request.Identity = store.Identity{TenantID: ref.TenantID}
-		request.Report.MessageID = ref.MessageID.String()
-		request.Report.CarrierRef = ref.Key // the spelling that matched
-		request.CreatedAt = ref.CreatedAt
-		ready = append(ready, request)
 	}
 
 	// 2. Current state: by primary key where the creation time is known.
@@ -349,7 +374,11 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 		}
 		entries = append(entries, store.TenantLedgerEntry{TenantID: key.tenant, Entry: entry})
 	}
-	if err := store.AppendLedgerEntries(ctx, service.DB, entries); err != nil {
+	// Their own deadline: the lookups above must not spend the time the money
+	// and the rows need.
+	writeCtx, cancelWrite := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancelWrite()
+	if err := store.AppendLedgerEntries(writeCtx, service.DB, entries); err != nil {
 		t.fail(ready, fmt.Errorf("sending: release holds: %w", err))
 		return
 	}
@@ -391,7 +420,17 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 		if request.done != nil {
 			request.done <- outcomes[i]
 		}
+		request.finished()
 	}
+}
+
+// resolved is request with its message found through ref.
+func resolved(request SettleRequest, ref store.MessageRef) SettleRequest {
+	request.Identity = store.Identity{TenantID: ref.TenantID}
+	request.Report.MessageID = ref.MessageID.String()
+	request.Report.CarrierRef = ref.Key // the spelling that matched
+	request.CreatedAt = ref.CreatedAt
+	return request
 }
 
 // matchRef finds a receipt's message under any spelling of its operator id.
@@ -405,15 +444,30 @@ func matchRef(refs map[string]store.MessageRef, request SettleRequest) (store.Me
 	return store.MessageRef{}, false
 }
 
-// slowRef reads the messages table for an operator id — the path every receipt
-// took before operator ids were recorded on their own.
-func slowRef(ctx context.Context, service *Service, request SettleRequest) (store.MessageRef, bool) {
-	for _, spelling := range carrierRefSpellings(request.Report.CarrierRef) {
-		tenantID, messageID, err := store.FindMessageByCarrierRef(ctx, service.ClickHouse, request.Carrier, spelling)
-		if errors.Is(err, store.ErrNotFound) || err != nil {
-			continue
+// slowRefs reads the messages table for operator ids in one query: every
+// spelling of every id, within the receipt window. Keys are "CARRIER:ref" as
+// the receipt named it, so a match in another base is found under the
+// spelling the receipt used.
+func slowRefs(ctx context.Context, service *Service, requests []SettleRequest) (map[string]store.MessageRef, error) {
+	asked := map[string]string{} // CARRIER:spelling -> CARRIER:as received
+	var refs []string
+	for _, request := range requests {
+		for _, spelling := range carrierRefSpellings(request.Report.CarrierRef) {
+			asked[request.Carrier+":"+spelling] = request.Carrier + ":" + request.Report.CarrierRef
+			refs = append(refs, spelling)
 		}
-		return store.MessageRef{Key: spelling, TenantID: tenantID, MessageID: messageID}, true
 	}
-	return store.MessageRef{}, false
+	found, err := store.FindMessagesByCarrierRefs(ctx, service.ClickHouse, refs,
+		time.Now().Add(-DefaultValidityWindow-ReconcileLookback))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]store.MessageRef{}
+	for key, ref := range found {
+		if received, ok := asked[key]; ok {
+			ref.Key = strings.TrimPrefix(key, key[:strings.Index(key, ":")+1])
+			out[received] = ref
+		}
+	}
+	return out, nil
 }

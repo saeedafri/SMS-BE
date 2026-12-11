@@ -304,3 +304,45 @@ func AlreadyMessaged(ctx context.Context, conn driver.Conn, tenantID, campaignID
 	delete(found, "")
 	return found, rows.Err()
 }
+
+// FindMessagesByCarrierRefs finds messages by operator id across carriers, for
+// receipts whose ref was never recorded on its own. Keyed "CARRIER:ref".
+// Bounded to messages created since since: the carrier_ref index is a bloom
+// filter over the whole table, and the receipt window is all that matters.
+func FindMessagesByCarrierRefs(ctx context.Context, conn driver.Conn, refs []string,
+	since time.Time) (map[string]MessageRef, error) {
+
+	found := map[string]MessageRef{}
+	for start := 0; start < len(refs); start += statementKeys {
+		chunk := refs[start:min(start+statementKeys, len(refs))]
+		args := []any{since}
+		for _, ref := range chunk {
+			args = append(args, ref)
+		}
+		rows, err := conn.Query(ctx, `
+			SELECT carrier, assumeNotNull(carrier_ref), tenant_id, id, created_at
+			FROM messages
+			WHERE created_at >= ? AND carrier_ref IN (`+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)
+			ORDER BY version DESC`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("store: find messages by carrier refs: %w", err)
+		}
+		for rows.Next() {
+			var carrier, ref string
+			var hit MessageRef
+			if err := rows.Scan(&carrier, &ref, &hit.TenantID, &hit.MessageID, &hit.CreatedAt); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			key := strings.ToUpper(carrier) + ":" + ref
+			if _, seen := found[key]; !seen {
+				found[key] = hit
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}

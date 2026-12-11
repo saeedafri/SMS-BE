@@ -133,6 +133,9 @@ type Server struct {
 	// Settler applies delivery reports in batches through it. Both nil until
 	// StartSettlement, which tests mostly never call: then each write and each
 	// settlement goes straight through, as before.
+	// Receipts keeps operator receipts on disk until they are settled.
+	Receipts *sending.ReceiptLog
+
 	runner   *campaignRunner
 	webhooks *webhookPool
 
