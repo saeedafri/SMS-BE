@@ -686,7 +686,49 @@ func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
 	return parts, nil
 }
 
-var receiptField = regexp.MustCompile(`(?i)(id|stat|err|submit date|done date):(\S*)`)
+// receiptFields reads the receipt's named fields, case-insensitively, from
+// before its text: field.
+//
+// The text field echoes the start of the message, which can say anything —
+// "Your order id:4471902 has shipped" — and a pattern matched across the whole
+// line took the LAST id it found, settling some other message. It was also a
+// case-insensitive regular expression run on every receipt, the largest single
+// cost in the process at thousands a second.
+func receiptFields(text string) map[string]string {
+	lower := strings.ToLower(text)
+	if cut := strings.Index(lower, "text:"); cut >= 0 {
+		text, lower = text[:cut], lower[:cut]
+	}
+	fields := map[string]string{}
+	for _, key := range []string{"id", "stat", "err", "submit date", "done date"} {
+		at := fieldStart(lower, key+":")
+		if at < 0 {
+			continue
+		}
+		value := text[at+len(key)+1:]
+		if end := strings.IndexByte(value, ' '); end >= 0 {
+			value = value[:end]
+		}
+		fields[key] = value
+	}
+	return fields
+}
+
+// fieldStart is where label begins as a field of its own: at the start or
+// after a space, so "id:" is never found inside "submit id:" or "sid:".
+func fieldStart(line, label string) int {
+	for from := 0; ; {
+		at := strings.Index(line[from:], label)
+		if at < 0 {
+			return -1
+		}
+		at += from
+		if at == 0 || line[at-1] == ' ' {
+			return at
+		}
+		from = at + 1
+	}
+}
 
 // receiptText is the receipt's trailing `text:` field: the first characters of
 // the message itself, which for a one-time code is the code.
@@ -726,10 +768,7 @@ func parseDeliveryReceipt(d *pdu.DeliverSM) (DeliveryReport, bool) {
 	if err != nil {
 		return DeliveryReport{}, false
 	}
-	fields := map[string]string{}
-	for _, match := range receiptField.FindAllStringSubmatch(text, -1) {
-		fields[strings.ToLower(match[1])] = match[2]
-	}
+	fields := receiptFields(text)
 	if fields["id"] == "" {
 		return DeliveryReport{}, false
 	}

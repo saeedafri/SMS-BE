@@ -52,3 +52,18 @@ func TestBlankReceiptTextLeavesTheRestOfTheLine(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// The text field echoes the message, which can name an id of its own. The
+// receipt's id is the one before it, and upper-case labels are still labels.
+func TestAReceiptIDIsNeverReadFromTheEchoedText(t *testing.T) {
+	receipt := pdu.NewDeliverSM().(*pdu.DeliverSM)
+	receipt.EsmClass = 0x04
+	receipt.Message, _ = pdu.NewShortMessage(
+		"ID:4471902 SUB:001 DLVRD:001 SUBMIT DATE:2609131200 DONE DATE:2609131201 STAT:DELIVRD ERR:000 " +
+			"TEXT:Your order id:999 stat:UNDELIV err:777")
+	report, ok := parseDeliveryReceipt(receipt)
+	if !ok || report.CarrierRef != "4471902" || report.Stat != "DELIVRD" || report.ReceiptErr != "000" || !report.Delivered {
+		t.Fatalf("got ref %q stat %q err %q delivered %t, want 4471902 DELIVRD 000 true",
+			report.CarrierRef, report.Stat, report.ReceiptErr, report.Delivered)
+	}
+}
