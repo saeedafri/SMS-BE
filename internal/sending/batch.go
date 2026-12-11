@@ -76,9 +76,31 @@ type sendPlan struct {
 // let a campaign's running balance drift further from the ledger's each page.
 func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 	context batchContext, contacts []store.Contact) (sent int, failed int, spent int64, err error) {
+	dispatch, failed, held, err := s.prepareBatch(ctx, identity, context, contacts)
+	if err != nil || dispatch == nil {
+		return 0, failed, held, err
+	}
+	return dispatch(ctx)
+}
+
+// dispatchFunc hands a prepared page to its carrier and records what came
+// back: sent, failed (refusals at the gate included) and the money spent.
+type dispatchFunc func(ctx contextT) (sent int, failed int, spent int64, err error)
+
+// contextT is context.Context where a parameter named context hides the package.
+type contextT = context.Context
+
+// prepareBatch is everything a page does before its carrier sees it: the gate,
+// the wallet hold and the queued rows. What it returns sends the page; nil
+// when nothing passed the gate. A prepared page holds its money already, so a
+// campaign prepares its pages one at a time and may send several at once.
+func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
+	context batchContext, contacts []store.Contact) (dispatchFunc, int, int64, error) {
+
+	var failed int
 
 	if len(contacts) == 0 {
-		return 0, 0, 0, nil
+		return nil, 0, 0, nil
 	}
 
 	// One suppression query for the whole page rather than one per recipient.
@@ -94,7 +116,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 	}
 	suppressed, err := store.SuppressedSet(ctx, s.DB, identity, identities)
 	if err != nil {
-		return 0, 0, 0, err
+		return nil, 0, 0, err
 	}
 
 	// To the millisecond ClickHouse keeps, so the time a late outcome echoes
@@ -102,7 +124,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	paused, err := s.emailPaused(ctx, identity, context.sender.Channel)
 	if err != nil {
-		return 0, 0, 0, err
+		return nil, 0, 0, err
 	}
 	frequencyCap := s.frequencyCapFor(ctx, identity, context.sender.Channel)
 	entityRegistered := store.CachedEntityRegistered(ctx, s.DB, s.Hot, identity, context.sender.Country)
@@ -167,7 +189,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 		unapproved, err := s.unapprovedLink(ctx, identity, context.sender.Channel,
 			context.sender.Country, body)
 		if err != nil {
-			return 0, 0, 0, err
+			return nil, 0, 0, err
 		}
 		gateErr := messaging.Check(messaging.GateInput{
 			TenantStatus: context.tenantStatus, ChannelUnavailable: context.disposition != SendLive,
@@ -239,7 +261,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 		links, err := s.sendLinks(ctx, identity, context.sender.Country,
 			context.campaignID, context.link, people)
 		if err != nil {
-			return 0, 0, 0, err
+			return nil, 0, 0, err
 		}
 		for i := range plans {
 			plan := &plans[i]
@@ -269,7 +291,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 			CampaignID:  context.campaignID,
 			JourneyID:   context.journeyID, JourneyName: context.journeyName,
 		}); err != nil {
-			return 0, 0, 0, err
+			return nil, 0, 0, err
 		}
 	}
 
@@ -286,7 +308,7 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 	}
 	unsubscribe, err := s.unsubscribeTokens(ctx, identity, context.template, emails)
 	if err != nil {
-		return 0, 0, holdTotal, err
+		return nil, 0, holdTotal, err
 	}
 
 	// Once per batch: every message in it shares a tenant, sender and template.
@@ -360,104 +382,109 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 	}
 
 	if err := s.writeBatch(ctx, records, events, rollups); err != nil {
-		return 0, failed, holdTotal, err
+		return nil, failed, holdTotal, err
 	}
 
 	if len(submissions) == 0 {
-		return 0, failed, holdTotal, nil
+		return nil, failed, holdTotal, nil
 	}
 
-	receipts, err := s.carrierFor(context.sender.Channel).Submit(ctx, submissions)
-	if err != nil {
-		return 0, failed, holdTotal, fmt.Errorf("sending: submit batch: %w", err)
-	}
+	refusedAtGate := failed
+	return func(ctx contextT) (sent int, failed int, spent int64, err error) {
+		failed = refusedAtGate
 
-	// Apply the receipts as a second batched write.
-	byID := make(map[string]connector.Receipt, len(receipts))
-	for _, receipt := range receipts {
-		byID[receipt.MessageID] = receipt
-	}
-
-	records = records[:0]
-	events = events[:0]
-	rollups = rollups[:0]
-	var releaseTotal int64
-	settled := time.Now().UTC()
-
-	for _, plan := range plans {
-		if plan.refusal != "" {
-			continue
-		}
-		receipt, found := byID[plan.messageID.String()]
-		outcome := outcomeOf(receipt, found)
-		if outcome.pending {
-			// Still queued with its hold; the bind reports it later.
-			continue
-		}
-		state, cost, carrierRef := outcome.state, plan.cost, outcome.ref
-		errorCode, errorClass := outcome.codes()
-		if outcome.release {
-			// Nothing was delivered, so nothing is owed.
-			cost = 0
-			releaseTotal += plan.cost
-			failed++
-		} else {
-			sent++
+		receipts, err := s.carrierFor(context.sender.Channel).Submit(ctx, submissions)
+		if err != nil {
+			return 0, failed, holdTotal, fmt.Errorf("sending: submit batch: %w", err)
 		}
 
-		records = append(records, store.MessageRecord{
-			TenantID: identity.TenantID, ID: plan.messageID,
-			Channel: context.recordedChannel(), Country: context.sender.Country,
-			SenderHeader: context.sender.Header, TemplateID: &context.templateID,
-			Msisdn: plan.msisdn, Email: plan.emailForChannel(context.sender.Channel),
-			Status: string(state), ErrorCode: errorCode,
-			ErrorClass: errorClass, FraudFlag: "none", Segments: uint8(plan.segments),
-			CostMinor: cost, Currency: context.rate.Currency,
-			CampaignID: context.campaignID, CarrierRef: carrierRef,
-			JourneyID: context.journeyID, JourneyName: context.journeyName,
-			Carrier: context.carrier, RouteID: context.routeID,
-			DeliveredChannel: carriedBy(context.sender.Channel, false),
-			CreatedAt:        now, SentAt: &settled, UpdatedAt: settled, Version: 2,
-			RenderedText:   storedText(plan.message.text(context.sender.Channel), false),
-			FallbackReason: plan.fallbackReason,
-		})
-		events = append(events, store.MessageEvent{
-			TenantID: identity.TenantID, MessageID: plan.messageID,
-			FromState: string(messaging.StateQueued), ToState: string(state),
-			ErrorCode: errorCode, OccurredAt: settled,
-		})
-		rollups = append(rollups, store.RollupRow{
-			TenantID: identity.TenantID, Hour: settled.Truncate(time.Hour),
-			Channel: context.sender.Channel, Country: context.sender.Country,
-			Status: string(state), MessageCount: 1,
-			SegmentCount: uint64(plan.segments), CostMinor: cost,
-			Currency: context.rate.Currency,
-		})
-	}
-
-	if releaseTotal > 0 {
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
-			Currency: context.rate.Currency, Type: "refund", AmountMinor: releaseTotal,
-			Description: "Released holds for messages that were not sent",
-			CampaignID:  context.campaignID,
-			JourneyID:   context.journeyID, JourneyName: context.journeyName,
-		}); err != nil {
-			// The refund did not land, so the whole hold is still out of the wallet.
-			return sent, failed, holdTotal, err
+		// Apply the receipts as a second batched write.
+		byID := make(map[string]connector.Receipt, len(receipts))
+		for _, receipt := range receipts {
+			byID[receipt.MessageID] = receipt
 		}
-	}
 
-	if s.Writer == nil {
-		return sent, failed, holdTotal - releaseTotal, s.writeBatch(ctx, records, events, rollups)
-	}
-	// With the shared writer, the page's outcomes are written while the next
-	// page is prepared. Nothing waits on them: receipts for these messages
-	// wait for their refs, and a crash before they land leaves the messages
-	// queued, to expire with their holds released — the same as any page in
-	// flight. Waiting cost a writer flush per page, a third of a campaign's
-	// time against an operator answering in 30ms.
-	s.writeOutcomesLater(records, events, rollups)
-	return sent, failed, holdTotal - releaseTotal, nil
+		records = records[:0]
+		events = events[:0]
+		rollups = rollups[:0]
+		var releaseTotal int64
+		settled := time.Now().UTC()
+
+		for _, plan := range plans {
+			if plan.refusal != "" {
+				continue
+			}
+			receipt, found := byID[plan.messageID.String()]
+			outcome := outcomeOf(receipt, found)
+			if outcome.pending {
+				// Still queued with its hold; the bind reports it later.
+				continue
+			}
+			state, cost, carrierRef := outcome.state, plan.cost, outcome.ref
+			errorCode, errorClass := outcome.codes()
+			if outcome.release {
+				// Nothing was delivered, so nothing is owed.
+				cost = 0
+				releaseTotal += plan.cost
+				failed++
+			} else {
+				sent++
+			}
+
+			records = append(records, store.MessageRecord{
+				TenantID: identity.TenantID, ID: plan.messageID,
+				Channel: context.recordedChannel(), Country: context.sender.Country,
+				SenderHeader: context.sender.Header, TemplateID: &context.templateID,
+				Msisdn: plan.msisdn, Email: plan.emailForChannel(context.sender.Channel),
+				Status: string(state), ErrorCode: errorCode,
+				ErrorClass: errorClass, FraudFlag: "none", Segments: uint8(plan.segments),
+				CostMinor: cost, Currency: context.rate.Currency,
+				CampaignID: context.campaignID, CarrierRef: carrierRef,
+				JourneyID: context.journeyID, JourneyName: context.journeyName,
+				Carrier: context.carrier, RouteID: context.routeID,
+				DeliveredChannel: carriedBy(context.sender.Channel, false),
+				CreatedAt:        now, SentAt: &settled, UpdatedAt: settled, Version: 2,
+				RenderedText:   storedText(plan.message.text(context.sender.Channel), false),
+				FallbackReason: plan.fallbackReason,
+			})
+			events = append(events, store.MessageEvent{
+				TenantID: identity.TenantID, MessageID: plan.messageID,
+				FromState: string(messaging.StateQueued), ToState: string(state),
+				ErrorCode: errorCode, OccurredAt: settled,
+			})
+			rollups = append(rollups, store.RollupRow{
+				TenantID: identity.TenantID, Hour: settled.Truncate(time.Hour),
+				Channel: context.sender.Channel, Country: context.sender.Country,
+				Status: string(state), MessageCount: 1,
+				SegmentCount: uint64(plan.segments), CostMinor: cost,
+				Currency: context.rate.Currency,
+			})
+		}
+
+		if releaseTotal > 0 {
+			if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
+				Currency: context.rate.Currency, Type: "refund", AmountMinor: releaseTotal,
+				Description: "Released holds for messages that were not sent",
+				CampaignID:  context.campaignID,
+				JourneyID:   context.journeyID, JourneyName: context.journeyName,
+			}); err != nil {
+				// The refund did not land, so the whole hold is still out of the wallet.
+				return sent, failed, holdTotal, err
+			}
+		}
+
+		if s.Writer == nil {
+			return sent, failed, holdTotal - releaseTotal, s.writeBatch(ctx, records, events, rollups)
+		}
+		// With the shared writer, the page's outcomes are written while the next
+		// page is prepared. Nothing waits on them: receipts for these messages
+		// wait for their refs, and a crash before they land leaves the messages
+		// queued, to expire with their holds released — the same as any page in
+		// flight. Waiting cost a writer flush per page, a third of a campaign's
+		// time against an operator answering in 30ms.
+		s.writeOutcomesLater(records, events, rollups)
+		return sent, failed, holdTotal - releaseTotal, nil
+	}, failed, holdTotal, nil
 }
 
 // writeOutcomesLater writes a page's outcomes without the page waiting.

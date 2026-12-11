@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -345,6 +346,21 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 		s.campaignStatusChanged(context.WithoutCancel(ctx), identity, campaign.ID)
 	}()
 
+	// Pages sent in the background. Before any exit — the landing above
+	// included, which runs after this — every one of them is waited for and
+	// counted.
+	inflight := newPagePipeline(pagesInFlight, func() {
+		s.campaignProgressed(context.WithoutCancel(ctx), identity, &campaignID)
+	})
+	defer func() {
+		pipedSent, pipedFailed, pipedErr := inflight.drain()
+		sent += pipedSent
+		failed += pipedFailed
+		if err == nil && !halted {
+			err = pipedErr
+		}
+	}()
+
 	// Paged so a million-contact list never has to fit in memory at once, and
 	// resumed from where a pause stopped rather than from the top.
 	cursor := campaign.DispatchCursor
@@ -483,6 +499,45 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 		// Each leg reads the SHARED balance and spends it down by what it
 		// actually took, so a wallet that runs dry refuses the rest of the
 		// campaign recipient by recipient instead of overdrawing.
+		// Without a send cap or a drip the page goes out while the next is
+		// prepared: its money is held and its rows written before it is handed
+		// over, so all that overlaps is the wait on the operator. A capped or
+		// dripped send needs each page's exact count before the next is cut.
+		if !allowance.ShareCapped() && !allowance.Capped() && !campaign.Dripping() {
+			for currency, back := range inflight.released() {
+				wallet[currency] += back
+			}
+			if err := inflight.failure(); err != nil {
+				return sent, failed, err
+			}
+			batch.balance = wallet[batch.rate.Currency]
+			pageFailed, held, err := inflight.send(ctx, s, identity, batch, forPrimary)
+			failed += pageFailed
+			wallet[batch.rate.Currency] -= held
+			if err != nil {
+				return sent, failed, err
+			}
+			if fallback != nil && len(forFallback) > 0 {
+				fallback.balance = wallet[fallback.rate.Currency]
+				fallback.richFallback = legs.richFallback
+				legFailed, legHeld, legErr := inflight.send(ctx, s, identity, *fallback, forFallback)
+				failed += legFailed
+				wallet[fallback.rate.Currency] -= legHeld
+				if legErr != nil {
+					return sent, failed, legErr
+				}
+			}
+			if next == "" {
+				break
+			}
+			cursor = next
+			if saveErr := store.SaveDispatchCursor(ctx, s.DB, identity,
+				campaign.ID, cursor); saveErr != nil {
+				return sent, failed, saveErr
+			}
+			continue
+		}
+
 		batch.balance = wallet[batch.rate.Currency]
 		fallbackSent := 0
 		pageSent, pageFailed, pageSpent, err := s.SendBatch(ctx, identity, batch, forPrimary)
@@ -571,6 +626,12 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 		}
 	}
 
+	pipedSent, pipedFailed, pipedErr := inflight.drain()
+	sent += pipedSent
+	failed += pipedFailed
+	if pipedErr != nil {
+		return sent, failed, pipedErr
+	}
 	status := "sent"
 	if sent == 0 && failed > 0 {
 		status = "failed"
@@ -580,6 +641,87 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 	}
 	s.campaignStatusChanged(ctx, identity, campaign.ID)
 	return sent, failed, nil
+}
+
+// pagesInFlight is how many of one campaign's pages may be with the operator
+// at once. Two hides the wait on the operator behind preparing the next page;
+// more would only queue behind the same binds.
+const pagesInFlight = 2
+
+// pagePipeline sends a campaign's prepared pages in the background, a few at
+// a time, and keeps their counts until the campaign collects them.
+type pagePipeline struct {
+	slots      chan struct{}
+	wg         sync.WaitGroup
+	progressed func()
+
+	mu           sync.Mutex
+	sent, failed int
+	back         map[string]int64 // held but not spent, by currency
+	err          error
+}
+
+func newPagePipeline(depth int, progressed func()) *pagePipeline {
+	return &pagePipeline{slots: make(chan struct{}, depth), progressed: progressed}
+}
+
+// send prepares a page — gate, hold, queued rows — and hands it to the
+// operator in the background. It returns the page's refusals when nothing
+// passed the gate, and the money it held.
+func (p *pagePipeline) send(ctx context.Context, s *Service, identity store.Identity,
+	batch batchContext, contacts []store.Contact) (failed int, held int64, err error) {
+
+	dispatch, failed, held, err := s.prepareBatch(ctx, identity, batch, contacts)
+	if err != nil || dispatch == nil {
+		return failed, held, err
+	}
+	p.slots <- struct{}{}
+	p.wg.Add(1)
+	currency := batch.rate.Currency
+	go func() {
+		defer p.wg.Done()
+		defer func() { <-p.slots }()
+		pageSent, pageFailed, spent, pageErr := dispatch(ctx)
+		p.mu.Lock()
+		p.sent += pageSent
+		p.failed += pageFailed
+		if p.back == nil {
+			p.back = map[string]int64{}
+		}
+		p.back[currency] += held - spent
+		if pageErr != nil && p.err == nil {
+			p.err = pageErr
+		}
+		p.mu.Unlock()
+		p.progressed()
+	}()
+	return 0, held, nil
+}
+
+// released hands back what finished pages held and did not spend.
+func (p *pagePipeline) released() map[string]int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	back := p.back
+	p.back = nil
+	return back
+}
+
+func (p *pagePipeline) failure() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.err
+}
+
+// drain waits for every page and returns what they sent and failed since the
+// last drain.
+func (p *pagePipeline) drain() (sent, failed int, err error) {
+	p.wg.Wait()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	sent, failed, err = p.sent, p.failed, p.err
+	p.sent, p.failed, p.err = 0, 0, nil
+	return sent, failed, err
 }
 
 // notYetMessaged drops the contacts the campaign has already sent to.
