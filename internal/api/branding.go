@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/mail"
@@ -10,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -40,6 +44,8 @@ type brandingBody struct {
 	SecondaryColor *string `json:"secondaryColor"`
 	SupportEmail   *string `json:"supportEmail"`
 	CustomDomain   *string `json:"customDomain"`
+	EmailFromName  *string `json:"emailFromName"`
+	SMSSenderName  *string `json:"smsSenderName"`
 }
 
 func (s *Server) lookupTXT(ctx context.Context, name string) ([]string, error) {
@@ -53,7 +59,8 @@ func brandingOut(b store.Branding, found bool) map[string]any {
 	verified := b.DomainVerifiedAt != nil
 	out := map[string]any{"configured": found, "displayName": b.DisplayName, "logoUrl": b.LogoURL,
 		"primaryColor": b.PrimaryColor, "secondaryColor": b.SecondaryColor, "supportEmail": b.SupportEmail,
-		"customDomain": b.CustomDomain, "domainVerified": verified, "domainVerifiedAt": b.DomainVerifiedAt}
+		"customDomain": b.CustomDomain, "domainVerified": verified, "domainVerifiedAt": b.DomainVerifiedAt,
+		"emailFromName": b.EmailFromName, "smsSenderName": b.SMSSenderName}
 	if found && b.CustomDomain != nil && !verified {
 		out["dnsRecord"] = map[string]string{"type": "TXT", "name": "_relay-verify." + *b.CustomDomain,
 			"value": "relay-verify=" + b.DomainToken}
@@ -98,21 +105,64 @@ func trimmed(p *string) *string {
 	return &v
 }
 
+// putBranding changes only the fields it is sent ("any subset"): a key that is
+// absent keeps its value, an explicit null or blank clears it.
 func (s *Server) putBranding(w http.ResponseWriter, r *http.Request) {
 	identity, ok := s.brandingIdentity(w, r, true)
 	if !ok {
 		return
 	}
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		if isBodyTooLarge(err) {
+			writeTooLarge(w, bodyLimitFor(r))
+			return
+		}
+		writeError(w, http.StatusUnprocessableEntity, codeValidation, "can't read the body")
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
 	var body brandingBody
 	if !decodeStrict(w, r, &body) {
 		return
 	}
-	b := store.Branding{DisplayName: trimmed(body.DisplayName), LogoURL: trimmed(body.LogoURL),
-		PrimaryColor: trimmed(body.PrimaryColor), SecondaryColor: trimmed(body.SecondaryColor),
-		SupportEmail: trimmed(body.SupportEmail), CustomDomain: trimmed(body.CustomDomain)}
+	var sent map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &sent)
+
+	b, _, err := store.GetBranding(r.Context(), s.DB, identity)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "an unexpected error occurred")
+		return
+	}
+	for key, field := range map[string]struct {
+		value *string
+		into  **string
+	}{
+		"displayName": {body.DisplayName, &b.DisplayName}, "logoUrl": {body.LogoURL, &b.LogoURL},
+		"primaryColor": {body.PrimaryColor, &b.PrimaryColor}, "secondaryColor": {body.SecondaryColor, &b.SecondaryColor},
+		"supportEmail": {body.SupportEmail, &b.SupportEmail}, "customDomain": {body.CustomDomain, &b.CustomDomain},
+		"emailFromName": {body.EmailFromName, &b.EmailFromName}, "smsSenderName": {body.SMSSenderName, &b.SMSSenderName},
+	} {
+		if _, present := sent[key]; present {
+			*field.into = trimmed(field.value)
+		}
+	}
 	if problem := checkBranding(&b); problem != "" {
 		writeError(w, http.StatusUnprocessableEntity, codeValidation, problem)
 		return
+	}
+	if _, present := sent["smsSenderName"]; present && b.SMSSenderName != nil {
+		header, approved, err := store.ApprovedSMSHeader(r.Context(), s.DB, identity, *b.SMSSenderName)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "an unexpected error occurred")
+			return
+		}
+		if !approved {
+			writeError(w, http.StatusUnprocessableEntity, "sender_not_approved",
+				"smsSenderName must be one of your approved SMS sender IDs.")
+			return
+		}
+		b.SMSSenderName = &header
 	}
 	saved, err := store.SaveBranding(r.Context(), s.DB, identity, b)
 	if errors.Is(err, store.ErrDomainTaken) {
@@ -130,6 +180,9 @@ func (s *Server) putBranding(w http.ResponseWriter, r *http.Request) {
 func checkBranding(b *store.Branding) string {
 	if b.DisplayName != nil && len(*b.DisplayName) > 80 {
 		return "displayName is at most 80 characters."
+	}
+	if b.EmailFromName != nil && utf8.RuneCountInString(*b.EmailFromName) > 80 {
+		return "emailFromName is at most 80 characters."
 	}
 	if b.LogoURL != nil {
 		parsed, err := url.Parse(*b.LogoURL)

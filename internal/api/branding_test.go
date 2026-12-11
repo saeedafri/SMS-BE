@@ -149,3 +149,84 @@ func TestBrandingRefusesWhatCouldBreakAPageOrAPerson(t *testing.T) {
 		t.Errorf("delete = %d", res.Code)
 	}
 }
+
+// Ask 95: the name on a tenant's emails and the SMS sender its brand uses. The
+// sender must be one of the tenant's own approved SMS senders.
+func TestBrandingNamesAreStoredAndChecked(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	tenant, other := h.newAccount("owner"), h.newAccount("owner")
+	h.seedNamedSender(tenant, "ACMEOT", "SMS", "approved")
+	h.seedNamedSender(tenant, "ACMEPD", "SMS", "pending_review")
+	h.seedNamedSender(tenant, "ACMEWA", "WHATSAPP", "approved")
+	h.seedNamedSender(other, "OTHRAP", "SMS", "approved")
+
+	res := h.do(http.MethodPut, "/v1/branding", tenant.Token,
+		map[string]any{"emailFromName": "  Acme Alerts ", "smsSenderName": "acmeot"})
+	var out struct{ EmailFromName, SMSSenderName string }
+	_ = json.Unmarshal(res.Body, &out)
+	if res.Code != 200 || out.EmailFromName != "Acme Alerts" || out.SMSSenderName != "ACMEOT" {
+		t.Fatalf("put = %d %s", res.Code, res.Body)
+	}
+	_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &out)
+	if out.EmailFromName != "Acme Alerts" || out.SMSSenderName != "ACMEOT" {
+		t.Errorf("get lost the names: %+v", out)
+	}
+
+	res = h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"emailFromName": strings.Repeat("a", 81)})
+	if res.Code != 422 || !strings.Contains(string(res.Body), `"validation_failed"`) ||
+		!strings.Contains(string(res.Body), "emailFromName") {
+		t.Errorf("81 characters = %d %s, want 422 naming emailFromName", res.Code, res.Body)
+	}
+	for _, header := range []string{"ACMEPD", "ACMEWA", "OTHRAP", "NOSUCH"} {
+		res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"smsSenderName": header})
+		if res.Code != 422 || !strings.Contains(string(res.Body), `"sender_not_approved"`) {
+			t.Errorf("smsSenderName %s = %d %s, want 422 sender_not_approved", header, res.Code, res.Body)
+		}
+	}
+	_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &out)
+	if out.SMSSenderName != "ACMEOT" {
+		t.Errorf("a refused PUT changed the sender: %+v", out)
+	}
+}
+
+// BrandingInput is "any subset of these fields": a key that is not sent keeps
+// its value, an explicit null clears it.
+func TestBrandingPutKeepsFieldsItIsNotSent(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	tenant := h.newAccount("owner")
+	h.seedNamedSender(tenant, "ACMEKP", "SMS", "approved")
+	domain := uniqueDomain()
+	body := brandBody(domain)
+	body["emailFromName"], body["smsSenderName"] = "Acme", "ACMEKP"
+	res := h.do(http.MethodPut, "/v1/branding", tenant.Token, body)
+	var put struct{ DNSRecord struct{ Value string } }
+	_ = json.Unmarshal(res.Body, &put)
+	h.server.TXT = func(context.Context, string) ([]string, error) { return []string{put.DNSRecord.Value}, nil }
+	if res := h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil); !strings.Contains(string(res.Body), `"domainVerified":true`) {
+		t.Fatalf("verify = %s", res.Body)
+	}
+
+	if res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"displayName": "New"}); res.Code != 200 {
+		t.Fatalf("subset put = %d %s", res.Code, res.Body)
+	}
+	var got struct {
+		DisplayName, CustomDomain, EmailFromName, SMSSenderName, PrimaryColor string
+		DomainVerified                                                        bool
+	}
+	_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &got)
+	if got.DisplayName != "New" || got.CustomDomain != domain || !got.DomainVerified ||
+		got.EmailFromName != "Acme" || got.SMSSenderName != "ACMEKP" || got.PrimaryColor != "#1A73E8" {
+		t.Fatalf("a subset PUT changed what it was not sent: %+v", got)
+	}
+
+	if res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"emailFromName": nil}); res.Code != 200 {
+		t.Fatalf("null put = %d %s", res.Code, res.Body)
+	}
+	var cleared map[string]any
+	_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &cleared)
+	if cleared["emailFromName"] != nil || cleared["smsSenderName"] != "ACMEKP" || cleared["displayName"] != "New" {
+		t.Errorf("null cleared the wrong fields: %v", cleared)
+	}
+}

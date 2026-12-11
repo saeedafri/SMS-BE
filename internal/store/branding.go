@@ -13,20 +13,23 @@ import (
 // Branding is a tenant's white-label settings.
 type Branding struct {
 	DisplayName, LogoURL, PrimaryColor, SecondaryColor, SupportEmail, CustomDomain *string
+	EmailFromName, SMSSenderName, CertificateState                                 *string
 	DomainToken                                                                    string
-	DomainVerifiedAt                                                               *time.Time
+	DomainVerifiedAt, CertificateCheckedAt                                         *time.Time
 }
 
 // ErrDomainTaken: another tenant already claims this domain.
 var ErrDomainTaken = errors.New("store: domain already claimed")
 
 const brandingColumns = `display_name, logo_url, primary_color, secondary_color, support_email,
-	custom_domain, domain_token, domain_verified_at`
+	custom_domain, domain_token, domain_verified_at, email_from_name, sms_sender_name,
+	certificate_state, certificate_checked_at`
 
 func scanBranding(row pgx.Row) (Branding, error) {
 	var b Branding
 	err := row.Scan(&b.DisplayName, &b.LogoURL, &b.PrimaryColor, &b.SecondaryColor, &b.SupportEmail,
-		&b.CustomDomain, &b.DomainToken, &b.DomainVerifiedAt)
+		&b.CustomDomain, &b.DomainToken, &b.DomainVerifiedAt, &b.EmailFromName, &b.SMSSenderName,
+		&b.CertificateState, &b.CertificateCheckedAt)
 	return b, err
 }
 
@@ -56,17 +59,18 @@ func SaveBranding(ctx context.Context, pool *pgxpool.Pool, id Identity, b Brandi
 		var err error
 		saved, err = scanBranding(tx.QueryRow(ctx, `
 			INSERT INTO tenant_branding (tenant_id, display_name, logo_url, primary_color,
-			    secondary_color, support_email, custom_domain)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)
+			    secondary_color, support_email, custom_domain, email_from_name, sms_sender_name)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 			ON CONFLICT (tenant_id) DO UPDATE SET display_name=EXCLUDED.display_name,
 			    logo_url=EXCLUDED.logo_url, primary_color=EXCLUDED.primary_color,
 			    secondary_color=EXCLUDED.secondary_color, support_email=EXCLUDED.support_email,
+			    email_from_name=EXCLUDED.email_from_name, sms_sender_name=EXCLUDED.sms_sender_name,
 			    domain_verified_at = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
 			        EXCLUDED.custom_domain THEN tenant_branding.domain_verified_at ELSE NULL END,
 			    custom_domain=EXCLUDED.custom_domain, updated_at=now()
 			RETURNING `+brandingColumns,
 			id.TenantID, b.DisplayName, b.LogoURL, b.PrimaryColor, b.SecondaryColor,
-			b.SupportEmail, b.CustomDomain))
+			b.SupportEmail, b.CustomDomain, b.EmailFromName, b.SMSSenderName))
 		return err
 	})
 	if isUniqueViolation(err) {

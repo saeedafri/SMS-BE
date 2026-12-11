@@ -139,6 +139,24 @@ func scanSender(row pgx.Row) (SenderID, error) {
 	return s, err
 }
 
+// ApprovedSMSHeader returns the tenant's own spelling of an approved SMS
+// sender header, matched without regard to case.
+func ApprovedSMSHeader(ctx context.Context, pool *pgxpool.Pool, id Identity, header string) (string, bool, error) {
+	var stored string
+	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT header FROM sender_ids
+			WHERE channel = 'SMS' AND status = 'approved' AND upper(header) = upper($1) LIMIT 1`,
+			header).Scan(&stored)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("store: approved sms header: %w", err)
+	}
+	return stored, true, nil
+}
+
 func ListSenderIDs(ctx context.Context, pool *pgxpool.Pool, id Identity,
 	filter CatalogueFilter) ([]SenderID, int, error) {
 
