@@ -132,3 +132,22 @@
 - [ ] `go vet ./...`; `make test` (full suite) passes.
 - [ ] Push `main`; confirm the deploy run is green and `/healthz` reports the commit.
 - [ ] Live: as an Acme owner, PUT the two names, try a non-approved sender (422 `sender_not_approved`), then a subset PUT keeps the rest. Public lookup by `?host=` still 404s for an unverified domain.
+
+## Review (11 Dec 2026, code + security, on 7a045a9..ab2fc03)
+
+No critical. Fixed test-first (each new test mutation-checked):
+- Body keys in another case (`DISPLAYNAME`) decoded but were not counted as sent: presence is now case-insensitive.
+- Two partial PUTs at once could lose one: `EditBranding` locks the row and merges inside one transaction.
+- `emailFromName` refuses control characters, U+2028/2029 and `< > " @`: it becomes the name in a From header.
+- Concurrent reads all dialled, and verify-domain skipped the throttle: `ClaimCertificateCheck` lets one caller dial, never twice within 30 s per tenant (a new domain keeps the check time), every 10 min while pending or failed.
+- One failed handshake could downgrade `issued`: `issued` is now final for that domain; a cancelled request saves nothing.
+- The dial guard also refuses 192.0.0.0/24, 198.18.0.0/15, 240.0.0.0/4, NAT64, 6to4 and Teredo.
+- `ApprovedSMSHeader` adds `tenant_id =` beside RLS and a stable order.
+
+Recorded, not changed:
+- Re-verifying restarts the 72 h window (intended: the proof is new).
+- A sender revoked after it was saved stays in `smsSenderName`; nothing re-checks it.
+- Deleting branding and starting over resets the 30 s floor (each round needs a TXT proof; nginx 30 r/s per IP bounds it).
+- When `emailFromName` is first used to send, build the header with `mail.Address{Name: ...}`.
+- A certificate lapsing after `issued` is not reported here; that is monitoring, not set-up state.
+- No dedicated rate limit on `/v1/branding/public`; the nginx limit applies.

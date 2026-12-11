@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -206,13 +207,17 @@ type fakeDomains struct {
 	cname string
 	txt   map[string][]string
 	https bool
+	dials atomic.Int32
 }
 
 func (f *fakeDomains) CNAME(context.Context, string) (string, error) { return f.cname, nil }
 func (f *fakeDomains) TXT(_ context.Context, host string) ([]string, error) {
 	return f.txt[host], nil
 }
-func (f *fakeDomains) ServesHTTPS(context.Context, string) bool { return f.https }
+func (f *fakeDomains) ServesHTTPS(context.Context, string) bool {
+	f.dials.Add(1)
+	return f.https
+}
 
 // Batch 5 rows S12 to S16: a tenant's own link domain.
 func TestALinkDomainIsUsableOnlyOnceActive(t *testing.T) {

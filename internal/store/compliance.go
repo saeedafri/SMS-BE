@@ -145,8 +145,9 @@ func ApprovedSMSHeader(ctx context.Context, pool *pgxpool.Pool, id Identity, hea
 	var stored string
 	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT header FROM sender_ids
-			WHERE channel = 'SMS' AND status = 'approved' AND upper(header) = upper($1) LIMIT 1`,
-			header).Scan(&stored)
+			WHERE tenant_id = $2 AND channel = 'SMS' AND status = 'approved' AND upper(header) = upper($1)
+			ORDER BY header = $1 DESC, created_at LIMIT 1`,
+			header, id.TenantID).Scan(&stored)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil

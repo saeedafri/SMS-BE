@@ -51,48 +51,74 @@ func GetBranding(ctx context.Context, pool *pgxpool.Pool, id Identity) (Branding
 	return b, true, nil
 }
 
-// SaveBranding writes the settings. Changing the domain drops its verification,
-// since the proof was for the old name.
-func SaveBranding(ctx context.Context, pool *pgxpool.Pool, id Identity, b Branding) (Branding, error) {
+// EditBranding reads the settings under a row lock, lets edit change them and
+// saves them in the same transaction, so two partial saves at once both land.
+// Changing the domain drops its verification and certificate state, since both
+// were for the old name. An error from edit aborts the save and is returned.
+func EditBranding(ctx context.Context, pool *pgxpool.Pool, id Identity, edit func(*Branding) error) (Branding, error) {
 	var saved Branding
 	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
-		var err error
+		if _, err := tx.Exec(ctx, `INSERT INTO tenant_branding (tenant_id) VALUES ($1)
+			ON CONFLICT (tenant_id) DO NOTHING`, id.TenantID); err != nil {
+			return err
+		}
+		b, err := scanBranding(tx.QueryRow(ctx, `SELECT `+brandingColumns+` FROM tenant_branding FOR UPDATE`))
+		if err != nil {
+			return err
+		}
+		if err := edit(&b); err != nil {
+			return err
+		}
 		saved, err = scanBranding(tx.QueryRow(ctx, `
-			INSERT INTO tenant_branding (tenant_id, display_name, logo_url, primary_color,
-			    secondary_color, support_email, custom_domain, email_from_name, sms_sender_name)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-			ON CONFLICT (tenant_id) DO UPDATE SET display_name=EXCLUDED.display_name,
-			    logo_url=EXCLUDED.logo_url, primary_color=EXCLUDED.primary_color,
-			    secondary_color=EXCLUDED.secondary_color, support_email=EXCLUDED.support_email,
-			    email_from_name=EXCLUDED.email_from_name, sms_sender_name=EXCLUDED.sms_sender_name,
-			    domain_verified_at = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
-			        EXCLUDED.custom_domain THEN tenant_branding.domain_verified_at ELSE NULL END,
-			    certificate_state = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
-			        EXCLUDED.custom_domain THEN tenant_branding.certificate_state ELSE NULL END,
-			    certificate_checked_at = CASE WHEN tenant_branding.custom_domain IS NOT DISTINCT FROM
-			        EXCLUDED.custom_domain THEN tenant_branding.certificate_checked_at ELSE NULL END,
-			    custom_domain=EXCLUDED.custom_domain, updated_at=now()
+			UPDATE tenant_branding SET display_name=$1, logo_url=$2, primary_color=$3,
+			    secondary_color=$4, support_email=$5, email_from_name=$7, sms_sender_name=$8,
+			    domain_verified_at = CASE WHEN custom_domain IS NOT DISTINCT FROM $6
+			        THEN domain_verified_at ELSE NULL END,
+			    certificate_state = CASE WHEN custom_domain IS NOT DISTINCT FROM $6
+			        THEN certificate_state ELSE NULL END,
+			    custom_domain=$6, updated_at=now()
 			RETURNING `+brandingColumns,
-			id.TenantID, b.DisplayName, b.LogoURL, b.PrimaryColor, b.SecondaryColor,
-			b.SupportEmail, b.CustomDomain, b.EmailFromName, b.SMSSenderName))
+			b.DisplayName, b.LogoURL, b.PrimaryColor, b.SecondaryColor, b.SupportEmail,
+			b.CustomDomain, b.EmailFromName, b.SMSSenderName))
 		return err
 	})
 	if isUniqueViolation(err) {
 		return Branding{}, ErrDomainTaken
 	}
 	if err != nil {
-		return Branding{}, fmt.Errorf("store: save branding: %w", err)
+		return Branding{}, fmt.Errorf("store: edit branding: %w", err)
 	}
 	return saved, nil
 }
 
 func MarkDomainVerified(ctx context.Context, pool *pgxpool.Pool, id Identity) error {
 	return WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE tenant_branding SET domain_verified_at = now(),
-			certificate_state = NULL, certificate_checked_at = NULL
+		_, err := tx.Exec(ctx, `UPDATE tenant_branding SET domain_verified_at = now(), certificate_state = NULL
 			WHERE custom_domain IS NOT NULL`)
 		return err
 	})
+}
+
+// ClaimCertificateCheck reserves the next look at domain's certificate. Only
+// one caller wins it: never twice within 30 seconds (whatever the tenant
+// changes, since a new domain keeps the check time), every 10 minutes while
+// pending or failed, never again once issued.
+func ClaimCertificateCheck(ctx context.Context, pool *pgxpool.Pool, id Identity, domain string) (bool, error) {
+	claimed := false
+	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE tenant_branding SET certificate_checked_at = now()
+			WHERE custom_domain = $1 AND domain_verified_at IS NOT NULL
+			  AND certificate_state IS DISTINCT FROM 'issued'
+			  AND (certificate_checked_at IS NULL OR certificate_checked_at < now() -
+			       CASE WHEN certificate_state IS NULL THEN interval '30 seconds' ELSE interval '10 minutes' END)`,
+			domain)
+		claimed = tag.RowsAffected() == 1
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: claim certificate check: %w", err)
+	}
+	return claimed, nil
 }
 
 // SaveCertificateCheck records what domain served, unless the tenant has

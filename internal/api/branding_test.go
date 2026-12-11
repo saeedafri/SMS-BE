@@ -3,9 +3,11 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -178,6 +180,16 @@ func TestBrandingNamesAreStoredAndChecked(t *testing.T) {
 		!strings.Contains(string(res.Body), "emailFromName") {
 		t.Errorf("81 characters = %d %s, want 422 naming emailFromName", res.Code, res.Body)
 	}
+	for _, name := range []string{"Acme\r\nBcc: victim@example.org", "ceo@bank.example", "Acme <x@evil.example>",
+		`Say "hi"`, "Acme\u2028Alerts", "Acme\tAlerts", "Acme\x00"} {
+		res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"emailFromName": name})
+		if res.Code != 422 || !strings.Contains(string(res.Body), "emailFromName") {
+			t.Errorf("emailFromName %q = %d %s, want 422", name, res.Code, res.Body)
+		}
+	}
+	if res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"emailFromName": "Acme, Inc. (Alerts)"}); res.Code != 200 {
+		t.Errorf("an ordinary company name was refused: %d %s", res.Code, res.Body)
+	}
 	for _, header := range []string{"ACMEPD", "ACMEWA", "OTHRAP", "NOSUCH"} {
 		res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"smsSenderName": header})
 		if res.Code != 422 || !strings.Contains(string(res.Body), `"sender_not_approved"`) {
@@ -185,7 +197,7 @@ func TestBrandingNamesAreStoredAndChecked(t *testing.T) {
 		}
 	}
 	_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &out)
-	if out.SMSSenderName != "ACMEOT" {
+	if out.SMSSenderName != "ACMEOT" || out.EmailFromName != "Acme, Inc. (Alerts)" {
 		t.Errorf("a refused PUT changed the sender: %+v", out)
 	}
 }
@@ -221,19 +233,24 @@ func TestBrandingPutKeepsFieldsItIsNotSent(t *testing.T) {
 		t.Fatalf("a subset PUT changed what it was not sent: %+v", got)
 	}
 
+	if res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"DISPLAYNAME": "Upper"}); res.Code != 200 ||
+		!strings.Contains(string(res.Body), `"displayName":"Upper"`) {
+		t.Fatalf("a key in another case was ignored: %d %s", res.Code, res.Body)
+	}
 	if res := h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"emailFromName": nil}); res.Code != 200 {
 		t.Fatalf("null put = %d %s", res.Code, res.Body)
 	}
 	var cleared map[string]any
 	_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &cleared)
-	if cleared["emailFromName"] != nil || cleared["smsSenderName"] != "ACMEKP" || cleared["displayName"] != "New" {
+	if cleared["emailFromName"] != nil || cleared["smsSenderName"] != "ACMEKP" || cleared["displayName"] != "Upper" {
 		t.Errorf("null cleared the wrong fields: %v", cleared)
 	}
 }
 
 // Ask 95: once the domain is verified, branding says whether the domain serves
 // a certificate for its own name: pending until it does, failed when it still
-// does not 72 hours after verification, issued when it does.
+// does not 72 hours after verification, issued (for good) once it does. Only
+// one request dials, and never twice within 30 seconds, whatever the tenant does.
 func TestCertificateStateFollowsWhatTheDomainServes(t *testing.T) {
 	t.Parallel()
 	h := newSendHarness(t)
@@ -249,6 +266,15 @@ func TestCertificateStateFollowsWhatTheDomainServes(t *testing.T) {
 		}
 		return out
 	}
+	age := func(verified, checked string) {
+		t.Helper()
+		if _, err := h.admin.Exec(context.Background(), `UPDATE tenant_branding
+			SET domain_verified_at = now() - $2::interval, certificate_checked_at = now() - $3::interval
+			WHERE tenant_id = $1`, tenant.TenantID, verified, checked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func() map[string]any { return read(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil)) }
 
 	put := read(h.do(http.MethodPut, "/v1/branding", tenant.Token, brandBody(domain)))
 	if _, shown := put["certificateState"]; shown {
@@ -258,24 +284,48 @@ func TestCertificateStateFollowsWhatTheDomainServes(t *testing.T) {
 	h.server.TXT = func(context.Context, string) ([]string, error) { return []string{token}, nil }
 
 	verified := read(h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil))
-	if verified["certificateState"] != "pending" || verified["certificateCheckedAt"] == nil {
-		t.Fatalf("verified, not serving = %v, want pending with a check time", verified)
+	if verified["certificateState"] != "pending" || verified["certificateCheckedAt"] == nil || dns.dials.Load() != 1 {
+		t.Fatalf("verified, not serving = %v after %d dials, want pending with a check time", verified, dns.dials.Load())
 	}
+	// Verifying again at once, or reading, does not dial again.
 	dns.https = true
-	if got := read(h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil)); got["certificateState"] != "issued" {
-		t.Fatalf("serving = %v, want issued", got)
+	read(h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil))
+	if got := get(); got["certificateState"] != "pending" || dns.dials.Load() != 1 {
+		t.Fatalf("re-verify inside 30 s = %v after %d dials, want pending and no new dial", got, dns.dials.Load())
 	}
 
 	dns.https = false
-	if _, err := h.admin.Exec(context.Background(), `UPDATE tenant_branding
-		SET domain_verified_at = now() - interval '73 hours', certificate_checked_at = now() - interval '73 hours'
-		WHERE tenant_id = $1`, tenant.TenantID); err != nil {
-		t.Fatal(err)
-	}
-	if got := read(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil)); got["certificateState"] != "failed" {
+	age("73 hours", "11 minutes")
+	if got := get(); got["certificateState"] != "failed" {
 		t.Fatalf("not serving 73 h after verification = %v, want failed", got)
 	}
 
+	// Many readers at once: one dial.
+	dns.https = true
+	age("73 hours", "11 minutes")
+	before := dns.dials.Load()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() { defer wg.Done(); h.do(http.MethodGet, "/v1/branding", tenant.Token, nil) }()
+	}
+	wg.Wait()
+	if n := dns.dials.Load() - before; n != 1 {
+		t.Errorf("8 concurrent reads dialled %d times, want 1", n)
+	}
+	if got := get(); got["certificateState"] != "issued" {
+		t.Fatalf("serving = %v, want issued", got)
+	}
+
+	// Issued stays issued: one bad handshake a day later is not a regression.
+	dns.https = false
+	age("100 hours", "25 hours")
+	before = dns.dials.Load()
+	if got := get(); got["certificateState"] != "issued" || dns.dials.Load() != before {
+		t.Errorf("issued domain a day later = %v after %d dials, want issued and no dial", got, dns.dials.Load()-before)
+	}
+
+	// A new domain starts over, but the 30 s floor still holds.
 	changed := read(h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"customDomain": uniqueDomain()}))
 	if _, shown := changed["certificateState"]; shown {
 		t.Errorf("a changed domain kept the old one's certificate state: %v", changed)
@@ -285,6 +335,15 @@ func TestCertificateStateFollowsWhatTheDomainServes(t *testing.T) {
 		tenant.TenantID).Scan(&stored)
 	if stored != nil {
 		t.Errorf("the stored certificate state survived a domain change: %s", *stored)
+	}
+	if _, err := h.admin.Exec(context.Background(), `UPDATE tenant_branding SET certificate_checked_at = now()
+		WHERE tenant_id = $1`, tenant.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	before = dns.dials.Load()
+	read(h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil))
+	if dns.dials.Load() != before {
+		t.Errorf("changing the domain and re-verifying dialled inside the 30 s floor")
 	}
 }
 
@@ -326,5 +385,27 @@ func TestPublicBrandingResolvesByRequestHost(t *testing.T) {
 	}
 	if rec := byHost("/v1/branding/public?host="+pending, domain); rec.Code != 404 {
 		t.Errorf("?host= did not win over Host: %d", rec.Code)
+	}
+}
+
+// Two people saving different fields at the same moment both keep their change.
+func TestConcurrentBrandingPutsLoseNothing(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	tenant := h.newAccount("owner")
+	h.do(http.MethodPut, "/v1/branding", tenant.Token, map[string]any{"displayName": "Start"})
+	for round := range 15 {
+		name, email := fmt.Sprintf("Name %d", round), fmt.Sprintf("help%d@example.org", round)
+		var wg sync.WaitGroup
+		for _, body := range []map[string]any{{"displayName": name}, {"supportEmail": email}} {
+			wg.Add(1)
+			go func() { defer wg.Done(); h.do(http.MethodPut, "/v1/branding", tenant.Token, body) }()
+		}
+		wg.Wait()
+		var got struct{ DisplayName, SupportEmail string }
+		_ = json.Unmarshal(h.do(http.MethodGet, "/v1/branding", tenant.Token, nil).Body, &got)
+		if got.DisplayName != name || got.SupportEmail != email {
+			t.Fatalf("round %d lost an update: %+v", round, got)
+		}
 	}
 }

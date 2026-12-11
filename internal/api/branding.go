@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -67,7 +68,7 @@ func brandingOut(b store.Branding, found bool) map[string]any {
 			state = *b.CertificateState
 		}
 		out["certificateState"] = state
-		if b.CertificateCheckedAt != nil {
+		if b.CertificateState != nil && b.CertificateCheckedAt != nil {
 			out["certificateCheckedAt"] = b.CertificateCheckedAt
 		}
 	}
@@ -105,20 +106,23 @@ func (s *Server) getBranding(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, brandingOut(b, found))
 }
 
-// checkCertificate reads, at most every 10 minutes (daily once issued), whether
-// the verified domain serves a certificate for its own name. Nothing here
-// issues one: a domain still without one 72 hours after verification is failed.
+// checkCertificate looks at whether the verified domain serves a certificate
+// for its own name, when ClaimCertificateCheck grants the look (one caller, at
+// most every 10 minutes, never once issued). Nothing here issues one: a domain
+// still without one 72 hours after verification is failed.
 // ponytail: runs inline on GET; move to a worker if GET latency matters.
 func (s *Server) checkCertificate(ctx context.Context, identity store.Identity, b *store.Branding) {
-	if b.CustomDomain == nil || b.DomainVerifiedAt == nil {
+	if b.CustomDomain == nil || b.DomainVerifiedAt == nil ||
+		b.CertificateState != nil && *b.CertificateState == "issued" {
 		return
 	}
-	if checked := b.CertificateCheckedAt; checked != nil {
-		age := time.Since(*checked)
-		issued := b.CertificateState != nil && *b.CertificateState == "issued"
-		if age < 10*time.Minute || issued && age < 24*time.Hour {
-			return
-		}
+	claimed, err := store.ClaimCertificateCheck(ctx, s.DB, identity, *b.CustomDomain)
+	if err != nil {
+		s.Logger.Error("claim certificate check", "error", err.Error())
+		return
+	}
+	if !claimed {
+		return
 	}
 	dial, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
@@ -126,6 +130,8 @@ func (s *Server) checkCertificate(ctx context.Context, identity store.Identity, 
 	switch {
 	case s.domainChecker().ServesHTTPS(dial, *b.CustomDomain):
 		state = "issued"
+	case ctx.Err() != nil:
+		return // the caller left; that says nothing about the domain
 	case time.Since(*b.DomainVerifiedAt) > 72*time.Hour:
 		state = "failed"
 	}
@@ -169,45 +175,57 @@ func (s *Server) putBranding(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body) {
 		return
 	}
-	var sent map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &sent)
+	// encoding/json matched the keys without regard to case, so presence does too.
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &keys)
+	sent := map[string]bool{}
+	for key := range keys {
+		sent[strings.ToLower(key)] = true
+	}
 
-	b, _, err := store.GetBranding(r.Context(), s.DB, identity)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "an unexpected error occurred")
-		return
-	}
-	for key, field := range map[string]struct {
-		value *string
-		into  **string
-	}{
-		"displayName": {body.DisplayName, &b.DisplayName}, "logoUrl": {body.LogoURL, &b.LogoURL},
-		"primaryColor": {body.PrimaryColor, &b.PrimaryColor}, "secondaryColor": {body.SecondaryColor, &b.SecondaryColor},
-		"supportEmail": {body.SupportEmail, &b.SupportEmail}, "customDomain": {body.CustomDomain, &b.CustomDomain},
-		"emailFromName": {body.EmailFromName, &b.EmailFromName}, "smsSenderName": {body.SMSSenderName, &b.SMSSenderName},
-	} {
-		if _, present := sent[key]; present {
-			*field.into = trimmed(field.value)
-		}
-	}
-	if problem := checkBranding(&b); problem != "" {
-		writeError(w, http.StatusUnprocessableEntity, codeValidation, problem)
-		return
-	}
-	if _, present := sent["smsSenderName"]; present && b.SMSSenderName != nil {
-		header, approved, err := store.ApprovedSMSHeader(r.Context(), s.DB, identity, *b.SMSSenderName)
+	// Looked up before the branding row is locked: one connection at a time.
+	var approvedHeader string
+	senderApproved := true
+	if sender := trimmed(body.SMSSenderName); sent["smssendername"] && sender != nil {
+		header, approved, err := store.ApprovedSMSHeader(r.Context(), s.DB, identity, *sender)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "internal", "an unexpected error occurred")
 			return
 		}
-		if !approved {
-			writeError(w, http.StatusUnprocessableEntity, "sender_not_approved",
-				"smsSenderName must be one of your approved SMS sender IDs.")
-			return
-		}
-		b.SMSSenderName = &header
+		approvedHeader, senderApproved = header, approved
 	}
-	saved, err := store.SaveBranding(r.Context(), s.DB, identity, b)
+
+	var problem, problemCode string
+	saved, err := store.EditBranding(r.Context(), s.DB, identity, func(b *store.Branding) error {
+		for key, field := range map[string]struct {
+			value *string
+			into  **string
+		}{
+			"displayname": {body.DisplayName, &b.DisplayName}, "logourl": {body.LogoURL, &b.LogoURL},
+			"primarycolor": {body.PrimaryColor, &b.PrimaryColor}, "secondarycolor": {body.SecondaryColor, &b.SecondaryColor},
+			"supportemail": {body.SupportEmail, &b.SupportEmail}, "customdomain": {body.CustomDomain, &b.CustomDomain},
+			"emailfromname": {body.EmailFromName, &b.EmailFromName}, "smssendername": {body.SMSSenderName, &b.SMSSenderName},
+		} {
+			if sent[key] {
+				*field.into = trimmed(field.value)
+			}
+		}
+		if problem, problemCode = checkBranding(b), codeValidation; problem != "" {
+			return errBrandingRefused
+		}
+		if !senderApproved {
+			problem, problemCode = "smsSenderName must be one of your approved SMS sender IDs.", "sender_not_approved"
+			return errBrandingRefused
+		}
+		if approvedHeader != "" {
+			b.SMSSenderName = &approvedHeader
+		}
+		return nil
+	})
+	if errors.Is(err, errBrandingRefused) {
+		writeError(w, http.StatusUnprocessableEntity, problemCode, problem)
+		return
+	}
 	if errors.Is(err, store.ErrDomainTaken) {
 		writeError(w, http.StatusConflict, "conflict", "Another account already uses that domain.")
 		return
@@ -220,12 +238,24 @@ func (s *Server) putBranding(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, brandingOut(saved, true))
 }
 
+// errBrandingRefused aborts a branding edit that failed its checks.
+var errBrandingRefused = errors.New("branding refused")
+
 func checkBranding(b *store.Branding) string {
 	if b.DisplayName != nil && len(*b.DisplayName) > 80 {
 		return "displayName is at most 80 characters."
 	}
-	if b.EmailFromName != nil && utf8.RuneCountInString(*b.EmailFromName) > 80 {
-		return "emailFromName is at most 80 characters."
+	if b.EmailFromName != nil {
+		if utf8.RuneCountInString(*b.EmailFromName) > 80 {
+			return "emailFromName is at most 80 characters."
+		}
+		// It becomes the name in an email's From header: no line breaks, and
+		// nothing that reads as a second address.
+		if strings.IndexFunc(*b.EmailFromName, func(r rune) bool {
+			return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || strings.ContainsRune(`<>"@`, r)
+		}) >= 0 {
+			return `emailFromName may not contain line breaks, control characters or < > " @.`
+		}
 	}
 	if b.LogoURL != nil {
 		parsed, err := url.Parse(*b.LogoURL)

@@ -171,9 +171,23 @@ func ValidateURL(raw string) error {
 	return nil
 }
 
+// reservedNets are not public, or embed an IPv4 address that a gateway would
+// reach for us (NAT64, 6to4, Teredo): none is a place a customer's server lives.
+var reservedNets = func() []*net.IPNet {
+	var nets []*net.IPNet
+	for _, cidr := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",
+		"64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32"} {
+		_, network, _ := net.ParseCIDR(cidr)
+		nets = append(nets, network)
+	}
+	return nets
+}()
+
 func isInternal(ip net.IP) bool {
-	if ip4 := ip.To4(); ip4 != nil && (ip4[0] == 0 || ip4[0] == 100 && ip4[1]&0xc0 == 64) {
-		return true // 0.0.0.0/8 and the carrier-grade NAT range 100.64.0.0/10
+	for _, network := range reservedNets {
+		if network.Contains(ip) {
+			return true
+		}
 	}
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()
