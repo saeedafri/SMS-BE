@@ -301,6 +301,28 @@ func scanContact(row pgx.Row) (Contact, error) {
 	return contact, nil
 }
 
+// scanCandidate reads a contact followed by whether it is eligible.
+func scanCandidate(row pgx.Row) (Contact, bool, error) {
+	var contact Contact
+	var eligible bool
+	var fields, consent, consentedAt []byte
+	if err := row.Scan(&contact.ID, &contact.Msisdn, &contact.Email, &contact.Country,
+		&fields, &consent, &consentedAt, &contact.CreatedAt, &contact.UpdatedAt,
+		&contact.PhoneSuppressed, &contact.EmailSuppressed,
+		&contact.AlwaysSend, &contact.LastCappedSendAt, &eligible); err != nil {
+		return Contact{}, false, err
+	}
+	contact.Fields = map[string]string{}
+	contact.Consent = map[string]string{}
+	_ = json.Unmarshal(fields, &contact.Fields)
+	_ = json.Unmarshal(consent, &contact.Consent)
+	if len(consentedAt) > 0 {
+		contact.ConsentedAt = map[string]time.Time{}
+		_ = json.Unmarshal(consentedAt, &contact.ConsentedAt)
+	}
+	return contact, eligible, nil
+}
+
 const contactColumns = `c.id, c.msisdn, c.email, c.country, c.fields, c.consent,
 	c.consented_at, c.created_at, c.updated_at,
 	EXISTS (SELECT 1 FROM suppressions s WHERE s.identity = c.msisdn),
@@ -324,41 +346,58 @@ func ListContactsAfter(ctx context.Context, pool *pgxpool.Pool, id Identity,
 		return nil, "", err
 	}
 
-	// Only the conditions that apply are written into the statement. A
-	// "$3 IS NULL OR (created_at, id) < ($3, $4)" form let Postgres cache one
-	// generic plan that cannot use the cursor as an index bound, so every page
-	// re-read the list from its top and a deep page of a large list cost
-	// hundreds of milliseconds — quadratic over a whole campaign.
-	query := `SELECT ` + contactColumns + ` FROM contacts c WHERE true` + reachableOnChannel
-	args := []any{listID, channels}
-	if listID != nil {
-		query += ` AND EXISTS (SELECT 1 FROM contact_list_members m
-		                       WHERE m.contact_id = c.id AND m.list_id = $1)`
-	} else {
-		query += ` AND $1::uuid IS NULL` // a one-time filter: keeps $1 typed
-	}
-	if cursorTime != nil {
-		query += ` AND (c.created_at, c.id) < ($3::timestamptz, $4::uuid)`
-		args = append(args, *cursorTime, *cursorID)
-	}
-	args = append(args, limit+1)
-	query += ` ORDER BY c.created_at DESC, c.id DESC LIMIT $` + strconv.Itoa(len(args))
-
+	// Candidates are taken from the page index in order, by a statement too
+	// simple to plan any other way, and each is then judged eligible or not.
+	// Written as one query, the list's EXISTS was turned into a hash join over
+	// the whole list and the cursor into a bitmap scan and sort of everything
+	// below it: 180-600ms a page, deeper pages slower, under row-level
+	// security. Chunked like this, every page costs the same at any depth.
 	var contacts []Contact
 	err = WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, query, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			contact, err := scanContact(rows)
+		at, after := cursorTime, cursorID
+		for len(contacts) <= limit {
+			args := []any{id.TenantID, limit + 1, channels}
+			candidates := `SELECT * FROM contacts c WHERE c.tenant_id = $1`
+			if at != nil {
+				args = append(args, *at, *after)
+				candidates += ` AND (c.created_at, c.id) < ($4::timestamptz, $5::uuid)`
+			}
+			eligible := `true` + strings.ReplaceAll(reachableOnChannel, "$2", "$3")
+			if listID != nil {
+				args = append(args, *listID)
+				eligible += ` AND EXISTS (SELECT 1 FROM contact_list_members m
+				              WHERE m.contact_id = c.id AND m.list_id = $` + strconv.Itoa(len(args)) + `)`
+			}
+			rows, err := tx.Query(ctx, `
+				WITH candidates AS MATERIALIZED (`+candidates+`
+				    ORDER BY c.created_at DESC, c.id DESC LIMIT $2)
+				SELECT `+contactColumns+`, (`+eligible+`) FROM candidates c
+				ORDER BY c.created_at DESC, c.id DESC`, args...)
 			if err != nil {
 				return err
 			}
-			contacts = append(contacts, contact)
+			read := 0
+			for rows.Next() {
+				contact, ok, err := scanCandidate(rows)
+				if err != nil {
+					rows.Close()
+					return err
+				}
+				read++
+				at, after = &contact.CreatedAt, &contact.ID
+				if ok {
+					contacts = append(contacts, contact)
+				}
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			if read <= limit {
+				break // the list is exhausted
+			}
 		}
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("store: list contacts after: %w", err)
