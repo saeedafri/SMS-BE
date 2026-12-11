@@ -30,6 +30,7 @@ type operator struct {
 	throttles   atomic.Int64
 	dlrs        atomic.Int64
 	dlrAcks     atomic.Int64
+	resent      atomic.Int64 // receipts sent again after their bind closed unanswered
 	undelivered atomic.Int64
 	nextID      atomic.Uint64
 	first       atomic.Int64 // unix nanos of the first accepted submit
@@ -48,6 +49,9 @@ type session struct {
 	queue  chan pdu.PDU
 	mu     sync.Mutex
 	closed bool
+	// unacked are the receipts sent on this bind and not yet answered. A real
+	// operator sends them again on another bind when this one goes away.
+	unacked map[int32]pdu.PDU
 }
 
 func (s *session) send(p pdu.PDU) bool {
@@ -100,7 +104,7 @@ func (o *operator) admit() bool {
 }
 
 func (o *operator) serve(conn net.Conn) {
-	s := &session{queue: make(chan pdu.PDU, 1<<18)}
+	s := &session{queue: make(chan pdu.PDU, 1<<18), unacked: map[int32]pdu.PDU{}}
 	defer func() {
 		o.mu.Lock()
 		delete(o.sessions, s)
@@ -108,8 +112,14 @@ func (o *operator) serve(conn net.Conn) {
 		s.mu.Lock()
 		s.closed = true
 		close(s.queue)
+		orphaned := s.unacked
+		s.unacked = nil
 		s.mu.Unlock()
 		conn.Close()
+		for _, receipt := range orphaned {
+			o.resent.Add(1)
+			time.AfterFunc(time.Second, func() { o.redeliver(receipt) })
+		}
 	}()
 	go func() {
 		writer := bufio.NewWriterSize(conn, 64<<10)
@@ -132,10 +142,12 @@ func (o *operator) serve(conn net.Conn) {
 		switch v := p.(type) {
 		case *pdu.BindRequest:
 			o.binds.Add(1)
+			// The bind is answered before it can be handed a receipt: a client
+			// discards anything that arrives before its bind_resp.
+			s.send(v.GetResponse())
 			o.mu.Lock()
 			o.sessions[s] = v.SystemID
 			o.mu.Unlock()
-			s.send(v.GetResponse())
 			log.Printf("fake SMSC: bound %s as %s", conn.RemoteAddr(), v.SystemID)
 		case *pdu.EnquireLink:
 			s.send(v.GetResponse())
@@ -145,7 +157,13 @@ func (o *operator) serve(conn net.Conn) {
 			log.Printf("fake SMSC: %s unbound", conn.RemoteAddr())
 			return
 		case *pdu.DeliverSMResp:
-			o.dlrAcks.Add(1)
+			s.mu.Lock()
+			_, owed := s.unacked[v.GetSequenceNumber()]
+			delete(s.unacked, v.GetSequenceNumber())
+			s.mu.Unlock()
+			if owed {
+				o.dlrAcks.Add(1)
+			}
 		case *pdu.SubmitSM:
 			resp := v.GetResponse().(*pdu.SubmitSMResp)
 			if !o.admit() {
@@ -188,10 +206,16 @@ func (o *operator) boundAs(prefix string) int {
 }
 
 func (o *operator) deliver(receipt pdu.PDU, preferred *session) {
-	if preferred.send(receipt) {
+	if preferred.sendReceipt(receipt) {
 		o.dlrs.Add(1)
 		return
 	}
+	o.redeliver(receipt)
+	o.dlrs.Add(1)
+}
+
+// redeliver sends a receipt over any live bind, waiting for one if need be.
+func (o *operator) redeliver(receipt pdu.PDU) {
 	o.mu.Lock()
 	var live *session
 	for s := range o.sessions {
@@ -199,11 +223,22 @@ func (o *operator) deliver(receipt pdu.PDU, preferred *session) {
 		break
 	}
 	o.mu.Unlock()
-	if live != nil && live.send(receipt) {
-		o.dlrs.Add(1)
+	if live != nil && live.sendReceipt(receipt) {
 		return
 	}
-	time.AfterFunc(time.Second, func() { o.deliver(receipt, preferred) })
+	time.AfterFunc(time.Second, func() { o.redeliver(receipt) })
+}
+
+// sendReceipt sends a receipt and keeps it until it is answered.
+func (s *session) sendReceipt(receipt pdu.PDU) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	s.unacked[receipt.GetSequenceNumber()] = receipt
+	s.queue <- receipt
+	return true
 }
 
 func (o *operator) receipt(id uint64, source, dest pdu.Address) (pdu.PDU, bool) {
@@ -213,6 +248,7 @@ func (o *operator) receipt(id uint64, source, dest pdu.Address) (pdu.PDU, bool) 
 	}
 	stamp := time.Now().In(ist).Format("0601021504")
 	receipt := pdu.NewDeliverSM().(*pdu.DeliverSM)
+	receipt.AssignSequenceNumber() // the client's answer names it; unanswered ones are sent again
 	receipt.EsmClass = 0x04
 	receipt.SourceAddr, receipt.DestAddr = source, dest
 	receipt.Message, _ = pdu.NewShortMessage(fmt.Sprintf(

@@ -277,7 +277,7 @@ wait:
 	r.Campaigns = current
 	r.Operator = map[string]int64{"binds": smsc.binds.Load(), "submits": smsc.submits.Load(),
 		"throttled": smsc.throttles.Load(), "dlrsSent": smsc.dlrs.Load(), "undelivered": smsc.undelivered.Load(),
-		"dlrAcks": smsc.dlrAcks.Load()}
+		"dlrAcks": smsc.dlrAcks.Load(), "dlrsResent": smsc.resent.Load()}
 	if !launchedAt.IsZero() {
 		r.LaunchSeconds = launchedAt.Sub(start).Seconds()
 	}
