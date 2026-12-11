@@ -123,3 +123,38 @@ func TestAReceiptThatBeatsItsMessageWaitsForIt(t *testing.T) {
 		t.Errorf("%d receipts given up on", unmatched)
 	}
 }
+
+// A full batch: thousands of receipts in one go. Two receipts passed while a
+// batch of thousands built a statement over ClickHouse's size limit and
+// failed, forever, on every retry.
+func TestTheSettlerSettlesAFullBatch(t *testing.T) {
+	f := newFixture(t)
+	const n = 3000
+	campaign, now := uuid.New(), time.Now().UTC().Truncate(time.Millisecond)
+	var write store.MessageWrite
+	refs := make([]string, n)
+	for i := range refs {
+		refs[i] = uuid.NewString()
+		record := store.MessageRecord{TenantID: f.identity.TenantID, ID: uuid.New(), Channel: "SMS",
+			Country: "IN", SenderHeader: "SENDCO", Msisdn: "919876543210", Status: "accepted",
+			FraudFlag: "none", Segments: 1, CostMinor: 12, Currency: "INR", Carrier: "JIO",
+			CarrierRef: &refs[i], CampaignID: &campaign, CreatedAt: now, UpdatedAt: now, Version: 2}
+		write.Records = append(write.Records, record)
+		write.Events = append(write.Events, store.MessageEvent{TenantID: f.identity.TenantID,
+			MessageID: record.ID, CampaignID: &campaign, ToState: "accepted", OccurredAt: now})
+		write.Refs = append(write.Refs, store.MessageRef{Key: store.RefKey("JIO", refs[i]),
+			TenantID: f.identity.TenantID, MessageID: record.ID, CreatedAt: now})
+	}
+	if err := store.WriteMessages(context.Background(), nil, f.service.ClickHouse, write); err != nil {
+		t.Fatal(err)
+	}
+	settler := f.startSettler()
+	for _, ref := range refs {
+		settler.Receipt("JIO", connector.DeliveryReport{CarrierRef: ref, Delivered: true, Stat: "DELIVRD"})
+	}
+	waitFor(t, "every receipt settled", func() bool { return settler.Settled.Load() == n })
+	counts, err := store.CountCampaignMessages(context.Background(), f.service.ClickHouse, f.identity.TenantID, campaign)
+	if err != nil || counts.Delivered != n || counts.Sent != 0 {
+		t.Fatalf("counts %+v (%v), want %d delivered", counts, err, n)
+	}
+}

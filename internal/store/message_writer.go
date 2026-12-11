@@ -209,8 +209,17 @@ func InsertMessageRefs(ctx context.Context, conn driver.Conn, refs []MessageRef)
 // nothing are absent from the result.
 func FindMessageRefs(ctx context.Context, conn driver.Conn, keys []string) (map[string]MessageRef, error) {
 	found := map[string]MessageRef{}
+	for start := 0; start < len(keys); start += statementKeys {
+		if err := findMessageRefChunk(ctx, conn, keys[start:min(start+statementKeys, len(keys))], found); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
+func findMessageRefChunk(ctx context.Context, conn driver.Conn, keys []string, found map[string]MessageRef) error {
 	if len(keys) == 0 {
-		return found, nil
+		return nil
 	}
 	// One placeholder per key: a bound slice is sent as a single array, which
 	// IN compares against as one value and matches nothing. Keys are operator
@@ -222,17 +231,17 @@ func FindMessageRefs(ctx context.Context, conn driver.Conn, keys []string) (map[
 	rows, err := conn.Query(ctx, `SELECT key, tenant_id, message_id, created_at
 		FROM message_refs WHERE key IN (`+strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")+`)`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("store: find refs: %w", err)
+		return fmt.Errorf("store: find refs: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var ref MessageRef
 		if err := rows.Scan(&ref.Key, &ref.TenantID, &ref.MessageID, &ref.CreatedAt); err != nil {
-			return nil, fmt.Errorf("store: scan ref: %w", err)
+			return fmt.Errorf("store: scan ref: %w", err)
 		}
 		found[ref.Key] = ref
 	}
-	return found, rows.Err()
+	return rows.Err()
 }
 
 // errNoWriter is returned by WriteMessages's callers when neither a writer nor

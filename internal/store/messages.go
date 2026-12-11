@@ -368,8 +368,21 @@ type MessageKey struct {
 // about 28,000 rows per receipt in a measured run, growing with the tenant.
 func LoadMessageStates(ctx context.Context, conn driver.Conn, keys []MessageKey) (map[uuid.UUID]MessageRecord, error) {
 	out := map[uuid.UUID]MessageRecord{}
+	for start := 0; start < len(keys); start += statementKeys {
+		if err := loadMessageStateChunk(ctx, conn, keys[start:min(start+statementKeys, len(keys))], out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// statementKeys is how many keys one statement names. ClickHouse refuses a
+// statement over max_query_size (256 KiB); a key here is about 130 bytes.
+const statementKeys = 1500
+
+func loadMessageStateChunk(ctx context.Context, conn driver.Conn, keys []MessageKey, out map[uuid.UUID]MessageRecord) error {
 	if len(keys) == 0 {
-		return out, nil
+		return nil
 	}
 	tuples := make([]string, len(keys))
 	earliest, latest := keys[0].CreatedAt, keys[0].CreatedAt
@@ -386,17 +399,17 @@ func LoadMessageStates(ctx context.Context, conn driver.Conn, keys []MessageKey)
 		WHERE created_at BETWEEN `+clickhouseMillis(earliest)+` AND `+clickhouseMillis(latest)+`
 		  AND (tenant_id, created_at, id) IN (`+strings.Join(tuples, ",")+`)`)
 	if err != nil {
-		return nil, fmt.Errorf("store: load message states: %w", err)
+		return fmt.Errorf("store: load message states: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var record MessageRecord
 		if err := scanMessageState(rows, &record); err != nil {
-			return nil, fmt.Errorf("store: scan message state: %w", err)
+			return fmt.Errorf("store: scan message state: %w", err)
 		}
 		out[record.ID] = record
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // clickhouseMillis is a DateTime64(3) literal for t.
