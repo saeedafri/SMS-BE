@@ -287,3 +287,44 @@ func TestCertificateStateFollowsWhatTheDomainServes(t *testing.T) {
 		t.Errorf("the stored certificate state survived a domain change: %s", *stored)
 	}
 }
+
+// Ask 95: a custom domain pointed at the API is themed by its own Host, with
+// no ?host= needed. ?host= still wins when both are present.
+func TestPublicBrandingResolvesByRequestHost(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	h.server.Domains = &fakeDomains{txt: map[string][]string{}}
+	tenant, unverified := h.newAccount("owner"), h.newAccount("owner")
+	domain, pending := uniqueDomain(), uniqueDomain()
+	var put struct{ DNSRecord struct{ Value string } }
+	_ = json.Unmarshal(h.do(http.MethodPut, "/v1/branding", tenant.Token, brandBody(domain)).Body, &put)
+	h.server.TXT = func(context.Context, string) ([]string, error) { return []string{put.DNSRecord.Value}, nil }
+	h.do(http.MethodPost, "/v1/branding/verify-domain", tenant.Token, nil)
+	h.do(http.MethodPut, "/v1/branding", unverified.Token, brandBody(pending))
+
+	byHost := func(path, host string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.router.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := byHost("/v1/branding/public", strings.ToUpper(domain)+":443")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Acme Messaging") {
+		t.Fatalf("own host = %d %s", rec.Code, rec.Body)
+	}
+	if vary := rec.Header().Get("Vary"); !strings.Contains(vary, "Host") {
+		t.Errorf("Vary = %q, want Host", vary)
+	}
+	if rec := byHost("/v1/branding/public", domain); rec.Code != 200 {
+		t.Errorf("own host without port = %d", rec.Code)
+	}
+	for _, host := range []string{pending, "srv2130239.hstgr.cloud", "127.0.0.1:8080"} {
+		if rec := byHost("/v1/branding/public", host); rec.Code != 404 {
+			t.Errorf("host %s = %d, want 404", host, rec.Code)
+		}
+	}
+	if rec := byHost("/v1/branding/public?host="+pending, domain); rec.Code != 404 {
+		t.Errorf("?host= did not win over Host: %d", rec.Code)
+	}
+}

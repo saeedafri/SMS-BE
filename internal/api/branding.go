@@ -306,9 +306,18 @@ func (s *Server) verifyBrandingDomain(w http.ResponseWriter, r *http.Request) {
 
 // publicBranding answers for a verified custom domain only. Unknown, unverified
 // and malformed hosts all get the same 404, so the endpoint cannot be used to
-// find out which domains customers have claimed.
+// find out which domains customers have claimed. With no ?host= it reads the
+// request's own Host, for a custom domain pointed at the API itself.
 func (s *Server) publicBranding(w http.ResponseWriter, r *http.Request) {
-	host := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("host")))
+	w.Header().Set("Vary", "Host")
+	host := r.URL.Query().Get("host")
+	if host == "" {
+		host = r.Host
+		if bare, _, err := net.SplitHostPort(host); err == nil {
+			host = bare
+		}
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
 	if !domainName.MatchString(host) {
 		writeError(w, http.StatusNotFound, codeNotFound, "no branding for that host")
 		return
