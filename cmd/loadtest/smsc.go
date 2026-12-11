@@ -1,0 +1,215 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"net"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/linxGnu/gosmpp/pdu"
+)
+
+// operator is the fake SMSC: it binds anyone, accepts submit_sm up to tps a
+// second across every bind and answers ESME_RTHROTTLED above it, and sends a
+// delivery receipt for each accepted message after dlrDelay — on the bind that
+// submitted it while that bind lives, else on any live bind, else once one
+// binds again, as an operator queues receipts for a system id.
+type operator struct {
+	tps      int
+	dlrDelay time.Duration
+	failPct  float64
+
+	binds       atomic.Int64
+	submits     atomic.Int64
+	throttles   atomic.Int64
+	dlrs        atomic.Int64
+	dlrAcks     atomic.Int64
+	undelivered atomic.Int64
+	nextID      atomic.Uint64
+	first       atomic.Int64 // unix nanos of the first accepted submit
+	last        atomic.Int64
+
+	mu       sync.Mutex
+	second   int64
+	used     int
+	sessions map[*session]string // live binds, by system id
+}
+
+// session is one bind. Its writer drains a queue so reading never waits on
+// writing: a burst of receipts must not stop this side reading the client's
+// responses while the client waits for us to read before it reads again.
+type session struct {
+	queue  chan pdu.PDU
+	mu     sync.Mutex
+	closed bool
+}
+
+func (s *session) send(p pdu.PDU) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	s.queue <- p
+	return true
+}
+
+const throttled = 0x58 // ESME_RTHROTTLED
+
+func startOperator(addr string, tps int, dlrDelay time.Duration, failPct float64) (*operator, net.Listener, error) {
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	o := &operator{tps: tps, dlrDelay: dlrDelay, failPct: failPct, sessions: map[*session]string{}}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go o.serve(conn)
+		}
+	}()
+	return o, listener, nil
+}
+
+// admit is a fixed one-second window, which is how operators count TPS.
+func (o *operator) admit() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	now := time.Now().Unix()
+	if now != o.second {
+		o.second, o.used = now, 0
+	}
+	if o.used >= o.tps {
+		return false
+	}
+	o.used++
+	return true
+}
+
+func (o *operator) serve(conn net.Conn) {
+	s := &session{queue: make(chan pdu.PDU, 1<<18)}
+	defer func() {
+		o.mu.Lock()
+		delete(o.sessions, s)
+		o.mu.Unlock()
+		s.mu.Lock()
+		s.closed = true
+		close(s.queue)
+		s.mu.Unlock()
+		conn.Close()
+	}()
+	go func() {
+		writer := bufio.NewWriterSize(conn, 64<<10)
+		for p := range s.queue {
+			buf := pdu.NewBuffer(make([]byte, 0, 256))
+			p.Marshal(buf)
+			_, _ = writer.Write(buf.Bytes())
+			if len(s.queue) == 0 {
+				_ = writer.Flush()
+			}
+		}
+	}()
+	reader := bufio.NewReaderSize(conn, 64<<10)
+	for {
+		p, err := pdu.Parse(reader)
+		if err != nil {
+			log.Printf("fake SMSC: bind from %s closed: %v", conn.RemoteAddr(), err)
+			return
+		}
+		switch v := p.(type) {
+		case *pdu.BindRequest:
+			o.binds.Add(1)
+			o.mu.Lock()
+			o.sessions[s] = v.SystemID
+			o.mu.Unlock()
+			s.send(v.GetResponse())
+			log.Printf("fake SMSC: bound %s as %s", conn.RemoteAddr(), v.SystemID)
+		case *pdu.EnquireLink:
+			s.send(v.GetResponse())
+		case *pdu.Unbind:
+			s.send(v.GetResponse())
+			o.binds.Add(-1)
+			log.Printf("fake SMSC: %s unbound", conn.RemoteAddr())
+			return
+		case *pdu.DeliverSMResp:
+			o.dlrAcks.Add(1)
+		case *pdu.SubmitSM:
+			resp := v.GetResponse().(*pdu.SubmitSMResp)
+			if !o.admit() {
+				o.throttles.Add(1)
+				resp.CommandStatus = throttled
+				s.send(resp)
+				continue
+			}
+			now := time.Now().UnixNano()
+			o.first.CompareAndSwap(0, now)
+			o.last.Store(now)
+			o.submits.Add(1)
+			id := o.nextID.Add(1)
+			resp.MessageID = fmt.Sprint(id)
+			s.send(resp)
+			receipt, delivered := o.receipt(id, v.DestAddr, v.SourceAddr)
+			if !delivered {
+				o.undelivered.Add(1)
+			}
+			time.AfterFunc(o.dlrDelay, func() { o.deliver(receipt, s) })
+		}
+	}
+}
+
+// boundAs counts the live binds whose system id starts with prefix.
+func (o *operator) boundAs(prefix string) int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	n := 0
+	for _, id := range o.sessions {
+		if strings.HasPrefix(id, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+func (o *operator) deliver(receipt pdu.PDU, preferred *session) {
+	if preferred.send(receipt) {
+		o.dlrs.Add(1)
+		return
+	}
+	o.mu.Lock()
+	var live *session
+	for s := range o.sessions {
+		live = s
+		break
+	}
+	o.mu.Unlock()
+	if live != nil && live.send(receipt) {
+		o.dlrs.Add(1)
+		return
+	}
+	time.AfterFunc(time.Second, func() { o.deliver(receipt, preferred) })
+}
+
+func (o *operator) receipt(id uint64, source, dest pdu.Address) (pdu.PDU, bool) {
+	stat, err, delivered := "DELIVRD", "000", "001"
+	if rand.Float64()*100 < o.failPct {
+		stat, err, delivered = "UNDELIV", "001", "000"
+	}
+	stamp := time.Now().In(ist).Format("0601021504")
+	receipt := pdu.NewDeliverSM().(*pdu.DeliverSM)
+	receipt.EsmClass = 0x04
+	receipt.SourceAddr, receipt.DestAddr = source, dest
+	receipt.Message, _ = pdu.NewShortMessage(fmt.Sprintf(
+		"id:%d sub:001 dlvrd:%s submit date:%s done date:%s stat:%s err:%s text:x",
+		id, delivered, stamp, stamp, stat, err))
+	return receipt, stat == "DELIVRD"
+}
+
+var ist = time.FixedZone("IST", 5*3600+1800)

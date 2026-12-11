@@ -1,0 +1,27 @@
+# Production's stack (docker-compose.yml) on a developer Mac under OrbStack:
+# same images, memory and CPU limits, ClickHouse config and API image, as the
+# separate project relay-local. Only names, the role bootstrap and the API's
+# env file differ. Driven by scripts/local-stack.sh; secrets are generated into
+# deploy/local/ (gitignored) on first run.
+name: relay-local
+
+services:
+  postgres:
+    container_name: relay-local-postgres
+    environment:
+      SMS_APP_PASSWORD: ${SMS_APP_PASSWORD:?set SMS_APP_PASSWORD}
+      SMS_MIGRATOR_PASSWORD: ${SMS_MIGRATOR_PASSWORD:?set SMS_MIGRATOR_PASSWORD}
+    volumes:
+      - ./local/pg-init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+
+  clickhouse:
+    container_name: relay-local-clickhouse
+
+  redis:
+    container_name: relay-local-redis
+
+  api:
+    container_name: relay-local-api
+    image: relay-local-api:latest
+    build: ./local/release
+    env_file: !override ./local/api.env

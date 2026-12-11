@@ -20,7 +20,10 @@ stash or discard someone else's frontend work to make the pull succeed.
 
 1. **Locally first**, against the REMOTE datastores (Postgres, ClickHouse, Redis on the Hostinger
    server, reached through `scripts/tunnel.sh` / `make tunnel-up`). Never start a database,
-   container or any other service on this machine.
+   container or any other service on this machine — except the OrbStack copy of production
+   (`scripts/local-stack.sh up|test|down|nuke`, VM capped at 2 CPU / 8 GB) for load and smoke
+   tests, which the owner approved on 11 Dec 2026. It binds the same ports as the tunnel: run
+   one or the other.
    **`make test` is the full suite** — it compiles the test binaries here and runs them on the
    Hostinger server next to the databases (`scripts/remote-test.sh`, ~3 minutes; `RUN=<pattern>`
    narrows it). `make test-local` is the slow path through the tunnel.

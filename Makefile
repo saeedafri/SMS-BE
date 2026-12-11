@@ -9,7 +9,8 @@
 # green while covering nothing.
 # goose is installed by `go install`, so $(GOPATH)/bin has to be on PATH too; a
 # plain shell has it, a make recipe does not always.
-ENV := set -a && . ./.env && set +a && export PATH="$$PATH:$$(go env GOPATH)/bin"
+ENV_FILE ?= .env
+ENV := set -a && . ./$(ENV_FILE) && set +a && export PATH="$$PATH:$$(go env GOPATH)/bin"
 
 build:
 	go build -o bin/control-api ./cmd/control-api
