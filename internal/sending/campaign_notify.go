@@ -36,3 +36,25 @@ func (s *Service) campaignProgressed(ctx context.Context, identity store.Identit
 		s.Notifier.CampaignProgressed(ctx, identity.TenantID, *campaignID)
 	}
 }
+
+type stopKey struct{}
+
+// WithStop carries a signal that asks fan-out to stop between pages. The
+// context itself is never cancelled by it, so the page in hand — money held,
+// messages recorded, submits on the wire — finishes normally first.
+func WithStop(ctx context.Context, stop <-chan struct{}) context.Context {
+	return context.WithValue(ctx, stopKey{}, stop)
+}
+
+func stopRequested(ctx context.Context) bool {
+	stop, _ := ctx.Value(stopKey{}).(<-chan struct{})
+	if stop == nil {
+		return false
+	}
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}

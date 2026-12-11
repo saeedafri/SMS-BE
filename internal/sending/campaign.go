@@ -368,6 +368,13 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 		// dispatched" costs. A page already handed to a carrier cannot be
 		// recalled and is not meant to be — the invariant is that nothing NEW
 		// leaves after the halt commits.
+		// The process is shutting down. The campaign stays 'sending' with its
+		// cursor here, and the next process resumes it.
+		if stopRequested(ctx) {
+			halted = true
+			return sent, failed, store.SaveDispatchCursor(context.WithoutCancel(ctx), s.DB,
+				identity, campaign.ID, cursor)
+		}
 		status, statusErr := store.CampaignStatus(ctx, s.DB, identity, campaign.ID)
 		if statusErr != nil {
 			return sent, failed, statusErr

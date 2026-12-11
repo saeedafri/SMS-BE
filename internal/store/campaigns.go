@@ -700,3 +700,23 @@ func ReleaseFallback(ctx context.Context, pool *pgxpool.Pool, id Identity, messa
 		return err
 	})
 }
+
+// QueuedCampaigns lists campaigns accepted for sending that never started: a
+// process took them and stopped before it reached them.
+func QueuedCampaigns(ctx context.Context, operator *pgxpool.Pool, limit int) ([]DueCampaign, error) {
+	rows, err := operator.Query(ctx, `SELECT id, tenant_id FROM campaigns
+		WHERE status = 'queued' ORDER BY created_at LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: queued campaigns: %w", err)
+	}
+	defer rows.Close()
+	var queued []DueCampaign
+	for rows.Next() {
+		var campaign DueCampaign
+		if err := rows.Scan(&campaign.ID, &campaign.TenantID); err != nil {
+			return nil, err
+		}
+		queued = append(queued, campaign)
+	}
+	return queued, rows.Err()
+}

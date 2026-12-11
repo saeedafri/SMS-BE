@@ -505,7 +505,9 @@ func run() error {
 	// drained. A batch in flight has money held against it and messages already
 	// recorded; abandoning it there is the one shutdown that loses something.
 	apiServer.StopSendCoalescer()
-	// Binds first: once they are closed no receipt can arrive, and the ones
+	// Campaigns stop between pages before anything they need goes away.
+	apiServer.StopCampaignRunner(20 * time.Second)
+	// Binds next: once they are closed no receipt can arrive, and the ones
 	// already acknowledged are all in the settler's queue to be drained.
 	if apiServer.SMPP != nil {
 		apiServer.SMPP.Sync(nil, connector.SMPPEvents{}, apiServer.SMPP.Configured())

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -23,13 +24,33 @@ type campaignRunner struct {
 	slots   chan struct{}
 	running sync.Map // campaign id -> struct{}
 	wg      sync.WaitGroup
+	stop    chan struct{}
 }
 
 // StartCampaignRunner turns on background fan-out with at most concurrency
 // campaigns sending at once. Until it is called — and in tests — a campaign is
 // sent inside the request that launches it.
 func (s *Server) StartCampaignRunner(concurrency int) {
-	s.runner = &campaignRunner{slots: make(chan struct{}, concurrency)}
+	s.runner = &campaignRunner{slots: make(chan struct{}, concurrency), stop: make(chan struct{})}
+}
+
+// StopCampaignRunner asks every campaign to stop after the page in hand and
+// waits up to wait for them. They stay 'sending' with their cursors saved, and
+// the next process resumes them. Called before the binds close: a campaign
+// still paging after that would refuse the rest of its list for want of a bind.
+func (s *Server) StopCampaignRunner(wait time.Duration) {
+	runner := s.runner
+	if runner == nil {
+		return
+	}
+	close(runner.stop)
+	done := make(chan struct{})
+	go func() { runner.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(wait):
+		s.Logger.Warn("campaigns still sending at shutdown; they resume from their cursors")
+	}
 }
 
 // launchInBackground hands a campaign to the runner. false means there is no
@@ -46,7 +67,11 @@ func (s *Server) launchInBackground(identity store.Identity, campaign store.Camp
 	go func() {
 		defer runner.wg.Done()
 		defer runner.running.Delete(campaign.ID)
-		runner.slots <- struct{}{}
+		select {
+		case runner.slots <- struct{}{}:
+		case <-runner.stop:
+			return // shutting down before it started: still queued, picked up again
+		}
 		defer func() { <-runner.slots }()
 		defer func() {
 			// A panic in fan-out must not take the process down. The campaign
@@ -55,7 +80,7 @@ func (s *Server) launchInBackground(identity store.Identity, campaign store.Camp
 				s.Logger.Error("campaign fan-out panicked", "campaign", campaign.ID, "panic", recovered)
 			}
 		}()
-		ctx := context.Background()
+		ctx := sending.WithStop(context.Background(), runner.stop)
 		service := s.sendingService(ctx)
 		if service == nil {
 			s.Logger.Warn("campaign not started: no send path", "campaign", campaign.ID)
@@ -99,9 +124,9 @@ func (s *Server) ContinueCampaign(ctx context.Context, tenantID, campaignID uuid
 	return s.launchInBackground(identity, campaign)
 }
 
-// ResumeOrphanedCampaigns resumes, at boot, every campaign the last process
-// left 'sending'. Nothing in this process is running yet, so all of them are
-// orphans.
+// ResumeOrphanedCampaigns starts, at boot, every campaign the last process
+// left 'sending' or never got to ('queued'). Nothing in this process is
+// running yet, so all of them are orphans.
 func (s *Server) ResumeOrphanedCampaigns(ctx context.Context) (int, error) {
 	if s.runner == nil || s.OperatorDB == nil {
 		return 0, nil
@@ -110,5 +135,14 @@ func (s *Server) ResumeOrphanedCampaigns(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return sending.ReconcileStuckCampaigns(ctx, s.OperatorDB, s.DB, clickhouse, time.Nanosecond, 1000, s)
+	resumed, err := sending.ReconcileStuckCampaigns(ctx, s.OperatorDB, s.DB, clickhouse, time.Nanosecond, 1000, s)
+	queued, queuedErr := store.QueuedCampaigns(ctx, s.OperatorDB, 1000)
+	for _, entry := range queued {
+		identity := store.Identity{TenantID: entry.TenantID}
+		campaign, readErr := store.GetCampaign(ctx, s.DB, identity, entry.ID)
+		if readErr == nil && campaign.Status == "queued" && s.launchInBackground(identity, campaign) {
+			resumed++
+		}
+	}
+	return resumed, errors.Join(err, queuedErr)
 }
