@@ -533,6 +533,9 @@ func NewRouter(s *Server) http.Handler {
 	// White-label branding and its public host lookup. See branding.go.
 	s.mountBrandingRoutes(r)
 
+	// An admin operator signing in as a tenant's owner. See impersonation.go.
+	s.mountImpersonationRoutes(r)
+
 	// WebEngage, MoEngage and CleverTap webhook formats. See webhook_integrations.go.
 	s.mountWebhookIntegrationRoutes(r)
 

@@ -97,11 +97,11 @@ func CreatePasswordReset(ctx context.Context, pool *pgxpool.Pool,
 // expects the attacker to be logged out — leaving sessions alive would defeat
 // the point of the reset.
 func ConsumePasswordReset(ctx context.Context, pool *pgxpool.Pool,
-	tokenHash []byte, newPasswordHash string) error {
+	tokenHash []byte, newPasswordHash string) (uuid.UUID, error) {
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("store: begin: %w", err)
+		return uuid.Nil, fmt.Errorf("store: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -111,26 +111,26 @@ func ConsumePasswordReset(ctx context.Context, pool *pgxpool.Pool,
 		 WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
 		 RETURNING user_id`, tokenHash).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
+		return uuid.Nil, ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("store: consume password reset: %w", err)
+		return uuid.Nil, fmt.Errorf("store: consume password reset: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2`,
 		newPasswordHash, userID); err != nil {
-		return fmt.Errorf("store: set password: %w", err)
+		return uuid.Nil, fmt.Errorf("store: set password: %w", err)
 	}
 	// Through the SECURITY DEFINER function, not a plain UPDATE: this
 	// transaction has no tenant scope, so RLS would silently filter the write
 	// to zero rows and leave every stolen session alive. See migration 00007.
 	if _, err := tx.Exec(ctx, `SELECT revoke_user_sessions($1)`, userID); err != nil {
-		return fmt.Errorf("store: revoke sessions after reset: %w", err)
+		return uuid.Nil, fmt.Errorf("store: revoke sessions after reset: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("store: commit: %w", err)
+		return uuid.Nil, fmt.Errorf("store: commit: %w", err)
 	}
-	return nil
+	return userID, nil
 }
 
 // SetPassword changes a password for an already-authenticated user.

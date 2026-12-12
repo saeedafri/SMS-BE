@@ -266,7 +266,7 @@ func (s *Server) ResetPassword(ctx context.Context, request gen.ResetPasswordReq
 	if err != nil {
 		return nil, err
 	}
-	err = store.ConsumePasswordReset(ctx, s.DB, auth.HashToken(token), hash)
+	userID, err := store.ConsumePasswordReset(ctx, s.DB, auth.HashToken(token), hash)
 	if errors.Is(err, store.ErrNotFound) {
 		return gen.ResetPassword422JSONResponse(errorBody(codeValidation,
 			"That reset link is invalid or has expired. Request a new one.")), nil
@@ -274,6 +274,7 @@ func (s *Server) ResetPassword(ctx context.Context, request gen.ResetPasswordReq
 	if err != nil {
 		return nil, err
 	}
+	s.recordAccess(ctx, store.AccessEvent{Event: "password.reset", ActorKind: "user", ActorID: &userID})
 	return gen.ResetPassword204Response{}, nil
 }
 
@@ -311,6 +312,8 @@ func (s *Server) ChangePassword(ctx context.Context, request gen.ChangePasswordR
 	if err := store.SetPassword(ctx, s.DB, identity.UserID, hash); err != nil {
 		return nil, err
 	}
+	s.recordAccess(ctx, store.AccessEvent{Event: "password.changed", ActorKind: "user",
+		ActorID: &identity.UserID, ActorEmail: identity.Email, TenantID: &identity.TenantID})
 	return gen.ChangePassword204Response{}, nil
 }
 
@@ -447,6 +450,8 @@ func (s *Server) VerifyMfaChallenge(ctx context.Context, request gen.VerifyMfaCh
 		verified = auth.VerifyTOTPWithDevBypass(credentials.MFASecret, request.Body.Code, s.EnableDevEndpoints)
 	}
 	if !verified {
+		s.recordAccess(ctx, store.AccessEvent{Event: "mfa.failed", ActorKind: "user", ActorID: &userID,
+			Detail: string(request.Body.Method)})
 		return gen.VerifyMfaChallenge401JSONResponse(
 			errorBody(codeUnauthenticated, "That code is not valid.")), nil
 	}

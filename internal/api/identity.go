@@ -140,6 +140,15 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if identity.Impersonated() {
+			// Owner-level whatever the owner's own role, per the contract.
+			identity.Role = "owner"
+			noteCaller(r.Context(), "impersonation", identity.TenantID.String(),
+				identity.UserID.String(), identity.ImpersonatorEmail)
+			ctx := context.WithValue(r.Context(), identityKey{}, identity)
+			s.serveImpersonated(w, r.WithContext(ctx), next, identity)
+			return
+		}
 		noteCaller(r.Context(), "session", identity.TenantID.String(), identity.UserID.String(), "")
 		ctx := context.WithValue(r.Context(), identityKey{}, identity)
 		next.ServeHTTP(w, r.WithContext(ctx))

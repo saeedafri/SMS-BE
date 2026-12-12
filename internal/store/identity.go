@@ -28,7 +28,14 @@ type Identity struct {
 	Country      string
 	EmailVerd    bool
 	MFAEnabled   bool
+	// Set when an operator holds this session as the tenant's owner.
+	ImpersonatorID    uuid.UUID
+	ImpersonatorName  string
+	ImpersonatorEmail string
 }
+
+// Impersonated reports an operator signed in as the tenant's owner.
+func (id Identity) Impersonated() bool { return id.ImpersonatorID != uuid.Nil }
 
 // Sender is who a message is recorded as sent by: the dashboard user behind a
 // session, or the API key when there is no user. Empty for the scheduler and
@@ -59,9 +66,17 @@ func userOrNil(user uuid.UUID) *uuid.UUID {
 // before the tenant is known — see migration 00004 for the full reasoning.
 func ResolveSession(ctx context.Context, pool *pgxpool.Pool, tokenHash []byte) (Identity, error) {
 	var id Identity
+	var impersonatorID *uuid.UUID
+	var impersonatorName, impersonatorEmail *string
 	err := pool.QueryRow(ctx,
-		`SELECT session_id, tenant_id, user_id FROM resolve_session($1)`, tokenHash,
-	).Scan(&id.SessionID, &id.TenantID, &id.UserID)
+		`SELECT session_id, tenant_id, user_id, impersonator_id, impersonator_name,
+		        impersonator_email FROM resolve_session($1)`, tokenHash,
+	).Scan(&id.SessionID, &id.TenantID, &id.UserID,
+		&impersonatorID, &impersonatorName, &impersonatorEmail)
+	if impersonatorID != nil {
+		id.ImpersonatorID, id.ImpersonatorName, id.ImpersonatorEmail =
+			*impersonatorID, *impersonatorName, *impersonatorEmail
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Identity{}, ErrNotFound
 	}

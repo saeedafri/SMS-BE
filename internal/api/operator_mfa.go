@@ -87,6 +87,8 @@ func (s *Server) OperatorVerifyMfa(ctx context.Context, request gen.OperatorVeri
 		verified = auth.VerifyTOTPWithDevBypass(state.Secret, request.Body.Code, s.EnableDevEndpoints)
 	}
 	if !verified {
+		s.recordAccess(ctx, store.AccessEvent{Event: "mfa.failed", ActorKind: "operator",
+			ActorID: &operatorID, Detail: string(request.Body.Method)})
 		return unauthorized, nil
 	}
 

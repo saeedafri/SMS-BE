@@ -94,12 +94,14 @@ func (s *Server) OperatorLogin(ctx context.Context, request gen.OperatorLoginReq
 	if blocked, wait := s.loginBlocked(ctx, "operator", email, ip); blocked {
 		s.Logger.Warn("login refused: too many attempts", "scope", "operator",
 			"email_hash", loginKey("id", "operator", email), "client_ip", ip)
+		s.recordSignInRefused(ctx, "operator", "login.blocked", email, "too many attempts", false)
 		return gen.OperatorLogin401JSONResponse(errorBody(codeTooManyAttempts, tooManyAttemptsMessage(wait))), nil
 	}
 	failed := func(reason string) {
 		locked := s.loginFailed(ctx, "operator", email, ip)
 		s.Logger.Warn("login failed", "scope", "operator", "reason", reason,
 			"email_hash", loginKey("id", "operator", email), "client_ip", ip, "locked", locked)
+		s.recordSignInRefused(ctx, "operator", "login.failed", email, failureDetail(reason, locked), reason != "unknown_address")
 	}
 
 	operator, hash, err := store.FindOperatorByEmail(ctx, s.DB, email)
@@ -183,6 +185,8 @@ func (s *Server) issueOperatorSession(ctx context.Context, operatorID uuid.UUID)
 	if err != nil {
 		return gen.AuthSession{}, err
 	}
+	s.recordAccess(ctx, store.AccessEvent{Event: "login.succeeded", ActorKind: "operator",
+		ActorID: &operatorID})
 	return gen.AuthSession{Token: raw, ExpiresAt: expiresAt}, nil
 }
 

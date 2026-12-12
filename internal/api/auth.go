@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/saeedafri/sms-be/internal/domain/auth"
 	"github.com/saeedafri/sms-be/internal/domain/compliance"
 	"github.com/saeedafri/sms-be/internal/store"
@@ -50,6 +51,8 @@ func (s *Server) issueSession(ctx context.Context, tenantID, userID uuid.UUID) (
 	//
 	// Logged and swallowed, never returned: a sign-in must not be refused
 	// because its audit row could not be written.
+	s.recordAccess(ctx, store.AccessEvent{Event: "login.succeeded", ActorKind: "user",
+		ActorID: &userID, TenantID: &tenantID})
 	if err := store.RecordLogin(ctx, s.DB, tenantID, userID); err != nil {
 		s.Logger.Warn("login not recorded in user activity",
 			"tenant", tenantID, "error", err)
@@ -172,12 +175,14 @@ func (s *Server) Login(ctx context.Context, request gen.LoginRequestObject) (gen
 	if blocked, wait := s.loginBlocked(ctx, "tenant", email, ip); blocked {
 		s.Logger.Warn("login refused: too many attempts", "scope", "tenant",
 			"email_hash", loginKey("id", "tenant", email), "client_ip", ip)
+		s.recordSignInRefused(ctx, "user", "login.blocked", email, "too many attempts", false)
 		return gen.Login401JSONResponse(errorBody(codeTooManyAttempts, tooManyAttemptsMessage(wait))), nil
 	}
 	failed := func(reason string) {
 		locked := s.loginFailed(ctx, "tenant", email, ip)
 		s.Logger.Warn("login failed", "scope", "tenant", "reason", reason,
 			"email_hash", loginKey("id", "tenant", email), "client_ip", ip, "locked", locked)
+		s.recordSignInRefused(ctx, "user", "login.failed", email, failureDetail(reason, locked), reason != "unknown_address")
 	}
 
 	credentials, err := store.FindCredentialsByEmail(ctx, s.DB, email)
@@ -239,6 +244,16 @@ func (s *Server) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.Log
 	if !ok {
 		return gen.Logout204Response{}, nil
 	}
+	if identity.Impersonated() {
+		client := clientInfoFrom(ctx)
+		if _, err := store.StopImpersonation(ctx, s.DB, identity.ImpersonatorID, client.IP,
+			client.UserAgent, middleware.GetReqID(ctx), "signed out of the tenant"); err != nil {
+			return nil, err
+		}
+		return gen.Logout204Response{}, nil
+	}
+	s.recordAccess(ctx, store.AccessEvent{Event: "logout", ActorKind: "user",
+		ActorID: &identity.UserID, ActorEmail: identity.Email, TenantID: &identity.TenantID})
 	if err := store.RevokeSession(ctx, s.DB, identity, identity.SessionID); err != nil &&
 		!errors.Is(err, store.ErrNotFound) {
 		return nil, err

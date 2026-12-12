@@ -19,9 +19,10 @@ type clientKey struct{}
 // as arguments, because the strict-server handlers take a context and not an
 // *http.Request — the same reason the caller's identity travels this way.
 type clientInfo struct {
-	Device  string
-	Browser string
-	IP      string
+	Device    string
+	Browser   string
+	IP        string
+	UserAgent string
 }
 
 // withClientInfo records who is calling, for whichever handler ends up minting
@@ -32,6 +33,7 @@ func withClientInfo(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		info := parseUserAgent(r.Header.Get("User-Agent"))
 		info.IP = clientIP(r)
+		info.UserAgent = truncate(r.Header.Get("User-Agent"), maxUserAgent)
 		ctx := context.WithValue(r.Context(), clientKey{}, info)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

@@ -32,7 +32,7 @@ func (s *Server) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMe
 		return gen.GetMe401JSONResponse(
 			errorBody(codeUnauthenticated, "Missing or invalid bearer token")), nil
 	}
-	return gen.GetMe200JSONResponse(meResponse(identity)), nil
+	return meReplyFor(identity), nil
 }
 
 func (s *Server) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
@@ -54,7 +54,7 @@ func (s *Server) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObject
 		return nil, err
 	}
 	identity.Name = name
-	return gen.UpdateMe200JSONResponse(meResponse(identity)), nil
+	return meReplyFor(identity), nil
 }
 
 // UpdateTenant renames the organisation. The contract returns Me, not a Tenant:
@@ -79,5 +79,5 @@ func (s *Server) UpdateTenant(ctx context.Context, request gen.UpdateTenantReque
 		return nil, err
 	}
 	identity.TenantName = name
-	return gen.UpdateTenant200JSONResponse(meResponse(identity)), nil
+	return meReplyFor(identity), nil
 }

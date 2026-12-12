@@ -44,3 +44,19 @@ func (s *Server) EnforceMessageRetention(ctx context.Context) error {
 	}
 	return errors.Join(failures...)
 }
+
+// PurgeExpiredLogs removes every log row older than the 90-day retention: the
+// operator audit log, the access log, user activity, ended sessions and webhook
+// deliveries. ClickHouse's own TTLs do the same for its logs.
+func (s *Server) PurgeExpiredLogs(ctx context.Context) error {
+	removed, err := store.PurgeExpiredLogs(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	for log, n := range removed {
+		if n > 0 {
+			s.Logger.Info("log retention enforced", "log", log, "rows_removed", n)
+		}
+	}
+	return nil
+}

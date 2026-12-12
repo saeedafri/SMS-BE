@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/pprof"
 	"os"
@@ -77,6 +78,10 @@ func run() error {
 		return err
 	}
 	logger := telemetry.NewLogger(cfg.LogLevel)
+	// Every line also goes to ClickHouse's server_log, kept 90 days. The
+	// writer starts once ClickHouse is known and stops last.
+	serverLog := store.NewServerLog()
+	logger = slog.New(serverLog.Handler(logger.Handler()))
 
 	// Profiling for load tests, never on unless asked for. A separate mux on its
 	// own address, so nothing of it is reachable through the public listener.
@@ -122,6 +127,12 @@ func run() error {
 	// degraded screen.
 	clickhouse := store.NewClickHousePool(cfg.ClickHouseURL, logger)
 	defer clickhouse.Close()
+	if clickhouse.Configured() {
+		logCtx, stopLog := context.WithCancel(context.Background())
+		logDone := make(chan struct{})
+		go func() { serverLog.Run(logCtx, clickhouse); close(logDone) }()
+		defer func() { stopLog(); <-logDone }()
+	}
 
 	// The admin pool exists only to let the dev reset hook rebuild the demo
 	// tenant, so it is opened only when those hooks are on. A production process
@@ -463,6 +474,10 @@ func run() error {
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.RetryDueWebhooks)
 
+	// Every log row older than 90 days goes. See migration 00090.
+	go resilience.Supervise(ctx, "log-retention", time.Hour, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		apiServer.PurgeExpiredLogs)
 	// Holds each tenant's message log to the retention it chose.
 	go resilience.Supervise(ctx, "message-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },

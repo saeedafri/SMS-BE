@@ -151,6 +151,7 @@ func ListSessions(ctx context.Context, pool *pgxpool.Pool, id Identity) ([]Sessi
 			SELECT id, device, browser, location, ip_address, last_active_at
 			FROM sessions
 			WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+			  AND impersonator_id IS NULL
 			ORDER BY last_active_at DESC`, id.UserID)
 		if err != nil {
 			return err
