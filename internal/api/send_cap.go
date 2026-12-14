@@ -23,7 +23,19 @@ import (
 // which for a margin control is noise.
 func (s *Server) admitUnderSendCap(ctx context.Context,
 	identity store.Identity) (store.SendAllowance, bool) {
+	// Most tenants have no ceiling, and reading that from Postgres on every
+	// send was one of three round trips each request spent before its batch.
+	// "Uncapped" is remembered for the hot cache's TTL: a ceiling an operator
+	// sets with operator-admin applies within it. A capped tenant is read
+	// every time, so its count stays exact.
+	uncappedKey := "send-cap-uncapped:" + identity.TenantID.String()
+	if _, uncapped := s.Hot.Get(uncappedKey); uncapped {
+		return store.SendAllowance{Day: store.SendDay(identity.Country, s.now())}, true
+	}
 	allowance, err := store.ReadSendAllowance(ctx, s.DB, identity, s.now())
+	if err == nil && !allowance.Capped() {
+		s.Hot.Put(uncappedKey, true)
+	}
 	if err != nil {
 		// Fails OPEN, and silently. A ceiling that takes a customer's sending
 		// down with the database has stopped protecting a margin and started

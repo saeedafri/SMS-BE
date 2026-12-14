@@ -2,6 +2,7 @@ package sending
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"sync"
@@ -52,10 +53,10 @@ const (
 	// ways a single busy tenant's charges can contend.
 	coalesceWorkers = 8
 
-	// coalesceMaxBatch bounds how much money one wallet hold covers, the same
-	// reasoning as batchSize for campaigns — a crash mid-batch strands at most
-	// this many messages' worth of held funds.
-	coalesceMaxBatch = 200
+	// coalesceMaxBatch bounds how much money one wallet hold covers. With the
+	// send journal a crash strands nothing; the bound keeps one batch's work
+	// to a few milliseconds.
+	coalesceMaxBatch = 1000
 
 	// coalesceQueueDepth is the backlog before callers start waiting to be
 	// admitted. Past this, blocking the caller IS the answer: it is the
@@ -75,8 +76,13 @@ type Coalescer struct {
 	// value because the ClickHouse handle behind it is a pool that drops and
 	// reopens: a Service captured once would keep using a connection that had
 	// already been abandoned.
-	resolve  func(context.Context) *Service
-	incoming chan *pendingSend
+	resolve func(context.Context) *Service
+	// shards holds one queue per worker, and a tenant's sends always go to the
+	// same one. Spread over every worker, one tenant's sends became eight
+	// small batches at once, each charging the same wallet row: they queued
+	// on its lock one commit at a time, and a hundred callers waited 650 ms
+	// together. On one worker they form one batch and one charge.
+	shards   []chan *pendingSend
 	stop     chan struct{}
 	stopOnce sync.Once
 	workers  sync.WaitGroup
@@ -102,18 +108,23 @@ func (p *pendingSend) answer(result SendResult, err error) {
 }
 
 func NewCoalescer(resolve func(context.Context) *Service) *Coalescer {
-	return &Coalescer{
-		resolve:  resolve,
-		incoming: make(chan *pendingSend, coalesceQueueDepth),
-		stop:     make(chan struct{}),
+	c := &Coalescer{resolve: resolve, stop: make(chan struct{})}
+	for range coalesceWorkers {
+		c.shards = append(c.shards, make(chan *pendingSend, coalesceQueueDepth))
 	}
+	return c
 }
 
 func (c *Coalescer) Start() {
-	for i := 0; i < coalesceWorkers; i++ {
+	for _, shard := range c.shards {
 		c.workers.Add(1)
-		go c.work()
+		go c.work(shard)
 	}
+}
+
+// shardFor is the queue a tenant's sends always take.
+func (c *Coalescer) shardFor(tenant uuid.UUID) chan *pendingSend {
+	return c.shards[binary.BigEndian.Uint32(tenant[12:])%uint32(len(c.shards))]
 }
 
 // Stop ends the workers and waits for the batches already in flight. Sends
@@ -123,12 +134,15 @@ func (c *Coalescer) Start() {
 func (c *Coalescer) Stop() {
 	c.stopOnce.Do(func() { close(c.stop) })
 	c.workers.Wait()
-	for {
-		select {
-		case pending := <-c.incoming:
-			pending.answer(SendResult{}, errors.New("sending: shutting down"))
-		default:
-			return
+	for _, shard := range c.shards {
+	drain:
+		for {
+			select {
+			case pending := <-shard:
+				pending.answer(SendResult{}, errors.New("sending: shutting down"))
+			default:
+				break drain
+			}
 		}
 	}
 }
@@ -141,21 +155,21 @@ func (c *Coalescer) Stop() {
 // arrivals pile up meanwhile. With one caller and nothing else in flight the
 // drain finds nothing and the batch is one message with no added latency —
 // which is the failure mode a fixed window has and this does not.
-func (c *Coalescer) work() {
+func (c *Coalescer) work(incoming chan *pendingSend) {
 	defer c.workers.Done()
 	for {
 		var batch []*pendingSend
 		select {
 		case <-c.stop:
 			return
-		case first := <-c.incoming:
+		case first := <-incoming:
 			batch = append(batch, first)
 		}
 
 	drain:
 		for len(batch) < coalesceMaxBatch {
 			select {
-			case next := <-c.incoming:
+			case next := <-incoming:
 				batch = append(batch, next)
 			default:
 				break drain
@@ -198,7 +212,7 @@ func (c *Coalescer) submit(ctx context.Context, identity store.Identity,
 		outcome: make(chan sendOutcome, 1),
 	}
 	select {
-	case c.incoming <- pending:
+	case c.shardFor(identity.TenantID) <- pending:
 	case <-ctx.Done():
 		return SendResult{}, ctx.Err()
 	}
@@ -241,6 +255,10 @@ type mixedPlan struct {
 	// about which brand this message was allowed to use.
 	rcsCarrier string
 	agentID    string
+
+	// queued is the row this message was recorded with, the base its settled
+	// row is built from — on the live path and when a journal is replayed.
+	queued store.MessageRecord
 
 	// createdAt is when the message was recorded as queued. The settled row
 	// carries it forward: messages is a ReplacingMergeTree collapsing on
@@ -347,9 +365,17 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 		holds[plan.walletKey()] += plan.cost
 	}
 
+	// With a journal the batch is on disk before its money moves, and its
+	// callers are answered once both have; the rows, the carriers and the
+	// settlement follow in the background.
+	if s.Journal != nil {
+		s.acceptBatch(ctx, plans, holds)
+		return
+	}
+
 	// One ledger entry per tenant and currency. The per-message path took a row
 	// lock per message, which serialised every send for a tenant behind one row.
-	plans = s.holdForBatch(ctx, plans, holds)
+	plans = s.holdForBatch(ctx, plans, holds, uuid.Nil)
 	if len(plans) == 0 {
 		return
 	}
@@ -476,6 +502,14 @@ func (s *Service) planMixedBatch(ctx context.Context, batch []*pendingSend) (
 		// single send use. A caller here names its own variables, so there is
 		// no column mapping to join them through.
 		plan.message = renderMessage(plan.template, request.Body, requestFields(request.Variables), nil)
+		// Priced on the filled-in text, as the single send and a campaign are:
+		// a variable can push a message past a segment boundary, and the
+		// operator charges for what it receives, not for the {{slot}}.
+		plan.segments = billing.SegmentCount(plan.message.body)
+		plan.cost = int64(plan.segments) * plan.rate.PerSegmentMinor
+		if plan.disposition == SendSimulated {
+			plan.cost = 0
+		}
 		plan.unapprovedLink, err = s.unapprovedLink(ctx, identity, sender.Channel, sender.Country,
 			plan.message.text(sender.Channel))
 		if err == nil {
@@ -567,8 +601,12 @@ func (s *Service) loadTenantStates(ctx context.Context, plans []*mixedPlan,
 // the plans still in play. A group whose hold fails is answered and dropped:
 // nothing was charged, so — exactly as on the single-send path — nothing is
 // recorded either.
+//
+// Under a batch id each hold has its own id (holdID), which is how a journal
+// replayed after a crash tells a batch whose money was taken from one whose
+// process died first.
 func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
-	holds map[walletKey]int64) []*mixedPlan {
+	holds map[walletKey]int64, batch uuid.UUID) []*mixedPlan {
 
 	failed := map[walletKey]error{}
 	for key, total := range holds {
@@ -583,10 +621,14 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 				count++
 			}
 		}
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
+		entry := store.LedgerEntry{
 			Currency: key.currency, Type: "charge", AmountMinor: total,
 			Description: fmt.Sprintf("Message hold (%d messages)", count),
-		}); err != nil {
+		}
+		if batch != uuid.Nil {
+			entry.ID = holdID(batch, key)
+		}
+		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, entry); err != nil {
 			failed[key] = err
 		}
 	}
@@ -615,6 +657,13 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 // recordMixedQueued writes every message in the batch — queued and refused
 // alike — in one ClickHouse round trip per table.
 func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) error {
+	write := queuedWrite(plans)
+	return s.writeBatch(ctx, write.Records, write.Events, write.Rollups)
+}
+
+// queuedWrite is the batch's rows as first recorded: queued, or rejected by
+// the gate.
+func queuedWrite(plans []*mixedPlan) store.MessageWrite {
 	// To the millisecond ClickHouse keeps: see SendBatch.
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	records := make([]store.MessageRecord, 0, len(plans))
@@ -643,7 +692,7 @@ func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) err
 		if plan.refusal == "" {
 			text = storedText(plan.message.text(plan.sender.Channel), plan.pending.request.OneTimeCode)
 		}
-		records = append(records, store.MessageRecord{
+		plan.queued = store.MessageRecord{
 			RenderedText: text, OTP: plan.pending.request.OneTimeCode,
 			TenantID: plan.pending.identity.TenantID, ID: plan.messageID,
 			Channel: plan.sender.Channel, Country: plan.sender.Country,
@@ -656,7 +705,8 @@ func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) err
 			CreatedAt:        now, UpdatedAt: now, Version: 1,
 			SentByKind: sentByKind, SentByID: sentByID,
 			Simulated: plan.refusal == "" && plan.disposition == SendSimulated,
-		})
+		}
+		records = append(records, plan.queued)
 		events = append(events, store.MessageEvent{
 			TenantID: plan.pending.identity.TenantID, MessageID: plan.messageID,
 			ToState: string(state), ErrorCode: errorCode, OccurredAt: now,
@@ -669,19 +719,34 @@ func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) err
 			Currency: plan.rate.Currency,
 		})
 	}
-	return s.writeBatch(ctx, records, events, rollups)
+	return store.MessageWrite{Records: records, Events: events, Rollups: rollups}
 }
 
 // simulatedGroup keys the simulated messages of a batch, which no channel name
 // can collide with.
 const simulatedGroup = "simulated"
 
+// outbound is one accepted message as it is handed to a gateway. Group is its
+// channel, or simulatedGroup for a message the sandbox takes whatever gateway
+// the channel has.
+type outbound struct {
+	Group      string               `json:"g"`
+	OneTime    bool                 `json:"o,omitempty"`
+	Submission connector.Submission `json:"s"`
+}
+
 // submitMixedBatch hands the accepted messages to their carriers, one call per
 // channel rather than one per message.
 func (s *Service) submitMixedBatch(ctx context.Context, plans []*mixedPlan) (
 	map[string]connector.Receipt, error) {
 
-	byChannel := map[string][]connector.Submission{}
+	return s.submitOutbound(ctx, s.outboundFor(ctx, plans))
+}
+
+// outboundFor is every message of the batch the gate let through, ready for
+// its gateway.
+func (s *Service) outboundFor(ctx context.Context, plans []*mixedPlan) []outbound {
+	var out []outbound
 	for _, plan := range plans {
 		if plan.refusal != "" {
 			continue
@@ -698,8 +763,8 @@ func (s *Service) submitMixedBatch(ctx context.Context, plans []*mixedPlan) (
 		if plan.disposition == SendSimulated {
 			group = simulatedGroup
 		}
-		byChannel[group] = append(byChannel[group],
-			connector.Submission{
+		out = append(out, outbound{Group: group, OneTime: plan.pending.request.OneTimeCode,
+			Submission: connector.Submission{
 				MessageID: plan.messageID.String(), Msisdn: plan.msisdn,
 				TenantID: plan.pending.identity.TenantID.String(), CreatedAt: plan.createdAt,
 				Sender:  plan.sender.Header,
@@ -713,13 +778,23 @@ func (s *Service) submitMixedBatch(ctx context.Context, plans []*mixedPlan) (
 				CarrierTemplateID: carrierTemplateID,
 				AgentID:           plan.agentID,
 				TemplateVariables: TemplateVariables(plan.template, plan.message.variables),
-			})
+			}})
 	}
+	return out
+}
 
+// submitOutbound makes one gateway call per group.
+func (s *Service) submitOutbound(ctx context.Context, messages []outbound) (
+	map[string]connector.Receipt, error) {
+
+	byGroup := map[string][]connector.Submission{}
+	for _, message := range messages {
+		byGroup[message.Group] = append(byGroup[message.Group], message.Submission)
+	}
 	receipts := map[string]connector.Receipt{}
-	for channel, submissions := range byChannel {
-		gateway := s.carrierFor(channel)
-		if channel == simulatedGroup {
+	for group, submissions := range byGroup {
+		gateway := s.carrierFor(group)
+		if group == simulatedGroup {
 			gateway = s.Connector
 		}
 		batch, err := gateway.Submit(ctx, submissions)
@@ -738,113 +813,116 @@ func (s *Service) submitMixedBatch(ctx context.Context, plans []*mixedPlan) (
 func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 	receipts map[string]connector.Receipt) {
 
-	settled := time.Now().UTC()
-	records := make([]store.MessageRecord, 0, len(plans))
-	events := make([]store.MessageEvent, 0, len(plans))
-	rollups := make([]store.RollupRow, 0, len(plans))
-	releases := map[walletKey]int64{}
-	outcomes := make(map[*mixedPlan]sendOutcome, len(plans))
-
+	var accepted []store.MessageRecord
 	for _, plan := range plans {
-		if plan.refusal != "" {
-			outcomes[plan] = sendOutcome{
-				result: SendResult{
-					MessageID: plan.messageID, Status: "rejected",
-					FailureCode: plan.refusal, Segments: plan.segments,
-					Currency: plan.rate.Currency,
-				},
-				err: plan.refusalErr,
-			}
-			continue
+		if plan.refusal == "" {
+			accepted = append(accepted, plan.queued)
 		}
-
-		receipt, found := receipts[plan.messageID.String()]
-		outcome := outcomeOf(receipt, found)
-		if outcome.pending {
-			// Still queued with its hold; the bind reports it later.
-			outcomes[plan] = sendOutcome{result: SendResult{
-				MessageID: plan.messageID, Status: messaging.ContractStatus(outcome.state),
-				CostMinor: plan.cost, Currency: plan.rate.Currency, Segments: plan.segments,
-			}}
-			continue
-		}
-		state, cost, carrierRef := outcome.state, plan.cost, outcome.ref
-		errorCode, errorClass := outcome.codes()
-		if outcome.release {
-			cost = 0
-			releases[plan.walletKey()] += plan.cost
-		}
-
-		sentByKind, sentByID := plan.pending.identity.Sender()
-		records = append(records, store.MessageRecord{
-			SentByKind: sentByKind, SentByID: sentByID,
-			OTP: plan.pending.request.OneTimeCode,
-			RenderedText: storedText(plan.message.text(plan.sender.Channel),
-				plan.pending.request.OneTimeCode),
-			TenantID: plan.pending.identity.TenantID, ID: plan.messageID,
-			Channel: plan.sender.Channel, Country: plan.sender.Country,
-			SenderHeader: plan.sender.Header, TemplateID: plan.pending.request.TemplateID,
-			Msisdn: plan.msisdn, Status: string(state), ErrorCode: errorCode,
-			ErrorClass: errorClass, FraudFlag: "none", Segments: uint8(plan.segments),
-			CostMinor: cost, Currency: plan.rate.Currency,
-			CampaignID: plan.pending.request.CampaignID, CarrierRef: carrierRef,
-			Carrier: plan.carrier, RouteID: plan.routeID,
-			DeliveredChannel: carriedBy(plan.sender.Channel, false),
-			CreatedAt:        plan.createdAt, SentAt: &settled, UpdatedAt: settled, Version: 2,
-			Simulated: plan.disposition == SendSimulated,
-		})
-		events = append(events, store.MessageEvent{
-			TenantID: plan.pending.identity.TenantID, MessageID: plan.messageID,
-			FromState: string(messaging.StateQueued), ToState: string(state),
-			ErrorCode: errorCode, OccurredAt: settled,
-		})
-		rollups = append(rollups, store.RollupRow{
-			TenantID: plan.pending.identity.TenantID, Hour: settled.Truncate(time.Hour),
-			Channel: plan.sender.Channel, Country: plan.sender.Country,
-			Status: string(state), MessageCount: 1,
-			SegmentCount: uint64(plan.segments), CostMinor: cost,
-			Currency: plan.rate.Currency,
-		})
-		result := SendResult{
-			MessageID: plan.messageID, Status: messaging.ContractStatus(state),
-			CostMinor: cost, Currency: plan.rate.Currency, Segments: plan.segments,
-		}
-		if state == messaging.StateRejected {
-			result.FailureCode = outcome.code
-		}
-		outcomes[plan] = sendOutcome{result: result}
 	}
+	write, releases, results := settledRows(accepted, receipts, time.Now().UTC())
 
 	// Refunds before the callers are told anything, so a caller that reads its
 	// balance the instant it gets a rejection sees the money back.
-	for key, amount := range releases {
-		if amount <= 0 {
-			continue
-		}
-		var identity store.Identity
-		for _, plan := range plans {
-			if plan.walletKey() == key {
-				identity = plan.pending.identity
-				break
-			}
-		}
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
-			Currency: key.currency, Type: "refund", AmountMinor: amount,
-			Description: "Released holds for messages that were not sent",
-		}); err != nil {
-			failAll(plans, err)
-			return
-		}
+	if err := s.releaseHolds(ctx, uuid.Nil, releases); err != nil {
+		failAll(plans, err)
+		return
 	}
-
-	if err := s.writeBatch(ctx, records, events, rollups); err != nil {
+	if err := s.writeBatch(ctx, write.Records, write.Events, write.Rollups); err != nil {
 		failAll(plans, err)
 		return
 	}
 
-	for plan, outcome := range outcomes {
-		plan.pending.answer(outcome.result, outcome.err)
+	for _, plan := range plans {
+		if plan.refusal != "" {
+			plan.pending.answer(SendResult{
+				MessageID: plan.messageID, Status: "rejected",
+				FailureCode: plan.refusal, Segments: plan.segments,
+				Currency: plan.rate.Currency,
+			}, plan.refusalErr)
+			continue
+		}
+		plan.pending.answer(results[plan.messageID], nil)
 	}
+}
+
+// settledRows is what the carriers' verdicts make of a batch's queued rows:
+// the rows to write, the holds to release per wallet, and each message's
+// result. A message no verdict names is still queued with its hold; the bind
+// reports it later, and it gets no row here.
+func settledRows(queued []store.MessageRecord, receipts map[string]connector.Receipt,
+	settled time.Time) (store.MessageWrite, map[walletKey]int64, map[uuid.UUID]SendResult) {
+
+	var write store.MessageWrite
+	releases := map[walletKey]int64{}
+	results := make(map[uuid.UUID]SendResult, len(queued))
+	for _, row := range queued {
+		receipt, found := receipts[row.ID.String()]
+		outcome := outcomeOf(receipt, found)
+		if outcome.pending {
+			results[row.ID] = SendResult{MessageID: row.ID,
+				Status:    messaging.ContractStatus(outcome.state),
+				CostMinor: row.CostMinor, Currency: row.Currency, Segments: int(row.Segments)}
+			continue
+		}
+		state, cost := outcome.state, row.CostMinor
+		errorCode, errorClass := outcome.codes()
+		if outcome.release {
+			cost = 0
+			releases[walletKey{tenantID: row.TenantID, currency: row.Currency}] += row.CostMinor
+		}
+		record := row
+		record.Status, record.ErrorCode, record.ErrorClass = string(state), errorCode, errorClass
+		record.CostMinor, record.CarrierRef = cost, outcome.ref
+		record.SentAt, record.UpdatedAt, record.Version = &settled, settled, 2
+		write.Records = append(write.Records, record)
+		write.Events = append(write.Events, store.MessageEvent{
+			TenantID: row.TenantID, MessageID: row.ID,
+			FromState: string(messaging.StateQueued), ToState: string(state),
+			ErrorCode: errorCode, OccurredAt: settled,
+		})
+		write.Rollups = append(write.Rollups, store.RollupRow{
+			TenantID: row.TenantID, Hour: settled.Truncate(time.Hour),
+			Channel: row.Channel, Country: row.Country,
+			Status: string(state), MessageCount: 1,
+			SegmentCount: uint64(row.Segments), CostMinor: cost,
+			Currency: row.Currency,
+		})
+		result := SendResult{MessageID: row.ID, Status: messaging.ContractStatus(state),
+			CostMinor: cost, Currency: row.Currency, Segments: int(row.Segments)}
+		if state == messaging.StateRejected {
+			result.FailureCode = outcome.code
+		}
+		results[row.ID] = result
+	}
+	return write, releases, results
+}
+
+// releaseHolds refunds each wallet what the carriers refused. Under a batch
+// id, each refund is recorded once whoever applies it, so a journal replayed
+// after a crash cannot refund the same messages twice.
+func (s *Service) releaseHolds(ctx context.Context, batch uuid.UUID,
+	releases map[walletKey]int64) error {
+
+	for key, amount := range releases {
+		if amount <= 0 {
+			continue
+		}
+		entry := store.LedgerEntry{Currency: key.currency, Type: "refund", AmountMinor: amount,
+			Description: "Released holds for messages that were not sent"}
+		if batch != uuid.Nil {
+			entry.ID = uuid.NewSHA1(batch, []byte(key.tenantID.String()+":"+key.currency))
+		}
+		if _, err := store.AppendLedgerEntry(ctx, s.DB, store.Identity{TenantID: key.tenantID},
+			entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// holdID is the ledger id of a batch's hold on one wallet.
+func holdID(batch uuid.UUID, key walletKey) uuid.UUID {
+	return uuid.NewSHA1(batch, []byte("hold:"+key.tenantID.String()+":"+key.currency))
 }
 
 func (p *mixedPlan) walletKey() walletKey {

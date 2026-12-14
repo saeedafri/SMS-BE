@@ -209,7 +209,7 @@ func dialSMPP(ctx context.Context, config SMPPConfig, events SMPPEvents) (*SMPPB
 	}
 	b := &SMPPBind{
 		config: config, events: events,
-		ticker:         time.NewTicker(time.Second / time.Duration(config.MaxTPS)),
+		ticker:         time.NewTicker(tokenInterval(config.MaxTPS)),
 		stop:           make(chan struct{}),
 		window:         make(chan struct{}, config.WindowSize),
 		bulkWindow:     make(chan struct{}, max(config.WindowSize-1, 1)),
@@ -248,42 +248,80 @@ func dialSMPP(ctx context.Context, config SMPPConfig, events SMPPEvents) (*SMPPB
 	return b, nil
 }
 
-// issueTokens turns each TPS tick into one permission to submit.
+// tokenInterval is how often a bind hands out permissions to submit: once
+// per message up to a thousand a second, and every millisecond above that.
 //
-// A waiting priority submit gets the tick first, so a campaign filling the bind
-// delays an OTP by at most one tick — except that when bulk traffic has gone
-// bulkFloor-1 ticks without one and is waiting, it gets this one.
+// One tick per message stopped working past a few thousand a second: a
+// 10,000 TPS bind needed a tick every 100 µs, the runtime could not keep that
+// pace and dropped the ticks it missed, and the bind carried 4,811 a second.
+func tokenInterval(maxTPS int) time.Duration {
+	return max(time.Millisecond, time.Second/time.Duration(maxTPS))
+}
+
+// issueTokens turns each tick into its share of the operator's TPS: one
+// permission at up to a thousand a second, MaxTPS/1000 a tick above it, the
+// fraction carried to the next tick. A permission nobody is waiting for is
+// not saved up, so a quiet bind never bursts past its TPS afterwards.
+//
+// A waiting priority submit gets each permission first, so a campaign filling
+// the bind delays an OTP by at most one tick — except that when bulk traffic
+// has gone bulkFloor-1 permissions without one and is waiting, it gets this one.
 func (b *SMPPBind) issueTokens() {
-	sinceBulk := 0
+	perTick := float64(b.config.MaxTPS) * tokenInterval(b.config.MaxTPS).Seconds()
+	owed, sinceBulk := 0.0, 0
 	for {
 		select {
 		case <-b.ticker.C:
 		case <-b.stop:
 			return
 		}
-		if sinceBulk >= bulkFloor-1 {
-			select {
-			case b.bulkTokens <- struct{}{}:
-				sinceBulk = 0
-				continue
-			default:
+		owed = min(owed+perTick, perTick+1)
+		for first := true; owed >= 1; first = false {
+			if !b.issueToken(&sinceBulk, first) {
+				break
 			}
+			owed--
 		}
+		owed = min(owed, 1)
+	}
+}
+
+// issueToken hands out one permission, priority first. The first of a tick
+// waits for a taker, as the one-per-tick issuer always did; the rest are
+// offered only to submits already waiting.
+func (b *SMPPBind) issueToken(sinceBulk *int, wait bool) bool {
+	if *sinceBulk >= bulkFloor-1 {
 		select {
-		case b.priorityTokens <- struct{}{}:
-			sinceBulk++
-			continue
+		case b.bulkTokens <- struct{}{}:
+			*sinceBulk = 0
+			return true
 		default:
 		}
+	}
+	select {
+	case b.priorityTokens <- struct{}{}:
+		*sinceBulk++
+		return true
+	default:
+	}
+	if !wait {
 		select {
-		case b.priorityTokens <- struct{}{}:
-			sinceBulk++
 		case b.bulkTokens <- struct{}{}:
-			sinceBulk = 0
-		case <-b.stop:
-			return
+			*sinceBulk = 0
+			return true
+		default:
+			return false
 		}
 	}
+	select {
+	case b.priorityTokens <- struct{}{}:
+		*sinceBulk++
+	case b.bulkTokens <- struct{}{}:
+		*sinceBulk = 0
+	case <-b.stop:
+		return false
+	}
+	return true
 }
 
 // forgetAbandonedSubmits drops timed-out submits whose response never came

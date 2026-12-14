@@ -36,6 +36,9 @@ type operator struct {
 	first       atomic.Int64 // unix nanos of the first accepted submit
 	last        atomic.Int64
 
+	// arrivals is when each destination's submit_sm arrived, for -api-sends.
+	arrivals sync.Map
+
 	mu       sync.Mutex
 	second   int64
 	used     int
@@ -172,7 +175,9 @@ func (o *operator) serve(conn net.Conn) {
 				s.send(resp)
 				continue
 			}
-			now := time.Now().UnixNano()
+			arrived := time.Now()
+			o.arrivals.LoadOrStore(strings.TrimPrefix(v.DestAddr.Address(), "+"), arrived)
+			now := arrived.UnixNano()
 			o.first.CompareAndSwap(0, now)
 			o.last.Store(now)
 			o.submits.Add(1)
@@ -258,3 +263,17 @@ func (o *operator) receipt(id uint64, source, dest pdu.Address) (pdu.PDU, bool) 
 }
 
 var ist = time.FixedZone("IST", 5*3600+1800)
+
+func (o *operator) arrival(destination string) (time.Time, bool) {
+	at, ok := o.arrivals.Load(destination)
+	if !ok {
+		return time.Time{}, false
+	}
+	return at.(time.Time), true
+}
+
+func (o *operator) arrivalCount() int {
+	n := 0
+	o.arrivals.Range(func(any, any) bool { n++; return true })
+	return n
+}

@@ -118,6 +118,25 @@ func appendLedgerInTx(ctx context.Context, tx pgx.Tx, id Identity, entry LedgerE
 			return err
 		}
 
+		// An entry that names its own id is applied once: asked again — a send
+		// journal replayed after a crash — it is the entry already there. Checked
+		// under the wallet's lock, so two attempts at once cannot both miss it.
+		if entry.ID != uuid.Nil {
+			err := tx.QueryRow(ctx, `
+				SELECT id, currency, entry_type, amount_minor, balance_after_minor,
+				    description, campaign_id, campaign_name, journey_id, journey_name, created_at
+				FROM wallet_ledger WHERE id = $1`, entry.ID).Scan(&created.ID, &created.Currency,
+				&created.Type, &created.AmountMinor, &created.BalanceAfterMinor, &created.Description,
+				&created.CampaignID, &created.CampaignName, &created.JourneyID, &created.JourneyName,
+				&created.CreatedAt)
+			if err == nil {
+				return nil
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+
 		if IsCredit(entry.Type) {
 			balance += entry.AmountMinor
 		} else {
@@ -135,15 +154,15 @@ func appendLedgerInTx(ctx context.Context, tx pgx.Tx, id Identity, entry LedgerE
 		}
 
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO wallet_ledger (tenant_id, currency, entry_type, amount_minor,
+			INSERT INTO wallet_ledger (id, tenant_id, currency, entry_type, amount_minor,
 			    balance_after_minor, description, campaign_id, campaign_name,
 			    journey_id, journey_name)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			VALUES (COALESCE($11, gen_random_uuid()), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			RETURNING id, currency, entry_type, amount_minor, balance_after_minor,
 			    description, campaign_id, campaign_name, journey_id, journey_name, created_at`,
 			id.TenantID, entry.Currency, entry.Type, entry.AmountMinor, balance,
 			entry.Description, entry.CampaignID, entry.CampaignName,
-			entry.JourneyID, entry.JourneyName,
+			entry.JourneyID, entry.JourneyName, nullableID(entry.ID),
 		).Scan(&created.ID, &created.Currency, &created.Type, &created.AmountMinor,
 			&created.BalanceAfterMinor, &created.Description, &created.CampaignID,
 			&created.CampaignName, &created.JourneyID, &created.JourneyName,
@@ -950,4 +969,25 @@ func AppendLedgerEntries(ctx context.Context, pool *pgxpool.Pool, entries []Tena
 func TenantGone(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}
+
+// nullableID is id, or NULL for the zero id.
+func nullableID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
+// LedgerEntryExists reports whether the tenant's ledger holds an entry with
+// this id: how a replayed send journal tells whether a batch's hold was taken.
+func LedgerEntryExists(ctx context.Context, pool *pgxpool.Pool, tenantID, id uuid.UUID) (bool, error) {
+	var found bool
+	err := WithTenant(ctx, pool, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM wallet_ledger WHERE id = $1)`, id).Scan(&found)
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: ledger entry exists: %w", err)
+	}
+	return found, nil
 }

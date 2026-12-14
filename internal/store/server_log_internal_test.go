@@ -2,10 +2,14 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A request line lands in its columns, everything else in attrs, and stdout
@@ -71,5 +75,45 @@ func TestServerLogNeverBlocksTheCaller(t *testing.T) {
 	logger.Info("three")
 	if sink.Dropped() != 2 {
 		t.Errorf("dropped = %d, want 2", sink.Dropped())
+	}
+}
+
+// A batch ClickHouse refuses is kept on disk and written once ClickHouse takes
+// it: an outage delays the log, it does not cut a hole in it.
+func TestServerLogKeepsWhatClickHouseRefusesUntilItTakesIt(t *testing.T) {
+	url := os.Getenv("TEST_CLICKHOUSE_URL")
+	if url == "" {
+		t.Skip("TEST_CLICKHOUSE_URL not set")
+	}
+	sink := NewServerLog()
+	if err := sink.SpillTo(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	marker := "spill-test-" + time.Now().Format("150405.000000000")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	down := NewClickHousePool("http://relay:wrong@127.0.0.1:1/sms", nil)
+	sink.flush(ctx, down, []serverLogRow{{at: time.Now().UTC(), level: "INFO", msg: marker}})
+	spilled, _ := filepath.Glob(filepath.Join(sink.spillDir, "server-log-*.jsonl"))
+	if len(spilled) != 1 {
+		t.Fatalf("%d spill files after ClickHouse refused, want 1", len(spilled))
+	}
+
+	up := NewClickHousePool(url, nil)
+	sink.unspill(ctx, up)
+	if left, _ := filepath.Glob(filepath.Join(sink.spillDir, "server-log-*.jsonl")); len(left) != 0 {
+		t.Fatalf("spill files left once ClickHouse took them: %v", left)
+	}
+	conn, err := up.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count uint64
+	if err := conn.QueryRow(ctx, `SELECT count() FROM server_log WHERE msg = ?`, marker).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("the refused line is in server_log %d times, want once", count)
 	}
 }

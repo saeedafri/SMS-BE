@@ -20,8 +20,10 @@ import (
 // The numbers here are the same ones GetRateLimit reports. A limit a customer
 // is shown and a limit that is applied must be one number, or the documentation
 // is a lie in a specific and expensive way.
+// The live budget is the server's SendRatePerSecond (SEND_RATE_PER_SECOND),
+// 25,000 a second by default: a customer sending crores a day must not be
+// throttled by us. Test keys reach only the sandbox and keep a small one.
 const (
-	liveBurst = 200
 	testBurst = 20
 	// One second, because the tier is expressed per second.
 	//
@@ -47,9 +49,12 @@ func (s *Server) allowSend(ctx context.Context, tenantID uuid.UUID, environment 
 	if s.Redis == nil {
 		return true
 	}
-	burst := liveBurst
+	burst := s.SendRatePerSecond
 	if environment == "test" {
 		burst = testBurst
+	}
+	if burst <= 0 {
+		return true
 	}
 	// Keyed on the tenant, not the key: two keys held by one customer share one
 	// budget, which is the budget GetRateLimit describes.

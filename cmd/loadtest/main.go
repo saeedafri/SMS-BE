@@ -113,7 +113,12 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 	defer listener.Close()
 	plan.port, _ = strconv.Atoi(portOf(listen))
 
-	api := client{base: apiURL, http: &http.Client{Timeout: 30 * time.Second}}
+	// Enough idle connections that a burst reuses them: Go's default keeps two
+	// per host, and every request past those opened a new connection, which
+	// measured the connection setup rather than the API.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns, transport.MaxIdleConnsPerHost = 1024, 1024
+	api := client{base: apiURL, http: &http.Client{Timeout: 30 * time.Second, Transport: transport}}
 	operator, err := operatorLogin(api)
 	if err != nil {
 		return err
@@ -180,6 +185,11 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 	before := make([]int64, len(ts))
 	for i, t := range ts {
 		before[i] = balance(t.api)
+	}
+
+	if *apiSends > 0 {
+		r.APILatency = measureAPILatency(ts, smsc, *apiSends, *apiRate)
+		return nil
 	}
 
 	sample := startSampling()
@@ -339,6 +349,7 @@ type report struct {
 	Config         map[string]any    `json:"config"`
 	Tenants        []string          `json:"tenants"`
 	SeedSeconds    float64           `json:"seedSeconds"`
+	APILatency     map[string]any    `json:"apiLatency,omitempty"`
 	LaunchSeconds  float64           `json:"launchSeconds"`
 	WallSeconds    float64           `json:"wallSeconds"`
 	SubmitRate     float64           `json:"submitPerSecond"`

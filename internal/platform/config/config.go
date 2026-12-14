@@ -29,6 +29,11 @@ type Config struct {
 	// soon as they are queued, and a crash loses the ones not yet settled.
 	ReceiptLogDir string
 
+	// SendJournalDir is where accepted API sends are kept until finished, so
+	// the send API can answer once a batch is on disk. SEND_JOURNAL_DIR; set
+	// it empty to answer only after ClickHouse and the operator, as before.
+	SendJournalDir string
+
 	// CampaignConcurrency is how many campaigns fan out at once; the rest wait,
 	// still queued. CAMPAIGN_CONCURRENCY, default 32.
 	CampaignConcurrency int
@@ -156,7 +161,14 @@ type Config struct {
 	// either off. ABUSE_IGNORE_CIDRS are never limited.
 	AbuseIPPerMinute    int
 	AbuseTokenPerMinute int
-	AbuseIgnore         []*net.IPNet
+	// AbuseKeyPerMinute is ABUSE_TOKEN_PER_MINUTE for API keys:
+	// ABUSE_KEY_PER_MINUTE, a safety net far above any real send rate.
+	AbuseKeyPerMinute int
+	// SendRatePerSecond is how many live sends a tenant may make a second,
+	// the budget GET /v1/developer/rate-limit reports: SEND_RATE_PER_SECOND,
+	// zero for none.
+	SendRatePerSecond int
+	AbuseIgnore       []*net.IPNet
 
 	// DNDMode is how a promotional SMS to India meets the do-not-disturb
 	// register. DND_MODE:
@@ -281,10 +293,21 @@ func Load() (Config, error) {
 	if cfg.CampaignConcurrency, err = intEnv("CAMPAIGN_CONCURRENCY", 32); err != nil || cfg.CampaignConcurrency < 1 {
 		return Config{}, fmt.Errorf("CAMPAIGN_CONCURRENCY must be a positive whole number")
 	}
+	// Set but empty turns the journal off; unset is the default directory.
+	var journalSet bool
+	if cfg.SendJournalDir, journalSet = os.LookupEnv("SEND_JOURNAL_DIR"); !journalSet {
+		cfg.SendJournalDir = "/var/lib/relay/sends"
+	}
 	if cfg.AbuseIPPerMinute, err = intEnv("ABUSE_IP_PER_MINUTE", 1200); err != nil {
 		return Config{}, err
 	}
 	if cfg.AbuseTokenPerMinute, err = intEnv("ABUSE_TOKEN_PER_MINUTE", 6000); err != nil {
+		return Config{}, err
+	}
+	if cfg.AbuseKeyPerMinute, err = intEnv("ABUSE_KEY_PER_MINUTE", 3_000_000); err != nil {
+		return Config{}, err
+	}
+	if cfg.SendRatePerSecond, err = intEnv("SEND_RATE_PER_SECOND", 25_000); err != nil {
 		return Config{}, err
 	}
 	if raw := strings.TrimSpace(os.Getenv("ABUSE_IGNORE_CIDRS")); raw != "" {

@@ -7,14 +7,33 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Open opens the tenant pool. Without pool_max_conns in the URL it holds up
+// to defaultMaxConns connections and keeps defaultMinConns open.
+//
+// pgx's own default is four connections on a two-core box. Every API request
+// authenticates through this pool and every send batch charges through it, so
+// at 300 sends a second requests queued behind those four: a hundred answers
+// came back in the same millisecond after waiting up to 650 ms for a
+// connection, with Postgres itself at a third of one core.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+	config, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("store: parse pool url: %w", err)
+	}
+	if !strings.Contains(url, "pool_max_conns") {
+		config.MaxConns = defaultMaxConns
+	}
+	if !strings.Contains(url, "pool_min_conns") {
+		config.MinConns = defaultMinConns
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("store: open pool: %w", err)
 	}
@@ -24,6 +43,11 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	return pool, nil
 }
+
+const (
+	defaultMaxConns = 32
+	defaultMinConns = 8
+)
 
 // WithTenant runs fn inside a transaction scoped to one tenant, committing if
 // fn succeeds and rolling back otherwise.

@@ -722,7 +722,7 @@ func (s *Server) rawSendingService(ctx context.Context) *sending.Service {
 		Notifier: s, Redis: s.Redis, Async: s.runAsync, LinkBaseURL: s.LinkBaseURL,
 		Channels: s.channelDisposition, ApprovedLinkCountries: s.ApprovedLinkCountries,
 		AppBaseURL: s.AppBaseURL, APIBaseURL: s.LinkBaseURL, EmailEvents: s.EmailEventWebhook,
-		Writer: s.Writer, Settler: s.Settler}
+		Writer: s.Writer, Settler: s.Settler, Journal: s.SendJournal}
 }
 
 // StartSendCoalescer turns on batching for the transactional send API. Called
@@ -789,6 +789,56 @@ func (s *Server) StartSettlement(receiptLogDir string) {
 		<-settlerDone
 		stopWriter()
 		<-writerDone
+	}
+}
+
+// StartSendJournal opens the journal the send API answers from, and keeps the
+// batches a previous process left unfinished for RecoverSends. Without a
+// directory, or with one that cannot be opened, the send API answers after
+// ClickHouse and the operator, as it did before the journal.
+func (s *Server) StartSendJournal(dir string) {
+	if dir == "" {
+		return
+	}
+	journal, recovered, err := sending.OpenSendJournal(dir, s.Logger)
+	if err != nil {
+		s.Logger.Error("send journal unavailable; sends answered after the operator", "error", err)
+		return
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { journal.Run(ctx); close(done) }()
+	s.SendJournal, s.recoveredSends = journal, recovered
+	s.stopSendJournal = func() {
+		journal.Drain()
+		stop()
+		<-done
+	}
+}
+
+// RecoverSends finishes the batches the last process accepted and did not
+// finish. Called once the binds are up, so a batch never handed to one can be.
+func (s *Server) RecoverSends(ctx context.Context) {
+	recovered := s.recoveredSends
+	s.recoveredSends = nil
+	if len(recovered) == 0 || s.SendJournal == nil {
+		return
+	}
+	service := s.rawSendingService(ctx)
+	if service == nil {
+		s.Logger.Error("unfinished sends left for the next boot: no send path", "batches", len(recovered))
+		return
+	}
+	s.Logger.Info("finishing sends the last process accepted", "batches", len(recovered))
+	service.RecoverSends(recovered)
+}
+
+// StopSendJournal waits for the batches already answered to be finished, then
+// closes the journal. After the coalescer, so no batch starts behind it, and
+// before the binds, which those batches still need.
+func (s *Server) StopSendJournal() {
+	if s.stopSendJournal != nil {
+		s.stopSendJournal()
 	}
 }
 

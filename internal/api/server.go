@@ -53,6 +53,14 @@ type Server struct {
 	// through the pipeline together instead of one round trip at a time. Nil
 	// means unbatched, which is what tests get and what this did before.
 	Sends *sending.Coalescer
+	// SendRatePerSecond is each tenant's live send budget; zero is none. The
+	// harness leaves it zero, the binary sets it from SEND_RATE_PER_SECOND.
+	SendRatePerSecond int
+	// SendJournal lets the send API answer once a batch is on disk; nil
+	// answers after the operator. See StartSendJournal.
+	SendJournal     *sending.SendJournal
+	recoveredSends  []sending.RecoveredBatch
+	stopSendJournal func()
 
 	// EnableDevEndpoints mounts /v1/dev/*, the browser suite's state hooks.
 	// Off unless the deployment opts in.

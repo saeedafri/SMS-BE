@@ -81,6 +81,10 @@ func run() error {
 	// Every line also goes to ClickHouse's server_log, kept 90 days. The
 	// writer starts once ClickHouse is known and stops last.
 	serverLog := store.NewServerLog()
+	// Lines ClickHouse refuses wait on the data volume until it takes them.
+	if err := serverLog.SpillTo(envOr("SERVER_LOG_SPILL_DIR", "/var/lib/relay/server-log")); err != nil {
+		logger.Warn("server log spill unavailable; lines ClickHouse refuses are lost", "error", err)
+	}
 	logger = slog.New(serverLog.Handler(logger.Handler()))
 
 	// Profiling for load tests, never on unless asked for. A separate mux on its
@@ -384,8 +388,10 @@ func run() error {
 		ApprovedLinkCountries: cfg.ApprovedLinkCountries,
 		LinkDomainTarget:      cfg.LinkDomainTarget,
 		Abuse: api.AbuseLimits{PerIPMinute: cfg.AbuseIPPerMinute,
-			PerTokenMinute: cfg.AbuseTokenPerMinute, Ignore: cfg.AbuseIgnore},
-		OperatorDB: operatorPool, AppBaseURL: cfg.AppBaseURL, LinkBaseURL: cfg.LinkBaseURL,
+			PerTokenMinute: cfg.AbuseTokenPerMinute, PerKeyMinute: cfg.AbuseKeyPerMinute,
+			Ignore: cfg.AbuseIgnore},
+		SendRatePerSecond: cfg.SendRatePerSecond,
+		OperatorDB:        operatorPool, AppBaseURL: cfg.AppBaseURL, LinkBaseURL: cfg.LinkBaseURL,
 		ConfigKeys:               presentKeys(api.ChannelConfigKeyNames()),
 		EmailRegion:              strings.TrimSpace(os.Getenv("SES_REGION")),
 		MetaAppID:                strings.TrimSpace(os.Getenv("META_APP_ID")),
@@ -415,6 +421,9 @@ func run() error {
 	// message write goes through one writer. Started before the binds are
 	// dialled, so no receipt arrives with nowhere to go.
 	apiServer.StartSettlement(cfg.ReceiptLogDir)
+	// Accepted sends are kept on disk until finished, so the send API answers
+	// in milliseconds without anything being lost to a crash.
+	apiServer.StartSendJournal(cfg.SendJournalDir)
 	// Campaigns fan out in the background, side by side.
 	apiServer.StartCampaignRunner(cfg.CampaignConcurrency)
 	// Message webhooks go out on a fixed set of workers.
@@ -435,6 +444,8 @@ func run() error {
 	// from one without, and a minute of SMS after every deploy would be handed to
 	// the sandbox, marked delivered and charged.
 	logger.Info(apiServer.BootSMPP(ctx))
+	// With the binds up, whatever the last process answered and did not finish.
+	apiServer.RecoverSends(ctx)
 	// After the binds: a campaign the last process left half-sent continues from
 	// its cursor now, not when the stuck-campaign sweep next notices it.
 	if resumed, err := apiServer.ResumeOrphanedCampaigns(ctx); resumed > 0 || err != nil {
@@ -520,6 +531,8 @@ func run() error {
 	// drained. A batch in flight has money held against it and messages already
 	// recorded; abandoning it there is the one shutdown that loses something.
 	apiServer.StopSendCoalescer()
+	// The sends already answered are finished while the binds they need are up.
+	apiServer.StopSendJournal()
 	// Campaigns stop between pages before anything they need goes away.
 	apiServer.StopCampaignRunner(20 * time.Second)
 	// Binds next: once they are closed no receipt can arrive, and the ones

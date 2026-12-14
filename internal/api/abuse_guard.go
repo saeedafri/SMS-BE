@@ -17,13 +17,20 @@ import (
 //
 // PerIPMinute is requests per caller address per minute; going over bans the
 // address, for longer each time it comes back. PerTokenMinute is requests per
-// credential (API key or session) per minute, refused but never banned, because
-// a credential is one customer and a ban would be an outage we chose for them.
-// Zero turns a limit off. Ignore lists networks that are never limited: the
-// office, a monitoring service.
+// session per minute and PerKeyMinute per API key, refused but never banned,
+// because a credential is one customer and a ban would be an outage we chose
+// for them. Zero turns a limit off. Ignore lists networks that are never
+// limited: the office, a monitoring service.
+//
+// A request carrying an API key is not counted against its address: one
+// customer's servers sending a hundred thousand messages a minute from one
+// address is the product working, and their send rate is governed per tenant
+// (SEND_RATE_PER_SECOND). A key that does not authenticate is counted, so
+// guessing or flooding with made-up keys is still banned.
 type AbuseLimits struct {
 	PerIPMinute    int
 	PerTokenMinute int
+	PerKeyMinute   int
 	Ignore         []*net.IPNet
 }
 
@@ -44,7 +51,7 @@ func abuseKey(kind, value string) string { return "relay:abuse:" + kind + ":" + 
 func (s *Server) abuseGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limits := s.Abuse
-		if s.Redis == nil || (limits.PerIPMinute <= 0 && limits.PerTokenMinute <= 0) ||
+		if s.Redis == nil || (limits.PerIPMinute <= 0 && limits.PerTokenMinute <= 0 && limits.PerKeyMinute <= 0) ||
 			r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/v1/carrier-webhooks/") {
 			next.ServeHTTP(w, r)
 			return
@@ -56,34 +63,61 @@ func (s *Server) abuseGuard(next http.Handler) http.Handler {
 			return
 		}
 		minute := strconv.FormatInt(s.now().Unix()/60, 10)
+		token := credentialOf(r)
+		apiKey := isAPIKey(token)
 
 		if limits.PerIPMinute > 0 {
 			if wait, err := s.Redis.PTTL(ctx, abuseKey("ban", ip)).Result(); err == nil && wait > 0 {
 				refuseAbuse(w, wait)
 				return
 			}
-			count, err := s.countWindow(ctx, abuseKey("ip", ip+":"+minute))
-			if err != nil {
-				s.Logger.Warn("abuse guard skipped: redis", "error", err)
-				next.ServeHTTP(w, r)
-				return
-			}
-			if count > int64(limits.PerIPMinute) {
-				refuseAbuse(w, s.ban(ctx, ip, count))
-				return
+			if !apiKey {
+				count, err := s.countWindow(ctx, abuseKey("ip", ip+":"+minute))
+				if err != nil {
+					s.Logger.Warn("abuse guard skipped: redis", "error", err)
+					next.ServeHTTP(w, r)
+					return
+				}
+				if count > int64(limits.PerIPMinute) {
+					refuseAbuse(w, s.ban(ctx, ip, count))
+					return
+				}
 			}
 		}
 
-		if token := credentialOf(r); limits.PerTokenMinute > 0 && token != "" {
+		limit := limits.PerTokenMinute
+		if apiKey {
+			limit = limits.PerKeyMinute
+		}
+		if limit > 0 && token != "" {
 			sum := sha256.Sum256([]byte(token))
 			count, err := s.countWindow(ctx, abuseKey("token", fmt.Sprintf("%x:%s", sum[:12], minute)))
-			if err == nil && count > int64(limits.PerTokenMinute) {
+			if err == nil && count > int64(limit) {
 				refuseAbuse(w, time.Duration(60-s.now().Unix()%60)*time.Second)
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// countRejectedKey counts a request whose API key did not authenticate
+// against its address, as abuseGuard counts a request with no key.
+func (s *Server) countRejectedKey(r *http.Request) {
+	limits := s.Abuse
+	if s.Redis == nil || limits.PerIPMinute <= 0 {
+		return
+	}
+	ip := clientIP(r)
+	if parsed := net.ParseIP(ip); parsed != nil && inAny(limits.Ignore, parsed) {
+		return
+	}
+	ctx := r.Context()
+	minute := strconv.FormatInt(s.now().Unix()/60, 10)
+	if count, err := s.countWindow(ctx, abuseKey("ip", ip+":"+minute)); err == nil &&
+		count > int64(limits.PerIPMinute) {
+		s.ban(ctx, ip, count)
+	}
 }
 
 func (s *Server) countWindow(ctx context.Context, key string) (int64, error) {

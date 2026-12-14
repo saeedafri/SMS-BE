@@ -28,6 +28,10 @@ import (
 // fan-out (Stage 6) and the public send API both call the same code, so the
 // rules cannot drift between the two.
 type Service struct {
+	// Journal, when set, lets the batched send path answer once a batch is
+	// on disk instead of after ClickHouse and the operator. See SendJournal.
+	Journal *SendJournal
+
 	DB         *pgxpool.Pool
 	ClickHouse driver.Conn
 	Connector  connector.Connector
@@ -332,7 +336,6 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	if err != nil {
 		return SendResult{}, err
 	}
-	segments := billing.SegmentCount(request.Body)
 	rate, err := store.CachedPricingRate(ctx, s.DB, s.Hot, identity.TenantID, sender.Country, sender.Channel, "")
 	if err != nil && disposition != SendRefused {
 		return SendResult{Status: "rejected", FailureCode: "no_rate",
@@ -342,11 +345,7 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	if err != nil {
 		rate = store.PricingRate{Currency: refusalCurrency(identity, sender.Country)}
 	}
-	cost := int64(segments) * rate.PerSegmentMinor
 	simulated := disposition == SendSimulated
-	if simulated {
-		cost = 0
-	}
 
 	// 4. Gather the rest of the gate's inputs.
 	templateStatus, templateSender := "", ""
@@ -402,6 +401,14 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	rendered := renderMessage(template, request.Body, requestFields(request.Variables), nil)
 	// The string the carrier is handed, recorded as it goes.
 	sentText := rendered.text(sender.Channel)
+	// Priced on the filled-in text, as a campaign is: variables can push a
+	// message past a segment boundary, and the operator charges for what it
+	// receives, not for the template.
+	segments := billing.SegmentCount(rendered.body)
+	cost := int64(segments) * rate.PerSegmentMinor
+	if simulated {
+		cost = 0
+	}
 	unapproved, err := s.unapprovedLink(ctx, identity, sender.Channel, sender.Country, sentText)
 	if err != nil {
 		return SendResult{}, err

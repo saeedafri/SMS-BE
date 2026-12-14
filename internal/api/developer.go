@@ -132,6 +132,7 @@ func (s *Server) RotateApiKey(ctx context.Context, request gen.RotateApiKeyReque
 		return gen.RotateApiKey404JSONResponse(errorBody("not_found", "No such API key.")), nil
 	}
 	key, err := store.RotateAPIKey(ctx, s.DB, identity, keyID)
+	store.ForgetAPIKeys(s.Hot)
 	if errors.Is(err, store.ErrNotFound) {
 		return gen.RotateApiKey404JSONResponse(errorBody("not_found", "No such API key.")), nil
 	}
@@ -162,6 +163,7 @@ func (s *Server) RevokeApiKey(ctx context.Context, request gen.RevokeApiKeyReque
 		return gen.RevokeApiKey404JSONResponse(errorBody("not_found", "No such API key.")), nil
 	}
 	err := store.RevokeAPIKey(ctx, s.DB, identity, keyID)
+	store.ForgetAPIKeys(s.Hot)
 	if errors.Is(err, store.ErrNotFound) {
 		return gen.RevokeApiKey404JSONResponse(errorBody("not_found", "No such API key.")), nil
 	}
@@ -203,9 +205,15 @@ func (s *Server) GetRateLimit(ctx context.Context, request gen.GetRateLimitReque
 	if environment == "" {
 		environment = "live"
 	}
+	// The same number allowSend applies; zero there means none, shown here as
+	// the platform's ceiling of one tenant's whole peak.
+	rate := s.SendRatePerSecond
+	if rate <= 0 {
+		rate = 25_000
+	}
 	tier := gen.RateLimitTier{
 		Environment: gen.Environment(environment),
-		TierName:    "standard", RequestsPerSecond: 100, Burst: 200,
+		TierName:    "standard", RequestsPerSecond: rate, Burst: rate,
 	}
 	if environment == "test" {
 		tier.TierName, tier.RequestsPerSecond, tier.Burst = "test", 10, 20

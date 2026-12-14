@@ -124,7 +124,8 @@ func TestReconcilerIgnoresSettledMessages(t *testing.T) {
 	f := newFixture(t)
 	before := f.balance()
 
-	if _, err := f.send("9876543210", "Hello"); err != nil {
+	result, err := f.send("9876543210", "Hello")
+	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	for _, report := range f.sandbox.DrainReports() {
@@ -133,12 +134,19 @@ func TestReconcilerIgnoresSettledMessages(t *testing.T) {
 		}
 	}
 
-	expired, err := f.service.Reconcile(context.Background(), time.Nanosecond, 100)
-	if err != nil {
+	// The reconciler is global and the window is a nanosecond, so it may well
+	// expire another test's message in flight: what this test owns is its own
+	// delivered message, and that must come through untouched.
+	if _, err := f.service.Reconcile(context.Background(), time.Nanosecond, 100); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if expired != 0 {
-		t.Fatalf("reconciler touched %d already-delivered messages, want 0", expired)
+	state, err := store.LoadMessageState(context.Background(), f.service.ClickHouse,
+		f.identity.TenantID, result.MessageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != "delivered" {
+		t.Fatalf("a delivered message is %q after reconciliation, want delivered", state.Status)
 	}
 	if after := f.balance(); after != before-12 {
 		t.Fatalf("balance = %d, want %d — a delivered message must stay charged", after, before-12)

@@ -98,6 +98,10 @@ services:
     image: relay-test-api:latest
     container_name: relay-test-api
     restart: unless-stopped
+    # A stop finishes the sends already answered and settles the receipts
+    # already taken before the process exits; docker's default 10 s cuts that
+    # short. The send and receipt journals cover a harder stop.
+    stop_grace_period: 60s
     env_file: ./api.env
     environment:
       GOMEMLIMIT: 400MiB

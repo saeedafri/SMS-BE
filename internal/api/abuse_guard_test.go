@@ -190,3 +190,45 @@ func clearAbuseState(t *testing.T, h *harness, ip string, forget bool) {
 		h.server.Redis.Del(ctx, key)
 	}
 }
+
+// A customer's servers send from a handful of addresses, far faster than one
+// person browsing. A request with an API key that authenticates is never
+// counted against its address — its tenant's send rate governs it — while
+// made-up keys from one address still get it banned.
+func TestAnAPIKeyIsNotBannedForVolumeButMadeUpKeysAre(t *testing.T) {
+	t.Parallel()
+	h := guardHarness(t, 5, 0)
+	tenant := h.newAccount("owner")
+	key := h.apiKey(tenant, []string{"read:messages"})
+	customer, guesser := randomIP(), randomIP()
+
+	for i := 0; i < 30; i++ {
+		if res := h.hit(customer, "/v1/messages", key); res.Code == http.StatusTooManyRequests {
+			t.Fatalf("request %d with a real API key was refused for volume", i+1)
+		}
+	}
+	var last response
+	for i := 0; i < 7; i++ {
+		last = h.hit(guesser, "/v1/messages", "sk_live_"+fmt.Sprint(rand.Int63()))
+	}
+	if last.Code != http.StatusTooManyRequests {
+		t.Fatalf("made-up keys from one address = %d, want 429 once over the limit", last.Code)
+	}
+}
+
+// The budget the developer page shows is the one applied.
+func TestTheRateLimitShownIsTheConfiguredOne(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	h.server.SendRatePerSecond = 25_000
+	tenant := h.newAccount("owner")
+	res := h.do(http.MethodGet, "/v1/developer/rate-limit?environment=live", tenant.Token, nil)
+	var tier struct {
+		RequestsPerSecond int `json:"requestsPerSecond"`
+		Burst             int `json:"burst"`
+	}
+	res.decode(t, &tier)
+	if tier.RequestsPerSecond != 25_000 || tier.Burst != 25_000 {
+		t.Fatalf("shown %d/s burst %d, want the configured 25000", tier.RequestsPerSecond, tier.Burst)
+	}
+}

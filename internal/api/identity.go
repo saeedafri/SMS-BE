@@ -95,13 +95,16 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			if !accepted {
 				// Not a key route. No identity is attached, so the handler
 				// answers 401 exactly as it does for a missing token — a key is
-				// simply not a credential here.
+				// simply not a credential here, and the request is counted
+				// against its address like any other unauthenticated one.
+				s.countRejectedKey(r)
 				next.ServeHTTP(w, r)
 				return
 			}
-			keyIdentity, scopes, environment, keyErr := store.ResolveAPIKey(
-				r.Context(), s.DB, token)
+			keyIdentity, scopes, environment, keyErr := store.CachedAPIKey(
+				r.Context(), s.DB, s.Hot, token)
 			if keyErr != nil {
+				s.countRejectedKey(r)
 				next.ServeHTTP(w, r)
 				return
 			}

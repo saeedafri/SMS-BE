@@ -300,6 +300,27 @@ func TestTheBatchedPathHoldsAVariableToThirtyCharacters(t *testing.T) {
 	}
 }
 
+// A batched send is priced on the text the operator receives. The {{slot}}
+// fits one segment; the filled-in value takes it into a second, and the
+// second is what the operator charges for.
+func TestTheBatchedPathPricesTheFilledInText(t *testing.T) {
+	f := newFixture(t)
+	fixed := strings.Repeat("a", 140)
+	f.templateID = f.registerTemplate(fixed + "{{v}}")
+	f.withCoalescer()
+
+	result, err := f.service.Send(context.Background(), f.identity, sending.SendRequest{
+		SenderID: f.senderID, TemplateID: &f.templateID, Msisdn: "9876543213",
+		Body: fixed + "{{v}}", Variables: map[string]string{"v": strings.Repeat("b", 30)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Segments != 2 || result.CostMinor != 24 {
+		t.Fatalf("170 characters priced as %d segments at %d, want 2 at 24", result.Segments, result.CostMinor)
+	}
+}
+
 // An unknown sender is still an unknown sender inside a batch, and must not
 // make the batch fail for everyone else in it.
 func TestAnUnknownSenderInABatchIsRefusedAlone(t *testing.T) {

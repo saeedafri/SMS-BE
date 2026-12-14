@@ -1,10 +1,15 @@
 package store
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -13,9 +18,15 @@ import (
 // ServerLog keeps every line the process logs in ClickHouse's server_log for
 // 90 days (db/clickhouse/012). Logging never waits for it: a line that finds
 // the queue full is dropped from ClickHouse and still reaches stdout.
+//
+// A batch ClickHouse refuses is not dropped: with a spill directory it is
+// written there and offered again every spillRetry until ClickHouse takes it,
+// so an outage delays the log rather than cutting a hole in it, and the queue
+// keeps draining meanwhile.
 type ServerLog struct {
-	rows    chan serverLogRow
-	dropped atomic.Int64
+	rows     chan serverLogRow
+	dropped  atomic.Int64
+	spillDir string
 	// direct logs to stdout only. A ClickHouse failure reported through the
 	// tee would queue a row about failing to write rows.
 	direct *slog.Logger
@@ -38,6 +49,102 @@ const (
 
 func NewServerLog() *ServerLog {
 	return &ServerLog{rows: make(chan serverLogRow, serverLogQueue)}
+}
+
+// SpillTo keeps the batches ClickHouse refuses in dir until it takes them.
+// Called before Run.
+func (l *ServerLog) SpillTo(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("server log spill: %w", err)
+	}
+	l.spillDir = dir
+	return nil
+}
+
+// spillRetry is how often spilled batches are offered to ClickHouse again.
+const spillRetry = 30 * time.Second
+
+// spilledRow is serverLogRow as written to a spill file.
+type spilledRow struct {
+	At         time.Time `json:"at"`
+	Level      string    `json:"level"`
+	Msg        string    `json:"msg"`
+	RequestID  string    `json:"rid,omitempty"`
+	Method     string    `json:"m,omitempty"`
+	Route      string    `json:"r,omitempty"`
+	Status     uint16    `json:"s,omitempty"`
+	DurationMS float32   `json:"d,omitempty"`
+	Auth       string    `json:"a,omitempty"`
+	TenantID   string    `json:"t,omitempty"`
+	UserID     string    `json:"u,omitempty"`
+	Operator   string    `json:"o,omitempty"`
+	ClientIP   string    `json:"ip,omitempty"`
+	UserAgent  string    `json:"ua,omitempty"`
+	ErrorCode  string    `json:"e,omitempty"`
+	Attrs      string    `json:"x,omitempty"`
+}
+
+// spill writes rows to a new file in the spill directory and syncs it.
+func (l *ServerLog) spill(rows []serverLogRow) error {
+	path := filepath.Join(l.spillDir, fmt.Sprintf("server-log-%d.jsonl", time.Now().UnixNano()))
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	writer := bufio.NewWriter(file)
+	encoder := json.NewEncoder(writer)
+	for _, r := range rows {
+		if err = encoder.Encode(spilledRow{r.at, r.level, r.msg, r.requestID, r.method, r.route,
+			r.status, r.durationMS, r.auth, r.tenantID, r.userID, r.operator, r.clientIP,
+			r.userAgent, r.errorCode, r.attrs}); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		err = writer.Flush()
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+	}
+	return err
+}
+
+// unspill offers every spilled file to ClickHouse again, oldest first, and
+// removes the ones it takes.
+func (l *ServerLog) unspill(ctx context.Context, pool *ClickHousePool) {
+	if l.spillDir == "" {
+		return
+	}
+	paths, _ := filepath.Glob(filepath.Join(l.spillDir, "server-log-*.jsonl"))
+	sort.Strings(paths)
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var rows []serverLogRow
+		for _, line := range bytes.Split(raw, []byte("\n")) {
+			var r spilledRow
+			if len(line) == 0 || json.Unmarshal(line, &r) != nil {
+				continue
+			}
+			rows = append(rows, serverLogRow{at: r.At, level: r.Level, msg: r.Msg,
+				requestID: r.RequestID, method: r.Method, route: r.Route, status: r.Status,
+				durationMS: r.DurationMS, auth: r.Auth, tenantID: r.TenantID, userID: r.UserID,
+				operator: r.Operator, clientIP: r.ClientIP, userAgent: r.UserAgent,
+				errorCode: r.ErrorCode, attrs: r.Attrs})
+		}
+		if len(rows) > 0 && l.insert(ctx, pool, rows) != nil {
+			return // still refused; tried again at the next retry
+		}
+		_ = os.Remove(path)
+	}
 }
 
 // Handler wraps the process's handler so every record also goes to ClickHouse.
@@ -201,6 +308,9 @@ func (row *serverLogRow) set(key string, v slog.Value, extra map[string]any) {
 func (l *ServerLog) Run(ctx context.Context, pool *ClickHousePool) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	retry := time.NewTicker(spillRetry)
+	defer retry.Stop()
+	l.unspill(ctx, pool)
 	batch := make([]serverLogRow, 0, serverLogBatch)
 	for {
 		select {
@@ -209,6 +319,9 @@ func (l *ServerLog) Run(ctx context.Context, pool *ClickHousePool) {
 			if len(batch) < serverLogBatch {
 				continue
 			}
+		case <-retry.C:
+			l.unspill(ctx, pool)
+			continue
 		case <-ticker.C:
 		case <-ctx.Done():
 			for drained := false; !drained; {
@@ -234,7 +347,21 @@ func (l *ServerLog) flush(ctx context.Context, pool *ClickHousePool, rows []serv
 		return
 	}
 	err := l.insert(ctx, pool, rows)
-	if err != nil && l.direct != nil {
+	if err == nil {
+		return
+	}
+	if l.spillDir != "" {
+		spillErr := l.spill(rows)
+		if spillErr == nil {
+			if l.direct != nil {
+				l.direct.Warn("server log kept on disk until ClickHouse takes it",
+					"lines", len(rows), "error", err)
+			}
+			return
+		}
+		err = fmt.Errorf("%w; spill: %v", err, spillErr)
+	}
+	if l.direct != nil {
 		l.direct.Warn("server log not written to ClickHouse", "lines", len(rows), "error", err)
 	}
 }

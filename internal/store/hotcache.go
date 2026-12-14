@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
 	"sync"
 	"time"
 
@@ -97,6 +100,57 @@ func (c *HotCache) Forget(key string) {
 	c.mu.Lock()
 	delete(c.entries, key)
 	c.mu.Unlock()
+}
+
+// ForgetPrefix drops every key that starts with prefix, for a change that
+// cannot name the one key it affects: a revoked API key is cached under its
+// secret's hash, which the revoking request never sees.
+func (c *HotCache) ForgetPrefix(prefix string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	for key := range c.entries {
+		if strings.HasPrefix(key, prefix) {
+			delete(c.entries, key)
+		}
+	}
+	c.mu.Unlock()
+}
+
+// apiKeyPrefix keys the cached API keys.
+const apiKeyPrefix = "apikey:"
+
+// ForgetAPIKeys drops every cached API key, after one is revoked or rotated.
+func ForgetAPIKeys(cache *HotCache) { cache.ForgetPrefix(apiKeyPrefix) }
+
+type resolvedKey struct {
+	identity    Identity
+	scopes      []string
+	environment string
+}
+
+// CachedAPIKey resolves an API key for a request. Every API request presents
+// one, and the uncached read was a Postgres round trip on each of them: at a
+// thousand sends a second, a third of what Postgres did. An unknown key is
+// never cached, so a key works the moment it is minted, and a revoked or
+// rotated one stops at once in this process (ForgetAPIKeys) and within the
+// TTL anywhere.
+func CachedAPIKey(ctx context.Context, pool *pgxpool.Pool, cache *HotCache, secret string) (
+	Identity, []string, string, error) {
+
+	sum := sha256.Sum256([]byte(secret))
+	key := apiKeyPrefix + hex.EncodeToString(sum[:])
+	if value, found := cache.Get(key); found {
+		resolved := value.(resolvedKey)
+		return resolved.identity, resolved.scopes, resolved.environment, nil
+	}
+	identity, scopes, environment, err := ResolveAPIKey(ctx, pool, secret)
+	if err != nil {
+		return identity, scopes, environment, err
+	}
+	cache.Put(key, resolvedKey{identity: identity, scopes: scopes, environment: environment})
+	return identity, scopes, environment, nil
 }
 
 // The cached read paths.
