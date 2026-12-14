@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -333,5 +334,46 @@ func TestARefusalStillNamesACurrency(t *testing.T) {
 				t.Fatal(`currency = "" on a refusal — an empty string is not a currency code`)
 			}
 		})
+	}
+}
+
+// DLT holds each {#var#} value to 30 characters and drops the message past it
+// (VIDEOCON 5312, DLT 635). The value counts whether the caller sent the text
+// filled in or a {{slot}} with variables, and a refusal costs nothing.
+func TestAVariableOverThirtyCharactersIsRefusedAtZeroCost(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	tenant := h.newAccount("owner")
+	sender := h.approvedSender(tenant)
+	template := h.registeredTemplate(tenant, sender,
+		"Hi {{first_name}}, your order {{order_id}} has shipped.")
+	h.fundWallet(tenant)
+	before := h.walletBalance(tenant)
+	long := strings.Repeat("A", 31)
+
+	for name, payload := range map[string]map[string]any{
+		"filled in": {"senderId": sender, "templateId": template, "to": "9876500017",
+			"body": "Hi Priya, your order " + long + " has shipped."},
+		"by variables": {"senderId": sender, "templateId": template, "to": "9876500018",
+			"body":      "Hi {{first_name}}, your order {{order_id}} has shipped.",
+			"variables": map[string]string{"first_name": "Priya", "order_id": long}},
+	} {
+		out := h.sendIndia(tenant, payload)
+		if out.ErrorCode == nil || *out.ErrorCode != "template_body_mismatch" {
+			t.Fatalf("%s: a 31-character variable was %q (%v), want template_body_mismatch",
+				name, out.Status, out.ErrorCode)
+		}
+	}
+	if after := h.walletBalance(tenant); after != before {
+		t.Fatalf("the wallet moved by %d on refused sends", before-after)
+	}
+
+	out := h.sendIndia(tenant, map[string]any{
+		"senderId": sender, "templateId": template, "to": "9876500019",
+		"body":      "Hi {{first_name}}, your order {{order_id}} has shipped.",
+		"variables": map[string]string{"first_name": "Priya", "order_id": strings.Repeat("A", 30)},
+	})
+	if out.Status != "sent" && out.Status != "queued" {
+		t.Fatalf("a 30-character variable was refused: %q (%v)", out.Status, out.ErrorCode)
 	}
 }

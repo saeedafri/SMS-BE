@@ -57,9 +57,10 @@ func TestASendCarryingABannedShortenerIsRefused(t *testing.T) {
 
 	// The same send without the shortener must still work — the rule is about
 	// the link, not about links.
+	tracked := h.registeredTemplate(acct, sender, "Your order has shipped. Track it at {{url}}")
 	ok := h.do(http.MethodPost, "/v1/messages", acct.Token, map[string]any{
 		"senderId":   sender,
-		"templateId": template,
+		"templateId": tracked,
 		"to":         "+919820000002",
 		"body":       "Your order has shipped. Track it at https://acme.example/orders/42",
 	})

@@ -3,6 +3,7 @@ package sending_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -247,6 +248,7 @@ func TestTheBatchedPathAgreesWithTheUnbatchedOne(t *testing.T) {
 	f := newFixture(t)
 
 	body := "Your verification code is 123456."
+	f.templateID = f.registerTemplate("Your verification code is {{code}}.")
 	direct, err := f.service.Send(context.Background(), f.identity, sending.SendRequest{
 		SenderID: f.senderID, TemplateID: &f.templateID, Msisdn: "9876543210", Body: body,
 	})
@@ -273,6 +275,28 @@ func TestTheBatchedPathAgreesWithTheUnbatchedOne(t *testing.T) {
 	}
 	if batched.Currency != direct.Currency {
 		t.Fatalf("currency: batched %q, unbatched %q", batched.Currency, direct.Currency)
+	}
+}
+
+// DLT holds a variable value to 30 characters. A batched send fills its slots
+// from Variables just as an unbatched one does, so it is judged on the filled
+// text too, not on the {{slot}} the caller wrote.
+func TestTheBatchedPathHoldsAVariableToThirtyCharacters(t *testing.T) {
+	f := newFixture(t)
+	f.templateID = f.registerTemplate("Your verification code is {{code}}.")
+	f.withCoalescer()
+
+	for length, wantSent := range map[int]bool{30: true, 31: false} {
+		result, err := f.service.Send(context.Background(), f.identity, sending.SendRequest{
+			SenderID: f.senderID, TemplateID: &f.templateID, Msisdn: "9876543212",
+			Body:      "Your verification code is {{code}}.",
+			Variables: map[string]string{"code": strings.Repeat("9", length)},
+		})
+		sent := err == nil && result.Status == "sent"
+		if sent != wantSent {
+			t.Fatalf("a %d-character variable: sent %v (status %q, %v), want sent %v",
+				length, sent, result.Status, err, wantSent)
+		}
 	}
 }
 

@@ -26,7 +26,9 @@ type fixture struct {
 	identity store.Identity
 	senderID uuid.UUID
 	// templateID is an approved template whose whole body is one variable, so
-	// it is a legal template for ANY text.
+	// it is a legal template for any text of up to 30 characters, the most DLT
+	// takes in one variable. A test sending longer text registers its own with
+	// registerTemplate.
 	//
 	// India's regime now requires every send to carry a registered template and
 	// to be an instantiation of it, which is correct and is tested properly in
@@ -201,6 +203,20 @@ func (f *fixture) balance() int64 {
 	return 0
 }
 
+// registerTemplate adds an approved template to the fixture's sender and
+// returns its id.
+func (f *fixture) registerTemplate(body string) uuid.UUID {
+	f.t.Helper()
+	id := uuid.New()
+	if _, err := sendAdmin.Exec(context.Background(), `
+		INSERT INTO templates (id, tenant_id, sender_id, name, channel, country, body, status)
+		VALUES ($1, $2, $3, $4, 'SMS', 'IN', $5, 'approved')`,
+		id, f.identity.TenantID, f.senderID, "Registered "+id.String()[:8], body); err != nil {
+		f.t.Fatalf("seed template: %v", err)
+	}
+	return id
+}
+
 func (f *fixture) send(msisdn, body string) (sending.SendResult, error) {
 	f.t.Helper()
 	return f.service.Send(context.Background(), f.identity, sending.SendRequest{
@@ -365,6 +381,7 @@ func TestMultiSegmentMessageCostsProportionally(t *testing.T) {
 	for range 161 {
 		body += "a"
 	}
+	f.templateID = f.registerTemplate(body)
 	result, err := f.send("9876543210", body)
 	if err != nil {
 		t.Fatalf("send: %v", err)

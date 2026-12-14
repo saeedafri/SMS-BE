@@ -318,7 +318,7 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 			DNDCheckUnavailable:        plan.dndUnavailable,
 			UnapprovedLink:             plan.unapprovedLink,
 			TemplateBody:               templateBody(plan.template),
-			Body:                       plan.pending.request.Body,
+			Body:                       plan.message.body,
 			// The dispatch invariant, applied identically to the batched path
 			// for the same reason the template binding is: a gate that is
 			// weaker when messages arrive in company is not a gate.

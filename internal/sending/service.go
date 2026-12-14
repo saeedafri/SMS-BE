@@ -429,7 +429,10 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 		DNDCheckUnavailable:        dndUnavailable,
 		UnapprovedLink:             unapproved,
 		TemplateBody:               templateBody(template),
-		Body:                       request.Body,
+		// The filled-in text, as a campaign's is: a variable value is what
+		// DLT holds to its 30-character limit, and the raw body shows only
+		// the {{slot}}.
+		Body: rendered.body,
 		// Nothing leaves with a hole in it. A single send names its own
 		// variables, so an unfilled slot here is the caller's omission rather
 		// than a missing column — and refusing it, with a code that says which

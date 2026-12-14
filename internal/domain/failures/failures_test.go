@@ -7,7 +7,7 @@ func text(s string) *string { return &s }
 var rules = []Rule{
 	{ID: "std", Channel: text("SMS"), Source: "smpp_submit", MatchKind: "exact", MatchValue: "0x00000058",
 		Layer: "carrier", Code: "route_throttled", Title: "standard"},
-	{ID: "vendor", Source: "rcs_vendor", Vendor: text("trustsignal"), MatchKind: "exact",
+	{ID: "vendor", Source: "smpp_submit", Vendor: text("trustsignal"), MatchKind: "exact",
 		MatchValue: "0x00000058", Layer: "provider", Code: "vendor_code", Title: "vendor"},
 	{ID: "route", Source: "smpp_submit", RouteID: text("route-1"), MatchKind: "exact",
 		MatchValue: "0x00000058", Layer: "ours", Code: "route_code", Title: "route"},
@@ -81,5 +81,42 @@ func TestContextSaysWhichSourceAFailureCameFrom(t *testing.T) {
 	}
 	if _, failed := ContextFor("SMS", "delivered", "", "", ""); failed {
 		t.Error("a delivered message was given a failure")
+	}
+}
+
+// An operator's code sheet lists the receipt err value alone. It answers that
+// value under any stat and with or without leading zeros, for that operator
+// only; anyone else's receipt still falls to the family rule.
+func TestAnOperatorReceiptRuleMatchesTheErrValue(t *testing.T) {
+	operatorRules := append([]Rule{
+		{ID: "videocon-5307", Channel: text("SMS"), Source: "smpp_receipt", Vendor: text("videocon"),
+			MatchKind: "exact", MatchValue: "5307", Layer: "sender_setup", Code: "template_body_mismatch",
+			Title: "mismatch"},
+		{ID: "videocon-27", Channel: text("SMS"), Source: "smpp_receipt", Vendor: text("videocon"),
+			MatchKind: "exact", MatchValue: "27", Layer: "handset", Code: "handset_unreachable",
+			Title: "switched off"},
+	}, rules...)
+	cases := []struct {
+		raw, vendor, want string
+	}{
+		{"UNDELIV:5307", "videocon", "mismatch"},
+		{"REJECTD:5307", "VIDEOCON", "mismatch"},
+		{"UNDELIV:027", "videocon", "switched off"},
+		{"UNDELIV:0027", "videocon", "switched off"},
+		{"UNDELIV:5307", "airtel", "family"},
+		{"UNDELIV:999", "videocon", "family"},
+		{"UNDELIV:", "videocon", "family"},
+	}
+	for _, tc := range cases {
+		got := Resolve(operatorRules, Context{Channel: "SMS", Source: "smpp_receipt",
+			Raw: tc.raw, Vendor: tc.vendor})
+		if got.Title != tc.want {
+			t.Errorf("%s from %s resolved %q, want %q", tc.raw, tc.vendor, got.Title, tc.want)
+		}
+	}
+	// A receipt rule never answers a submit code that happens to spell the same.
+	if got := Resolve(operatorRules, Context{Channel: "SMS", Source: "smpp_submit",
+		Raw: "27", Vendor: "videocon"}); !got.Unmapped() {
+		t.Fatalf("a receipt rule answered a submit code: %+v", got)
 	}
 }

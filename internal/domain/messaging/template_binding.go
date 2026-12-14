@@ -1,6 +1,13 @@
 package messaging
 
-import "strings"
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/saeedafri/sms-be/internal/domain/audience"
+)
 
 // Template binding, the specifically Indian gate.
 //
@@ -11,68 +18,71 @@ import "strings"
 // message that arrives and one that is dropped after we charged for it.
 //
 // A legal instantiation means: take the registered body, treat every {{name}}
-// as a wildcard, and require the submitted text to carry the remaining fixed
-// segments, in order, anchored at both ends.
+// as a wildcard of at most dltVariableMax characters, and require the
+// submitted text to carry the remaining fixed segments, in order, anchored at
+// both ends.
 //
 // Anchored is the whole point. A substring check passes for a message that
 // merely opens with the template's first words and then says something else
 // entirely, which is a different message and is exactly what the operator will
 // drop.
 func MatchesTemplate(templateBody, submitted string) bool {
-	segments := fixedSegments(templateBody)
-
-	// A template with no variables is matched exactly.
-	if len(segments) == 1 {
-		return submitted == segments[0]
-	}
-
-	position := 0
-	for i, segment := range segments {
-		if segment == "" {
-			// A variable at the very start or end. Nothing fixed to anchor on
-			// at that edge, which is correct: {{code}} is your OTP may begin
-			// with anything.
-			continue
-		}
-		if i == 0 {
-			if !strings.HasPrefix(submitted, segment) {
-				return false
-			}
-			position = len(segment)
-			continue
-		}
-		next := strings.Index(submitted[position:], segment)
-		if next < 0 {
-			return false
-		}
-		position += next + len(segment)
-	}
-
-	if last := segments[len(segments)-1]; last != "" && !strings.HasSuffix(submitted, last) {
-		return false
-	}
-	return true
+	return templatePattern(templateBody).MatchString(submitted)
 }
 
-// fixedSegments splits a template body on its {{variables}}, returning the
-// literal text between them. An unclosed {{ is treated as literal text, because
-// it is: the customer wrote it, the regulator approved it, and guessing that
-// they meant a variable would silently widen what the template matches.
-func fixedSegments(body string) []string {
-	segments := []string{}
+// dltVariableMax is the most characters DLT takes in one variable value. A
+// longer value is dropped at scrubbing (VIDEOCON 5312, DLT 635), so it is not
+// an instantiation of the template.
+const dltVariableMax = 30
+
+// ponytail: one compiled pattern per distinct template body, never evicted;
+// bounded by the platform's template count. Add an LRU if that ever grows large.
+var templatePatterns sync.Map
+
+// templatePattern is the template as an anchored expression: its fixed text
+// literally, each variable as up to dltVariableMax characters of anything.
+// RE2 tries every split, so a fixed segment that also appears inside a value
+// cannot push the wrong span over the limit.
+//
+// A link slot is exempt: DLT registers a link as its own variable type
+// ({#url#}) rather than {#var#}, and our tracked {{link}} is longer than 30
+// characters. ponytail: a link slot is known by its name ({{link}}, {{url}},
+// {{track_url}}) until templates record each variable's DLT type.
+func templatePattern(body string) *regexp.Regexp {
+	if cached, ok := templatePatterns.Load(body); ok {
+		return cached.(*regexp.Regexp)
+	}
+	var pattern strings.Builder
+	pattern.WriteString(`\A`)
 	remainder := body
 	for {
 		open := strings.Index(remainder, "{{")
-		if open < 0 {
-			segments = append(segments, remainder)
-			return segments
+		close := -1
+		if open >= 0 {
+			close = strings.Index(remainder[open:], "}}")
 		}
-		close := strings.Index(remainder[open:], "}}")
+		// An unclosed {{ is literal text, because it is: the customer wrote
+		// it, the regulator approved it, and guessing that they meant a
+		// variable would silently widen what the template matches.
 		if close < 0 {
-			segments = append(segments, remainder)
-			return segments
+			pattern.WriteString(regexp.QuoteMeta(remainder))
+			break
 		}
-		segments = append(segments, remainder[:open])
+		pattern.WriteString(regexp.QuoteMeta(remainder[:open]))
+		if isLinkSlot(remainder[open+2 : open+close]) {
+			pattern.WriteString(`(?s:.*)`)
+		} else {
+			fmt.Fprintf(&pattern, `(?s:.{0,%d})`, dltVariableMax)
+		}
 		remainder = remainder[open+close+len("}}"):]
 	}
+	pattern.WriteString(`\z`)
+	compiled := regexp.MustCompile(pattern.String())
+	templatePatterns.Store(body, compiled)
+	return compiled
+}
+
+func isLinkSlot(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return strings.Contains(name, audience.LinkSlot) || strings.Contains(name, "url")
 }

@@ -67,7 +67,8 @@ func (r Rule) inScope(c Context) bool {
 }
 
 // Resolve answers a failure from the rules. First hit wins, in this order:
-// exact on route and code; exact on vendor and code; exact on channel, source
+// exact on route and code; exact on vendor and code, where a receipt rule
+// matches the receipt's err value; exact on channel, source
 // and code; prefix on the source family. With no hit the failure is unmapped,
 // and the raw code is kept so it can be counted and given a rule.
 func Resolve(rules []Rule, c Context) Failure {
@@ -77,7 +78,8 @@ func Resolve(rules []Rule, c Context) Failure {
 				return r.RouteID != nil && *r.RouteID == c.RouteID && r.MatchKind == "exact"
 			},
 			func(r Rule) bool {
-				return r.Vendor != nil && *r.Vendor == c.Vendor && r.MatchKind == "exact"
+				return r.Vendor != nil && strings.EqualFold(*r.Vendor, c.Vendor) &&
+					r.MatchKind == "exact" && r.Source == c.Source
 			},
 			func(r Rule) bool {
 				return r.RouteID == nil && r.Vendor == nil && r.MatchKind == "exact" && r.inScope(c)
@@ -86,9 +88,17 @@ func Resolve(rules []Rule, c Context) Failure {
 				return r.RouteID == nil && r.Vendor == nil && r.MatchKind == "prefix" && r.inScope(c)
 			},
 		}
-		for _, rung := range rungs {
+		receiptErr := receiptErrCode(c)
+		for i, rung := range rungs {
 			for _, rule := range rules {
-				if rung(rule) && rule.matches(c.Raw) {
+				if !rung(rule) {
+					continue
+				}
+				// An operator's receipt rule names the err value alone: "5307"
+				// answers "UNDELIV:5307", "REJECTD:5307" and "UNDELIV:05307".
+				byErr := i == 1 && receiptErr != "" && rule.Source == "smpp_receipt" &&
+					trimZeros(rule.MatchValue) == receiptErr
+				if byErr || rule.matches(c.Raw) {
 					return answer(rule, c)
 				}
 			}
@@ -97,6 +107,26 @@ func Resolve(rules []Rule, c Context) Failure {
 	fix, support := "Contact support and quote the code shown.", "support"
 	return Failure{Code: "unmapped", Title: "We could not work out why this message failed",
 		Fix: &fix, FixKind: &support, ProviderCode: c.Raw, Source: c.Source}
+}
+
+// receiptErrCode is the err value of an SMPP receipt failure ("UNDELIV:027" is
+// "27"), or empty for any other failure.
+func receiptErrCode(c Context) string {
+	if c.Source != "smpp_receipt" {
+		return ""
+	}
+	_, code, found := strings.Cut(c.Raw, ":")
+	if !found || code == "" {
+		return ""
+	}
+	return trimZeros(code)
+}
+
+func trimZeros(code string) string {
+	if trimmed := strings.TrimLeft(code, "0"); trimmed != "" {
+		return trimmed
+	}
+	return "0"
 }
 
 func answer(rule Rule, c Context) Failure {

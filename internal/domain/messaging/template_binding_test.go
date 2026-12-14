@@ -1,6 +1,7 @@
 package messaging_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/saeedafri/sms-be/internal/domain/messaging"
@@ -67,6 +68,22 @@ func TestMatchesTemplate(t *testing.T) {
 			"Hi {{name, welcome.", "Hi {{name, welcome.", true},
 		{"unclosed brace does not become a wildcard",
 			"Hi {{name, welcome.", "Hi anyone, welcome.", false},
+
+		// DLT drops a {#var#} value over 30 characters (VIDEOCON 5312, DLT 635).
+		{"variable of exactly 30 characters",
+			"Hi {{name}}, welcome.", "Hi " + strings.Repeat("a", 30) + ", welcome.", true},
+		{"variable of 31 characters",
+			"Hi {{name}}, welcome.", "Hi " + strings.Repeat("a", 31) + ", welcome.", false},
+		{"30 characters are counted as characters, not bytes",
+			"Hi {{name}}, welcome.", "Hi " + strings.Repeat("क", 30) + ", welcome.", true},
+		{"a trailing variable is held to 30 too",
+			"Your code is {{code}}", "Your code is " + strings.Repeat("9", 31), false},
+		{"fixed text inside a value does not split it wrongly",
+			"A {{x}} B {{y}}", "A " + strings.Repeat("x", 20) + " B " + strings.Repeat("y", 20) + " B z", true},
+		{"a link slot is not a 30-character variable",
+			"Track it: {{link}}", "Track it: https://srv2130239.hstgr.cloud/l/abcdefgh", true},
+		{"a url slot is not a 30-character variable",
+			"Track: {{track_url}} now", "Track: https://example.com/orders/48211234567890/track now", true},
 	}
 
 	for _, testCase := range cases {
