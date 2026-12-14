@@ -252,3 +252,28 @@ func TestTestingAConnectionNeverChangesItsStatus(t *testing.T) {
 		t.Error("health was not recorded")
 	}
 }
+
+// An operator account holds many sessions at once (VIDEOCON allows 10), one
+// connection row each, told apart by label. The same account under the same
+// label twice is still refused: that is a typo, not a second session.
+func TestAnAccountCanHoldManySessions(t *testing.T) {
+	h := newHarness(t)
+	operator := h.operatorToken()
+	account := map[string]any{"carrier": "VIDEOCON", "systemId": "relay-" + uuid.NewString()}
+	with := func(label string) map[string]any {
+		body := map[string]any{"label": label}
+		for k, v := range account {
+			body[k] = v
+		}
+		return body
+	}
+	prefix := "Videocon " + uuid.NewString()[:8] + " session "
+	for i := 1; i <= 10; i++ {
+		if res := createConnection(t, h, operator, with(fmt.Sprint(prefix, i))); res.Code != http.StatusCreated {
+			t.Fatalf("session %d of one account = %d\n%s", i, res.Code, res.Body)
+		}
+	}
+	if res := createConnection(t, h, operator, with(prefix+"1")); res.Code != http.StatusConflict {
+		t.Fatalf("the same account under the same label = %d, want 409\n%s", res.Code, res.Body)
+	}
+}

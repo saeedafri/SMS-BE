@@ -175,7 +175,7 @@ func (s *Server) CreateConnection(ctx context.Context, request gen.CreateConnect
 	created, err := store.CreateConnection(ctx, s.operatorPool(), connection)
 	if errors.Is(err, store.ErrConflict) {
 		return gen.CreateConnection409JSONResponse(errorBody(codeConflict,
-			"A connection with that system id already exists on this host and environment.")), nil
+			"This system id already has a session with that label on this host and environment. Give each session of an account its own label.")), nil
 	}
 	if err != nil {
 		return nil, err
@@ -281,7 +281,7 @@ func (s *Server) UpdateConnection(ctx context.Context, request gen.UpdateConnect
 	}
 	if errors.Is(err, store.ErrConflict) {
 		return gen.UpdateConnection409JSONResponse(errorBody(codeConflict,
-			"A connection with that system id already exists on this host and environment.")), nil
+			"This system id already has a session with that label on this host and environment. Give each session of an account its own label.")), nil
 	}
 	if err != nil {
 		return nil, err
