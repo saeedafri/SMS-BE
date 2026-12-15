@@ -37,8 +37,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
           cache: true
+
+      # A known vulnerability our code reaches stops the deploy. go.mod names
+      # the patched toolchain, so the fix is a version bump.
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       # vet, the tests and the release build run at the same time and the step
       # fails if ANY of them does. Nothing is uploaded until all three pass.
@@ -68,9 +73,12 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Best-effort known_hosts seed; never fatal. accept-new is the fallback.
-          ssh-keyscan -T 15 -H "${{ secrets.HOSTINGER_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
-          printf 'Host relay\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath ~/.ssh/cm-%%r@%%h:%%p\n  ControlPersist 5m\n' \
+          # The server's host key, pinned: trusting whatever key answers first
+          # would hand a root deploy key to anyone sitting on the route.
+          # SHA256:p/2wBKaZM6WTtivXza5n3ZT6Ebsyn5V2hw9tw3aJt/I (root@srv2130239).
+          printf '%s ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICqLvHVLK1Dlo82yGwekAPgVafZSCGT+5h5UehjGHiks\n' \
+            "${{ secrets.HOSTINGER_HOST }}" > ~/.ssh/known_hosts
+          printf 'Host relay\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath ~/.ssh/cm-%%r@%%h:%%p\n  ControlPersist 5m\n' \
             "${{ secrets.HOSTINGER_HOST }}" "${{ secrets.HOSTINGER_USER }}" > ~/.ssh/config
 
       - name: Build goose only if the server lacks it
