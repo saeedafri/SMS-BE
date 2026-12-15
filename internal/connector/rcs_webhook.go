@@ -188,6 +188,12 @@ func ParseAirtelWebhook(payload []byte) (RCSEvent, error) {
 			// identical to a network failure unless this is separated out.
 			event.ErrorCode = "carrier_validation_failed"
 		}
+		// The message is one of the same sentences a send can answer with.
+		if body.Error != nil {
+			if code := airtelErrorCode(body.Error.ErrorMessage); code != "" {
+				event.ErrorCode = code
+			}
+		}
 		return event, nil
 
 	case "RECEIVED":

@@ -157,8 +157,15 @@ func TestAirtelValidationFailureIsSeparableFromAnyOtherFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseAirtelWebhook: %v", err)
 	}
-	if event.ErrorCode != "carrier_validation_failed" {
-		t.Errorf("ErrorCode = %q, want carrier_validation_failed", event.ErrorCode)
+	if event.ErrorCode != "template_variables_invalid" {
+		t.Errorf("ErrorCode = %q, want template_variables_invalid", event.ErrorCode)
+	}
+
+	// A validation sentence Airtel has not documented stays a validation failure.
+	event, err = ParseAirtelWebhook([]byte(`{"messageId": "m", "eventType": "INTERNAL_ERROR",
+	  "error": {"errorMessage": "XXXXX", "errorType": "VALIDATION_ERROR"}}`))
+	if err != nil || event.ErrorCode != "carrier_validation_failed" {
+		t.Errorf("undocumented sentence: %q, %v; want carrier_validation_failed", event.ErrorCode, err)
 	}
 }
 

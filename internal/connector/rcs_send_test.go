@@ -116,9 +116,9 @@ func TestAirtelSendFailuresBecomeCodesAScreenCanGroupBy(t *testing.T) {
 		want           string
 	}{
 		{"Template is not active/approved!!", "template_not_approved"},
-		{"Template not found for provided templateId", "template_not_approved"},
+		{"Template not found for provided templateId", "template_not_registered"},
 		{"Agent is not launched yet. Only launched agents can send messages!!", "agent_not_launched"},
-		{"RCS is not enabled for this customer!!", "rcs_not_enabled"},
+		{"RCS is not enabled for this customer!!", "rcs_account_not_enabled"},
 		{"Validation Error - Invalid Phone Number!", "invalid_recipient"},
 		{"Free Flow Messages have been limited for this agent.", "conversation_required"},
 		{"Values for all the variables not provided!!", "template_variables_invalid"},

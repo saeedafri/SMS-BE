@@ -184,18 +184,15 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 
 	var envelope airtelEnvelope
 	if err := json.NewDecoder(response.Body).Decode(&envelope); err != nil {
-		return airtelEnvelope{}, fmt.Errorf("airtel rcs: http %d, unreadable body: %w",
-			response.StatusCode, err)
+		return airtelEnvelope{}, airtelError{status: response.StatusCode,
+			message: "unreadable body: " + err.Error()}
 	}
 
 	// success is authoritative, not the HTTP status: Airtel's documented error
 	// bodies carry code 400 in JSON, and relying on the transport status alone
 	// would let one through as an empty success.
-	if !envelope.Success {
-		return airtelEnvelope{}, fmt.Errorf("airtel rcs: %s", envelope.Message)
-	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return airtelEnvelope{}, fmt.Errorf("airtel rcs: http %d", response.StatusCode)
+	if !envelope.Success || response.StatusCode < 200 || response.StatusCode >= 300 {
+		return airtelEnvelope{}, airtelError{status: response.StatusCode, message: envelope.Message}
 	}
 	return envelope, nil
 }
@@ -400,34 +397,93 @@ func (a *AirtelRCS) submitOne(ctx context.Context, submission Submission) Receip
 	}
 }
 
-// airtelSendErrorCode turns Airtel's prose into something a ledger can hold and
-// a screen can group by.
-//
-// Their send-time failures are documented as sentences, not codes — "Template
-// is not active/approved!!", "Agent is not launched yet." — so this is text
-// matching, with the same caveat as isAirtelUnreachable. The fallback is
-// deliberately generic rather than the carrier's sentence: the raw message
-// quotes the agent id, and error codes end up on tenant-visible screens.
+// airtelError is an answer from Airtel's gateway that was not a success: its
+// HTTP status and the message it gave, if any.
+type airtelError struct {
+	status  int
+	message string
+}
+
+func (e airtelError) Error() string {
+	return fmt.Sprintf("airtel rcs: http %d: %s", e.status, e.message)
+}
+
+// airtelSendErrorCode turns a failed send into a code a ledger can hold and a
+// screen can group by.
 func airtelSendErrorCode(err error) string {
-	message := err.Error()
-	switch {
-	case errors.Is(err, ErrRCSThrottled):
+	if errors.Is(err, ErrRCSThrottled) {
 		return "carrier_throttled"
-	case strings.Contains(message, "Template not found"),
-		strings.Contains(message, "Template is not active"):
-		return "template_not_approved"
-	case strings.Contains(message, "Agent is not launched"):
-		return "agent_not_launched"
-	case strings.Contains(message, "RCS is not enabled"):
-		return "rcs_not_enabled"
-	case strings.Contains(message, "Invalid Phone Number"),
-		strings.Contains(message, "Phone Number Parse Error"):
-		return "invalid_recipient"
-	case strings.Contains(message, "Free Flow Messages have been limited"):
-		return "conversation_required"
-	case strings.Contains(message, "variable"), strings.Contains(message, "Variable"):
-		return "template_variables_invalid"
-	default:
-		return "carrier_rejected"
 	}
+	var answer airtelError
+	if !errors.As(err, &answer) {
+		// No answer at all: the request may never have reached Airtel.
+		return "carrier_unreachable"
+	}
+	if code := airtelErrorCode(answer.message); code != "" {
+		return code
+	}
+	switch answer.status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return "carrier_unauthorized"
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType:
+		return "platform_request_invalid"
+	case http.StatusRequestTimeout, 499, http.StatusGatewayTimeout:
+		return "carrier_unreachable"
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable:
+		return "carrier_unavailable"
+	}
+	return "carrier_rejected"
+}
+
+// airtelErrorCode names the failure in one of Airtel IQ's documented messages
+// (RCS API document, "IQ Validation Errors" 1-21, and Google's NOT_FOUND they
+// pass through), or returns "" for one it does not know. Airtel gives these as
+// sentences, not codes, in the send answer and in an INTERNAL_ERROR webhook
+// alike, so this is text matching. The carrier's sentence is never returned:
+// it can quote the agent id, and codes reach tenant screens.
+func airtelErrorCode(message string) string {
+	text := strings.ToLower(message)
+	has := func(parts ...string) bool {
+		for _, part := range parts {
+			if strings.Contains(text, part) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case text == "":
+		return ""
+	case has("rcs is not enabled for this customer"): // 5: our Airtel account, not the phone
+		return "rcs_account_not_enabled"
+	case has("not linked with this subaccountid"): // 6
+		return "rcs_agent_not_linked"
+	case has("agent is not launched"): // 7
+		return "agent_not_launched"
+	case has("free flow messages have been limited"): // 8
+		return "conversation_required"
+	case has("template not found"): // 9
+		return "template_not_registered"
+	case has("template is not active"): // 10
+		return "template_not_approved"
+	case has("invalid template category"): // 11
+		return "template_category_invalid"
+	case has("cannot be greater than 30"): // 15
+		return "template_variable_too_long"
+	case has("mediaid or mediaurl", "invalid url provided for media"): // 16-18
+		return "template_media_invalid"
+	case has("suggested action variables", "action url variables"): // 20-21
+		return "template_action_url_invalid"
+	case has("variable data not provided", "values for all the variables"): // 12-14, 19
+		return "template_variables_invalid"
+	case has("invalid phone number", "phone number parse error"): // 3-4
+		return "invalid_recipient"
+	case has("mandatory request parameter", "either message content or templateid"): // 1-2
+		return "platform_request_invalid"
+	case has("communication blocked", "opted out"): // Google 650
+		return "recipient_opted_out"
+	case has("404 not found", "not_found", "has not launched on the user's carrier"):
+		return "unreachable_handset"
+	}
+	return ""
 }
