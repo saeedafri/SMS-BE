@@ -382,6 +382,15 @@ func (s *Server) UpdateAutoRecharge(ctx context.Context, request gen.UpdateAutoR
 			return gen.UpdateAutoRecharge422JSONResponse(errorBody(codeValidation,
 				"Set a top-up amount greater than zero.")), nil
 		}
+		// The recharge credits the wallet inside the charge's own transaction
+		// (store.applyAutoRecharge) and takes no money from anyone, so with no
+		// processor it is free balance. Fails closed like TopUpWallet.
+		// ponytail: open only behind a real gateway; capture before crediting then.
+		if s.Gateway == nil {
+			return gen.UpdateAutoRecharge422JSONResponse(errorBody(codeValidation,
+				"Auto-recharge is not available on this deployment. "+
+					"Ask your account manager to credit the wallet by bank transfer.")), nil
+		}
 	}
 
 	saved, err := store.UpsertAutoRecharge(ctx, s.DB, identity, config)

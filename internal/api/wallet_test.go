@@ -1,9 +1,11 @@
 package api_test
 
 import (
+	"log/slog"
 	"net/http"
 	"testing"
 
+	"github.com/saeedafri/sms-be/internal/api"
 	gen "github.com/saeedafri/sms-be/internal/gen/api"
 )
 
@@ -328,5 +330,32 @@ func TestLedgerShowsRunningBalanceAcrossEntries(t *testing.T) {
 	}
 	if page.Entries[1].BalanceAfterMinor != 100_000 {
 		t.Errorf("earlier balanceAfter = %d, want 100000", page.Entries[1].BalanceAfterMinor)
+	}
+}
+
+// Auto-recharge credits the wallet without charging anyone, so a deployment
+// with no payment processor must refuse to switch it on.
+func TestAutoRechargeIsRefusedWithoutAPaymentGateway(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	acct := h.newAccount("owner")
+	card := addCard(t, h, acct.Token, "visa", "4242")
+	h.router = api.NewRouter(&api.Server{
+		DB: h.pool, OperatorDB: h.operatorPool, AdminDB: h.admin,
+		Logger: slog.New(slog.NewJSONHandler(h.logs, nil)),
+	})
+
+	res := h.do(http.MethodPut, "/v1/wallet/auto-recharge", acct.Token, map[string]any{
+		"currency": "INR", "enabled": true,
+		"thresholdMinor": 10_000, "topUpMinor": 50_000, "paymentMethodId": card.Id,
+	})
+	if res.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422; body = %s", res.Code, res.Body)
+	}
+	listed := h.do(http.MethodGet, "/v1/wallet/auto-recharge", acct.Token, nil)
+	var configs []gen.AutoRechargeConfig
+	listed.decode(t, &configs)
+	if len(configs) != 0 {
+		t.Fatalf("configs = %+v, want none saved", configs)
 	}
 }
