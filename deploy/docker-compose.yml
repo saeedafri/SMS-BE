@@ -103,9 +103,13 @@ services:
     # short. The send and receipt journals cover a harder stop.
     stop_grace_period: 60s
     env_file: ./api.env
+    # The API holds recently accepted messages for their receipts (store.
+    # RecentSends, ~300 MB at 300k). At 400 MiB / GOGC 80 the collector ran
+    # near-continuously and took 60% of the API's CPU under load; with room
+    # it runs a few times a minute.
     environment:
-      GOMEMLIMIT: 400MiB
-      GOGC: "80"
+      GOMEMLIMIT: 1200MiB
+      GOGC: "200"
     volumes:
       - media:/var/lib/relay
     # Loopback only: the public door is nginx on :443 (deploy/nginx/relay-api.conf).
@@ -117,7 +121,7 @@ services:
       redis: {condition: service_healthy}
     deploy:
       resources:
-        limits: {memory: 512M}
+        limits: {memory: 1536M}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 15s

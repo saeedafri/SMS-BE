@@ -34,6 +34,20 @@ func (s *Server) emitWebhookEvent(ctx context.Context, identity store.Identity,
 			"event", eventType, "error", err)
 		return
 	}
+	// "enabled"/"disabled" are the stored values — there is no "active".
+	// Comparing against the wrong word skipped every endpoint and the
+	// fan-out silently delivered nothing.
+	subscribed := hooks[:0:0]
+	for _, hook := range hooks {
+		if hook.Status == "enabled" && oneOf(eventType, hook.SubscribedEvents) {
+			subscribed = append(subscribed, hook)
+		}
+	}
+	// Most settled messages go to a tenant with no endpoint for them; encoding
+	// their payload anyway was 5% of everything the API allocated under load.
+	if len(subscribed) == 0 {
+		return
+	}
 	// { id, type, createdAt, data } is the documented shape; "event" stays
 	// beside "type" for endpoints written against the older body.
 	payload, err := json.Marshal(map[string]any{"id": uuid.New(), "type": eventType,
@@ -44,13 +58,7 @@ func (s *Server) emitWebhookEvent(ctx context.Context, identity store.Identity,
 		return
 	}
 
-	for _, hook := range hooks {
-		// "enabled"/"disabled" are the stored values — there is no "active".
-		// Comparing against the wrong word skipped every endpoint and the
-		// fan-out silently delivered nothing.
-		if hook.Status != "enabled" || !oneOf(eventType, hook.SubscribedEvents) {
-			continue
-		}
+	for _, hook := range subscribed {
 		recorded, err := s.deliverWebhook(ctx, identity, hook, eventType, payload, 1)
 		if err != nil {
 			s.Logger.Warn("webhook delivery not recorded",

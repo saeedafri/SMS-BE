@@ -139,7 +139,7 @@ func (t *Settler) Run(ctx context.Context) {
 	tick := time.NewTicker(t.interval)
 	defer tick.Stop()
 	for {
-		batch := t.dueRetries(time.Now())
+		batch := append(make([]SettleRequest, 0, t.batchSize), t.dueRetries(time.Now())...)
 		closing := false
 		// While too many receipts wait for a retry — ClickHouse is away — no new
 		// ones are taken. The queue fills, Receipt blocks, and the binds slow
@@ -232,6 +232,24 @@ func (t *Settler) retry(request SettleRequest, due time.Time) {
 func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRequest) {
 	now := time.Now()
 
+	// 0. Receipts for messages accepted lately settle from memory: their
+	// message and its newest row, with no ClickHouse read at all.
+	recent := service.Writer.Recent()
+	held := map[uuid.UUID]store.MessageRecord{}
+	for i, request := range batch {
+		if request.Report.MessageID != "" {
+			continue
+		}
+		for _, spelling := range carrierRefSpellings(request.Report.CarrierRef) {
+			if ref, record, ok := recent.Find(store.RefKey(request.Carrier, spelling)); ok {
+				ref.Key = spelling
+				batch[i] = resolved(request, ref)
+				held[ref.MessageID] = record
+				break
+			}
+		}
+	}
+
 	// 1. Operator ids to messages, every spelling of every id in one lookup.
 	var keys []string
 	for _, request := range batch {
@@ -246,7 +264,7 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 		t.fail(batch, err)
 		return
 	}
-	ready := batch[:0:0]
+	ready := make([]SettleRequest, 0, len(batch))
 	var late []SettleRequest
 	for _, request := range batch {
 		if request.Report.MessageID != "" {
@@ -293,8 +311,11 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 	// 2. Current state: by primary key where the creation time is known.
 	var keyed []store.MessageKey
 	for _, request := range ready {
+		id, _ := uuid.Parse(request.Report.MessageID)
+		if _, ok := held[id]; ok {
+			continue
+		}
 		if !request.CreatedAt.IsZero() {
-			id, _ := uuid.Parse(request.Report.MessageID)
 			keyed = append(keyed, store.MessageKey{TenantID: request.Identity.TenantID, ID: id,
 				CreatedAt: request.CreatedAt})
 		}
@@ -303,6 +324,9 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 	if err != nil {
 		t.fail(ready, err)
 		return
+	}
+	for id, record := range held {
+		current[id] = record
 	}
 
 	// 3. Apply in arrival order against what this batch has already decided,
@@ -313,7 +337,7 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 		change   settlement
 		request  int
 	}
-	var changes []applied
+	changes := make([]applied, 0, len(ready))
 	outcomes := make([]error, len(ready))
 	for i, request := range ready {
 		id, err := uuid.Parse(request.Report.MessageID)
@@ -349,7 +373,8 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 	}
 	refunds := map[refundKey]int64{}
 	counted := map[refundKey]int{}
-	var write store.MessageWrite
+	write := store.MessageWrite{Records: make([]store.MessageRecord, 0, len(changes)),
+		Events: make([]store.MessageEvent, 0, len(changes)), Rollups: make([]store.RollupRow, 0, len(changes))}
 	for _, a := range changes {
 		if a.change.release > 0 {
 			key := refundKey{tenant: a.identity.TenantID, currency: a.change.record.Currency}

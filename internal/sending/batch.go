@@ -538,6 +538,7 @@ func refsFor(records []store.MessageRecord) []store.MessageRef {
 		refs = append(refs, store.MessageRef{
 			Key:      store.RefKey(strings.ToUpper(record.Carrier), *record.CarrierRef),
 			TenantID: record.TenantID, MessageID: record.ID, CreatedAt: record.CreatedAt,
+			Record: &record,
 		})
 	}
 	return refs

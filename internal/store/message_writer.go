@@ -19,6 +19,9 @@ type MessageRef struct {
 	TenantID  uuid.UUID
 	MessageID uuid.UUID
 	CreatedAt time.Time
+	// Record, when set, is the accepted row the ref points at, held in
+	// RecentSends once written. It is not stored in ClickHouse.
+	Record *MessageRecord
 }
 
 // RefKey is the lookup key for an operator's id. Operators number messages
@@ -56,7 +59,16 @@ type MessageWriter struct {
 	interval time.Duration
 	maxRows  int
 	// later counts writes nobody waits for; Run finishes them before it stops.
-	later sync.WaitGroup
+	later  sync.WaitGroup
+	recent *RecentSends
+}
+
+// Recent is what the writer has written lately, for receipts to settle from.
+func (w *MessageWriter) Recent() *RecentSends {
+	if w == nil {
+		return nil
+	}
+	return w.recent
 }
 
 // WriteLater writes without the caller waiting, and reports a failure to
@@ -76,13 +88,18 @@ type writeRequest struct {
 	done  chan error
 }
 
+// recentSendsHeld is how many accepted messages are held for their receipts:
+// about 8.6 seconds at 11,600 a second, roughly 100 MB. 300k measured slower:
+// the collector's scan of the held rows cost more than the reads it saved.
+const recentSendsHeld = 100_000
+
 // NewMessageWriter writes through conn, flushing every interval or once
 // maxRows are waiting, whichever comes first.
 func NewMessageWriter(conn func(context.Context) (driver.Conn, error),
 	interval time.Duration, maxRows int) *MessageWriter {
 
 	return &MessageWriter{conn: conn, requests: make(chan writeRequest, 4096),
-		interval: interval, maxRows: maxRows}
+		interval: interval, maxRows: maxRows, recent: NewRecentSends(recentSendsHeld)}
 }
 
 // Write queues the rows and waits until they are written.
@@ -178,6 +195,17 @@ func (w *MessageWriter) flush(ctx context.Context, pending []writeRequest) error
 		return err
 	}
 	var all MessageWrite
+	var records, events, rollups, refs int
+	for _, request := range pending {
+		records += len(request.write.Records)
+		events += len(request.write.Events)
+		rollups += len(request.write.Rollups)
+		refs += len(request.write.Refs)
+	}
+	all.Records = make([]MessageRecord, 0, records)
+	all.Events = make([]MessageEvent, 0, events)
+	all.Rollups = make([]RollupRow, 0, rollups)
+	all.Refs = make([]MessageRef, 0, refs)
 	for _, request := range pending {
 		all.Records = append(all.Records, request.write.Records...)
 		all.Events = append(all.Events, request.write.Events...)
@@ -193,7 +221,13 @@ func (w *MessageWriter) flush(ctx context.Context, pending []writeRequest) error
 	if err := InsertRollups(ctx, conn, SumRollups(all.Rollups)); err != nil {
 		return err
 	}
-	return InsertMessageRefs(ctx, conn, all.Refs)
+	if err := InsertMessageRefs(ctx, conn, all.Refs); err != nil {
+		return err
+	}
+	// Before anyone waiting is told: a settler that wrote a row reads it back
+	// from here on its next batch.
+	w.recent.landed(all.Records, all.Refs)
+	return nil
 }
 
 // SumRollups folds rollup rows that share a key into one. The table sums them
