@@ -83,16 +83,16 @@ func TestSignInsAndRefusalsAreRecorded(t *testing.T) {
 	}
 }
 
-// Rows older than 90 days go, younger ones stay, and nothing younger can be
+// Rows older than a year go, younger ones stay, and nothing younger can be
 // deleted or edited by anyone, the application role least of all.
-func TestLogsAreKeptNinetyDaysAndNoLonger(t *testing.T) {
+func TestLogsAreKeptOneYearAndNoLonger(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	acct := h.newAccount("owner")
 	ctx := context.Background()
 	marker := "retention-" + uuid.NewString()
 
-	for _, age := range []string{"91 days", "89 days"} {
+	for _, age := range []string{"366 days", "364 days"} {
 		if _, err := h.admin.Exec(ctx, `
 			INSERT INTO access_log (occurred_at, event, actor_kind, detail)
 			VALUES (now() - $1::interval, 'logout', 'user', $2)`, age, marker); err != nil {
@@ -118,8 +118,8 @@ func TestLogsAreKeptNinetyDaysAndNoLonger(t *testing.T) {
 	for _, table := range []string{"access_log", "operator_audit_log", "user_activity"} {
 		var old, young int
 		if err := h.admin.QueryRow(ctx, `
-			SELECT count(*) FILTER (WHERE occurred_at < now() - interval '90 days'),
-			       count(*) FILTER (WHERE occurred_at >= now() - interval '90 days')
+			SELECT count(*) FILTER (WHERE occurred_at < now() - interval '365 days'),
+			       count(*) FILTER (WHERE occurred_at >= now() - interval '365 days')
 			FROM `+table+` WHERE detail = $1`, marker).Scan(&old, &young); err != nil {
 			t.Fatal(err)
 		}

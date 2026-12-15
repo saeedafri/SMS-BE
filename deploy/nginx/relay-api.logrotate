@@ -1,10 +1,10 @@
-# Relay's nginx logs, kept 90 days like every other Relay log. They live in
+# Relay's nginx logs, kept one year like every other Relay log (CERT-In: 180 days; DPDP Rules: 1 year). They live in
 # their own folder so the shared /var/log/nginx/*.log rule (14 days) does not
 # also match them. Installed as /etc/logrotate.d/relay-api.
 /var/log/nginx/relay/*.log {
 	daily
-	rotate 90
-	maxage 90
+	rotate 365
+	maxage 365
 	missingok
 	notifempty
 	compress

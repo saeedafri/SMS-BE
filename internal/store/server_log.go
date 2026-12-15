@@ -16,7 +16,7 @@ import (
 )
 
 // ServerLog keeps every line the process logs in ClickHouse's server_log for
-// 90 days (db/clickhouse/012). Logging never waits for it: a line that finds
+// one year (db/clickhouse/013). Logging never waits for it: a line that finds
 // the queue full is dropped from ClickHouse and still reaches stdout.
 //
 // A batch ClickHouse refuses is not dropped: with a spill directory it is
@@ -279,7 +279,7 @@ func (row *serverLogRow) set(key string, v slog.Value, extra map[string]any) {
 	case "error_code":
 		row.errorCode = text()
 	case "token", "password", "secret", "email_hash", "otp", "authorization":
-		// Kept 90 days and readable by anyone who can query ClickHouse:
+		// Kept a year and readable by anyone who can query ClickHouse:
 		// credentials, and hashes of what may be a password typed into the
 		// email box, stay in stdout only.
 		extra[key] = "[redacted]"

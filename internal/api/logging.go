@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -80,7 +81,7 @@ func requestLogger(logger *slog.Logger, metrics *Metrics) func(http.Handler) htt
 				"user_agent", truncate(r.UserAgent(), 200),
 			}
 			if r.URL.RawQuery != "" {
-				attrs = append(attrs, "query", truncate(r.URL.RawQuery, 500))
+				attrs = append(attrs, "query", truncate(maskPersonal(r.URL.RawQuery), 500))
 			}
 			// Tenant on every line. During an incident the first question is
 			// almost always "is this one customer or everyone", and without
@@ -171,6 +172,18 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		}
 	}
 	return len(p), nil
+}
+
+// Searches put phone numbers and email addresses in query strings
+// (?recipient=, ?to=, ?q=). Logs keep the last four digits and the email's
+// domain: enough to follow an incident, not enough to identify a person.
+var (
+	phoneDigits = regexp.MustCompile(`(=|,|\+|%2[BbCc])\d{6,}(\d{4})`)
+	emailLocal  = regexp.MustCompile(`[^&=?]+(@|%40)`)
+)
+
+func maskPersonal(query string) string {
+	return emailLocal.ReplaceAllString(phoneDigits.ReplaceAllString(query, "$1******$2"), "***$1")
 }
 
 func truncate(value string, limit int) string {

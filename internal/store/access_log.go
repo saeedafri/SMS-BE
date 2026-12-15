@@ -88,7 +88,7 @@ func StopImpersonation(ctx context.Context, pool *pgxpool.Pool, operatorID uuid.
 	return ended, nil
 }
 
-// PurgeExpiredLogs removes every log row older than the retention (90 days),
+// PurgeExpiredLogs removes every log row older than the retention (one year),
 // returning how many each log lost.
 func PurgeExpiredLogs(ctx context.Context, pool *pgxpool.Pool) (map[string]int64, error) {
 	rows, err := pool.Query(ctx, `SELECT log, removed FROM purge_expired_logs()`)
