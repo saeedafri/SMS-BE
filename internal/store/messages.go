@@ -533,13 +533,24 @@ func InsertRollups(ctx context.Context, conn driver.Conn, rows []RollupRow) erro
 //
 // Only messages created within lookback of the cutoff are read. Unbounded, this
 // read every row of every tenant through FINAL every fifteen minutes; at
-// crores of messages a day that is the whole table, every time. Each run looks
-// back further than the run interval, so nothing falls between two runs; a
-// reconciler that was down for longer than lookback leaves the older ones for
-// a run with a longer one.
+// crores of messages a day that is the whole table, every time. Older ones are
+// the reconciler's catch-up, which walks the rest of the table a band at a
+// time with FindStaleMessagesBetween.
 func FindStaleMessages(ctx context.Context, conn driver.Conn,
 	olderThan time.Time, lookback time.Duration, limit int) ([]MessageRecord, error) {
 
+	return FindStaleMessagesBetween(ctx, conn, olderThan.Add(-lookback), olderThan, olderThan, limit)
+}
+
+// FindStaleMessagesBetween returns messages created in [from, to) that are
+// still held — queued, submitted or accepted — and last moved before olderThan,
+// least recently moved first.
+func FindStaleMessagesBetween(ctx context.Context, conn driver.Conn,
+	from, to, olderThan time.Time, limit int) ([]MessageRecord, error) {
+
+	if limit <= 0 {
+		return nil, nil
+	}
 	rows, err := conn.Query(ctx, `
 		SELECT tenant_id, id, status, segments, cost_minor, currency, campaign_id,
 		       channel, country, sender_header, msisdn, created_at, version
@@ -547,7 +558,7 @@ func FindStaleMessages(ctx context.Context, conn driver.Conn,
 		WHERE created_at >= ? AND created_at < ?
 		  AND status IN ('queued', 'submitted', 'accepted') AND updated_at < ?
 		ORDER BY updated_at ASC
-		LIMIT ?`, olderThan.Add(-lookback), olderThan, olderThan, limit)
+		LIMIT ?`, from, to, olderThan, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: find stale messages: %w", err)
 	}
@@ -565,6 +576,21 @@ func FindStaleMessages(ctx context.Context, conn driver.Conn,
 		out = append(out, record)
 	}
 	return out, rows.Err()
+}
+
+// MessageExists reports whether a message has a row, looking only at messages
+// created since since (a minute's slack is allowed for the bound's rounding).
+func MessageExists(ctx context.Context, conn driver.Conn, tenantID, messageID uuid.UUID,
+	since time.Time) (bool, error) {
+
+	var n uint64
+	if err := conn.QueryRow(ctx, `
+		SELECT count() FROM messages
+		WHERE tenant_id = ? AND created_at >= ? AND id = ?`,
+		tenantID, since.Add(-time.Minute), messageID).Scan(&n); err != nil {
+		return false, fmt.Errorf("store: message exists: %w", err)
+	}
+	return n > 0, nil
 }
 
 // CampaignCounts is the delivery breakdown shown on a campaign's detail page.

@@ -108,6 +108,13 @@ func (s *Service) ApplyLateSubmit(ctx context.Context, late connector.LateSubmit
 
 	outcome := outcomeOf(connector.Receipt{MessageID: late.MessageID, Accepted: late.Accepted,
 		CarrierRef: late.CarrierRef, ErrorCode: late.ErrorCode}, true)
+	// The lifecycle's own rule, as every settlement applies it. And the
+	// message may still have been settled elsewhere — the reconciler expired
+	// it, and its row had not landed when this one was read — so the release
+	// below is once per message: a second one moves no money.
+	if !messaging.CanReach(from, outcome.state) {
+		return nil
+	}
 	if outcome.release {
 		if err := s.release(ctx, identity, current.Currency, current.CostMinor, messageID); err != nil {
 			return err
