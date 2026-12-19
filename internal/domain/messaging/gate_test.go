@@ -192,3 +192,15 @@ func TestAnUnfilledVariableIsReportedBeforeTheCarriersVerdict(t *testing.T) {
 		t.Fatalf("Check = %v, want ErrVariableUnresolved", err)
 	}
 }
+
+// A corridor with no price is refused with a reason, not reported as the send
+// path breaking. It was a plain error string, so IsRefusal said no and the API
+// answered 500.
+func TestNoRateIsARefusalWithItsOwnCode(t *testing.T) {
+	if !messaging.IsRefusal(messaging.ErrNoRate) {
+		t.Fatal("ErrNoRate is not a refusal")
+	}
+	if code := messaging.GateFailureCode(messaging.ErrNoRate); code != "no_rate" {
+		t.Fatalf("code = %q, want no_rate", code)
+	}
+}
