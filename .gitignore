@@ -7,3 +7,6 @@ coverage.out
 
 # local stack (scripts/local-stack.sh)
 /deploy/local/release/
+
+# Playwright MCP scratch output
+.playwright-mcp/

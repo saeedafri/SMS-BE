@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMSBE architecture</title>
+<meta name="claude:search" content="An interactive course on the Relay SMS and RCS messaging backend, drawn as isometric illustrated diagrams: blocks for nginx and the API, cylinders for Postgres, ClickHouse and Redis, disk logs, carrier masts and phones, with messages, money holds and delivery receipts animating between them step by step. Thirty lessons in a course tree, a step panel with what changed and the code behind each step, and an explorer that traces every screen of the customer app and operator console to its backend handler. Like an animated system design course.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="iconbtn menu" id="menu" type="button" aria-label="Open the course" aria-expanded="false" aria-controls="course"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="#"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 23 7.5v11L13 24 3 18.5v-11z" fill="var(--t-green-top)" stroke="var(--edge)" stroke-width="1.5" stroke-linejoin="round"/><path d="M3 7.5 13 13l10-5.5M13 13v11" fill="none" stroke="var(--edge)" stroke-width="1.5" stroke-linejoin="round"/><circle cx="13" cy="7.6" r="2.2" fill="var(--pk-msg)" stroke="var(--edge)" stroke-width="1.2"/></svg><span>SMSBE <b>architecture</b></span></a>
+  <nav class="tabs" aria-label="Sections">
+    <a class="tab" data-tab="learn" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Learn</a>
+    <a class="tab" data-tab="screens" href="#screens"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9h18M8 21h8" stroke="currentColor" stroke-width="2"/></svg>Every screen</a>
+  </nav>
+  <div class="grow"></div>
+  <button class="search" id="search" type="button" aria-label="Search lessons, screens and code"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Search lessons, screens &amp; code…</span><kbd>⌘K</kbd></button>
+  <button class="iconbtn" id="theme" type="button" aria-label="Switch to dark theme"></button>
+</header>
+
+<div class="shell">
+  <aside class="course" id="course" aria-label="Course">
+    <div class="panel tree" id="tree"></div>
+    <div class="panel progress">PROGRESS <span id="progress"></span></div>
+  </aside>
+  <div id="view"><main class="panel lesson"><p class="summary">Loading the course…</p></main></div>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<div class="searchdlg" id="searchdlg" role="dialog" aria-modal="true" aria-label="Search">
+  <div class="box"><input id="q" type="search" placeholder="Search lessons, screens, code…" autocomplete="off" aria-label="Search"><ol id="results"></ol></div>
+</div>
+
+<script src="iso.js"></script>
+<script src="layout.js"></script>
+<script src="lib.js"></script>
+<!-- one file per chapter; explainer_test.go checks every file in lessons/ is listed here -->
+<script src="lessons/start.js"></script>
+<script src="lessons/send.js"></script>
+<script src="lessons/carrier.js"></script>
+<script src="lessons/scale.js"></script>
+<script src="lessons/data.js"></script>
+<script src="lessons/trust.js"></script>
+<script src="lessons/ops.js"></script>
+<script src="menus.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

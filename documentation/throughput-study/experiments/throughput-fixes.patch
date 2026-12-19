@@ -1,0 +1,69 @@
+diff --git a/internal/api/campaigns.go b/internal/api/campaigns.go
+index ff53e98..3219735 100644
+--- a/internal/api/campaigns.go
++++ b/internal/api/campaigns.go
+@@ -5,6 +5,7 @@ import (
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"os"
+ 	"sort"
+ 	"strings"
+ 	"time"
+@@ -750,7 +751,12 @@ func (s *Server) StartSettlement(receiptLogDir string) {
+ 	writerCtx, stopWriter := context.WithCancel(context.Background())
+ 	settlerCtx, stopSettler := context.WithCancel(context.Background())
+ 	logCtx, stopLog := context.WithCancel(context.Background())
+-	s.Writer = store.NewMessageWriter(s.clickhouse, 100*time.Millisecond, 50_000)
++	// EXPERIMENT (throughput study, not for commit): flush interval from env.
++	writeInterval := 100 * time.Millisecond
++	if d, err := time.ParseDuration(os.Getenv("EXPERIMENT_WRITE_INTERVAL")); err == nil && d > 0 {
++		writeInterval = d
++	}
++	s.Writer = store.NewMessageWriter(s.clickhouse, writeInterval, 50_000)
+ 	writerDone := make(chan struct{})
+ 	go func() { s.Writer.Run(writerCtx); close(writerDone) }()
+ 	s.Settler = sending.NewSettler(func(ctx context.Context) (*sending.Service, error) {
+diff --git a/internal/connector/smpp.go b/internal/connector/smpp.go
+index 2e8f3e7..c623c9b 100644
+--- a/internal/connector/smpp.go
++++ b/internal/connector/smpp.go
+@@ -954,13 +954,33 @@ func (r *SMPPRouter) Submit(ctx context.Context, submissions []Submission) ([]Re
+ 		}
+ 	}
+ 
+-	receipts := refused
++	// Every bind at once: one after another, a page paid one operator round
++	// trip per bind (8 binds x 30 ms = 240 ms a page, ~3,400 msg/s for a
++	// campaign whatever the binds or window).
++	type result struct {
++		got []Receipt
++		err error
++	}
++	results := make([]result, 0, len(grouped))
++	var mu sync.Mutex
++	var wg sync.WaitGroup
+ 	for carrier, batch := range grouped {
+-		got, err := carrier.Submit(ctx, batch)
+-		if err != nil {
+-			return nil, err
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			got, err := carrier.Submit(ctx, batch)
++			mu.Lock()
++			results = append(results, result{got, err})
++			mu.Unlock()
++		}()
++	}
++	wg.Wait()
++	receipts := refused
++	for _, r := range results {
++		if r.err != nil {
++			return nil, r.err
+ 		}
+-		receipts = append(receipts, got...)
++		receipts = append(receipts, r.got...)
+ 	}
+ 	return receipts, nil
+ }

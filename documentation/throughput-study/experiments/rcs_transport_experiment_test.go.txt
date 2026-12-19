@@ -1,0 +1,161 @@
+package connector
+
+// TEMPORARY experiment (rcs throughput study 2026-12-20). Deleted after the run.
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func cpuNow() time.Duration {
+	var ru syscall.Rusage
+	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
+}
+
+var maxConnsForCeiling = 0
+
+type expResult struct {
+	sent, conns, peak int64
+	took, cpu         time.Duration
+}
+
+func runAirtelExp(t *testing.T, tlsOn bool, prodClient bool, latency time.Duration, callers, pages int) expResult {
+	var inFlight, peak, total, conns atomic.Int64
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := inFlight.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(latency)
+		total.Add(1)
+		inFlight.Add(-1)
+		fmt.Fprint(w, `{"success":true,"code":200,"messageRequestId":"x","status":"INITIATED"}`)
+	})
+	server := httptest.NewUnstartedServer(handler)
+	server.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	if tlsOn {
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
+	defer server.Close()
+
+	airtel := &AirtelRCS{BaseURL: server.URL, AuthToken: "dGVzdDp0ZXN0", CustomerID: "Profile_1", SubAccountID: "sub-1"}
+	if prodClient {
+		// Production: HTTP is nil, so client() builds &http.Client{Timeout:15s}
+		// on http.DefaultTransport (MaxIdleConnsPerHost = 2). Only trust the
+		// test certificate on the default transport.
+		dt := http.DefaultTransport.(*http.Transport)
+		old := dt.TLSClientConfig
+		dt.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		dt.CloseIdleConnections()
+		defer func() { dt.TLSClientConfig = old; dt.CloseIdleConnections() }()
+	} else {
+		transport := server.Client().Transport.(*http.Transport).Clone()
+		transport.MaxIdleConnsPerHost = 1024
+		transport.MaxConnsPerHost = maxConnsForCeiling
+		airtel.HTTP = &http.Client{Timeout: 15 * time.Second, Transport: transport}
+	}
+
+	page := make([]Submission, 500)
+	for i := range page {
+		page[i] = Submission{MessageID: strconv.Itoa(i), Msisdn: "+919800000000",
+			Channel: "RCS", Carrier: "AIRTEL", AgentID: "agent", CarrierTemplateID: "tpl"}
+	}
+	cpu0 := cpuNow()
+	start := time.Now()
+	var wg sync.WaitGroup
+	for c := 0; c < callers; c++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for p := 0; p < pages; p++ {
+				if _, err := airtel.Submit(context.Background(), page); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return expResult{sent: total.Load(), conns: conns.Load(), peak: peak.Load(),
+		took: time.Since(start), cpu: cpuNow() - cpu0}
+}
+
+func TestTmpRCSExp2(t *testing.T) {
+	if os.Getenv("RCS_EXPERIMENT") == "" {
+		t.Skip("set RCS_EXPERIMENT=1")
+	}
+	type cfg struct {
+		name          string
+		tls, prod     bool
+		latency       time.Duration
+		callers, page int
+	}
+	var cases []cfg
+	for _, l := range []time.Duration{50 * time.Millisecond, 100 * time.Millisecond, 200 * time.Millisecond} {
+		for _, c := range []int{1, 32} {
+			cases = append(cases, cfg{"plainHTTP-tunedTransport", false, false, l, c, 2})
+		}
+	}
+	for _, c := range []int{1, 32, 128} {
+		cases = append(cases, cfg{"TLS-productionDefaultTransport", true, true, 100 * time.Millisecond, c, 2})
+		cases = append(cases, cfg{"TLS-tunedTransport", true, false, 100 * time.Millisecond, c, 2})
+	}
+	for _, k := range cases {
+		r := runAirtelExp(t, k.tls, k.prod, k.latency, k.callers, k.page)
+		t.Logf("RESULT %-32s latency=%v pages-in-parallel=%d sent=%d took=%.2fs rate=%.0f msg/s peakInFlight=%d newConns=%d cpu=%.1fus/msg (client+fake server, GOMAXPROCS=%s)",
+			k.name, k.latency, k.callers, r.sent, r.took.Seconds(), float64(r.sent)/r.took.Seconds(), r.peak, r.conns,
+			float64(r.cpu.Microseconds())/float64(r.sent), os.Getenv("GOMAXPROCS"))
+	}
+}
+
+func BenchmarkTmpParseAirtelWebhook(b *testing.B) {
+	payload := []byte(`{
+	  "messageId": "01kns4smzq7zewfbqy6t7zjd0k",
+	  "msisdn": "+919820000002",
+	  "msgStream": "OUTBOUND",
+	  "templateId": "01kns4qtx79gs9q6zjznhmpy7y",
+	  "eventType": "DELIVERED",
+	  "sendTime": "2026-04-09T13:06:50.763386Z"
+	}`)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := ParseAirtelWebhook(payload); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestTmpRCSCeiling(t *testing.T) {
+	if os.Getenv("RCS_EXPERIMENT") == "" {
+		t.Skip("set RCS_EXPERIMENT=1")
+	}
+	maxConnsForCeiling = 512
+	defer func() { maxConnsForCeiling = 0 }()
+	for _, lat := range []time.Duration{20 * time.Millisecond, 5 * time.Millisecond} {
+		callers := 64
+		r := runAirtelExp(t, true, false, lat, callers, 6)
+		t.Logf("RESULT CEILING TLS-tuned MaxConnsPerHost=512 latency=%v pages-in-parallel=%d sent=%d took=%.2fs rate=%.0f msg/s ideal=%.0f newConns=%d cpu=%.1fus/msg cpuUtil=%.2f cores",
+			lat, callers, r.sent, r.took.Seconds(), float64(r.sent)/r.took.Seconds(), 512/lat.Seconds(), r.conns,
+			float64(r.cpu.Microseconds())/float64(r.sent), r.cpu.Seconds()/r.took.Seconds())
+	}
+}

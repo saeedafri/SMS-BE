@@ -1,0 +1,82 @@
+package connector
+
+// EXPERIMENT (throughput study, 2026-12-20) — not for commit.
+// Measures how fast the Airtel RCS adapter sends against a fake Airtel that
+// answers in a fixed latency, and the peak requests it has in flight, for one
+// campaign page at a time and for 32 pages at once (CAMPAIGN_CONCURRENCY).
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestExperimentRCSThroughput(t *testing.T) {
+	if os.Getenv("RCS_EXPERIMENT") == "" {
+		t.Skip("set RCS_EXPERIMENT=1")
+	}
+	for _, latency := range []time.Duration{50 * time.Millisecond, 100 * time.Millisecond, 200 * time.Millisecond} {
+		for _, callers := range []int{1, 32} {
+			var inFlight, peak, total atomic.Int64
+			var secMu sync.Mutex
+			perSecond := map[int64]int{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := inFlight.Add(1)
+				for {
+					p := peak.Load()
+					if n <= p || peak.CompareAndSwap(p, n) {
+						break
+					}
+				}
+				time.Sleep(latency)
+				secMu.Lock()
+				perSecond[time.Now().Unix()]++
+				secMu.Unlock()
+				total.Add(1)
+				inFlight.Add(-1)
+				fmt.Fprint(w, `{"success":true,"code":200,"messageRequestId":"x","status":"INITIATED"}`)
+			}))
+			transport := server.Client().Transport.(*http.Transport).Clone()
+			transport.MaxIdleConnsPerHost = 1024
+			airtel := &AirtelRCS{BaseURL: server.URL, AuthToken: "dGVzdDp0ZXN0",
+				CustomerID: "Profile_1", SubAccountID: "sub-1",
+				HTTP: &http.Client{Timeout: 15 * time.Second, Transport: transport}}
+
+			page := make([]Submission, 500)
+			for i := range page {
+				page[i] = Submission{MessageID: strconv.Itoa(i), Msisdn: "+919800000000",
+					Channel: "RCS", Carrier: "AIRTEL", AgentID: "agent", CarrierTemplateID: "tpl"}
+			}
+			pages := 2
+			start := time.Now()
+			var wg sync.WaitGroup
+			for c := 0; c < callers; c++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for p := 0; p < pages; p++ {
+						if _, err := airtel.Submit(context.Background(), page); err != nil {
+							t.Error(err)
+						}
+					}
+				}()
+			}
+			wg.Wait()
+			took := time.Since(start)
+			maxSec := 0
+			for _, v := range perSecond {
+				maxSec = max(maxSec, v)
+			}
+			t.Logf("RESULT latency=%v campaigns=%d sent=%d took=%.1fs rate=%.0f msg/s peakInFlight=%d busiestSecond=%d (Airtel default limit 40 TPS)",
+				latency, callers, total.Load(), took.Seconds(), float64(total.Load())/took.Seconds(), peak.Load(), maxSec)
+			server.Close()
+		}
+	}
+}
