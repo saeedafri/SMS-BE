@@ -1,0 +1,6 @@
+# Per-machine graphify state: rebuild caches and absolute paths. Share only the graph outputs.
+cache/
+.graphify_python
+.graphify_root
+cost.json
+.needs_update
