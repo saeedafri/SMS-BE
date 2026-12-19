@@ -1,6 +1,15 @@
 package api
 
-import "testing"
+import (
+	"bytes"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+)
 
 func TestLoggedQueriesHidePhoneNumbersAndEmails(t *testing.T) {
 	cases := map[string]string{
@@ -13,5 +22,22 @@ func TestLoggedQueriesHidePhoneNumbersAndEmails(t *testing.T) {
 		if got := maskPersonal(query); got != want {
 			t.Errorf("maskPersonal(%q) = %q, want %q", query, got, want)
 		}
+	}
+}
+
+// The request log kept an unsubscribe or carrier-webhook token in "path" on
+// stdout; only the ClickHouse copy swapped it for the route.
+func TestARequestLineNeverCarriesATokenFromThePath(t *testing.T) {
+	var out bytes.Buffer
+	router := chi.NewRouter()
+	router.Use(requestLogger(slog.New(slog.NewJSONHandler(&out, nil)), NewMetrics()))
+	router.Get("/v1/public/unsubscribe/{token}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	router.ServeHTTP(httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodGet, "/v1/public/unsubscribe/abc123secret", nil))
+	if strings.Contains(out.String(), "abc123secret") ||
+		!strings.Contains(out.String(), `"path":"/v1/public/unsubscribe/{token}"`) {
+		t.Fatalf("request line = %s", out.String())
 	}
 }

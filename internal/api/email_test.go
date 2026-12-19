@@ -179,15 +179,44 @@ func TestThePublicUnsubscribe(t *testing.T) {
 		uuid.New(), tenant.TenantID, address); err != nil {
 		t.Fatal(err)
 	}
-	tokens, err := store.UnsubscribeTokens(ctx, h.pool, store.Identity{TenantID: tenant.TenantID},
-		[]string{address}, time.Hour)
+	tokens, err := store.UnsubscribeTokens(ctx, h.pool, h.server.Secrets,
+		store.Identity{TenantID: tenant.TenantID}, []string{address}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	token := tokens[address]
-	if _, err := h.admin.Exec(ctx, `INSERT INTO email_unsubscribe_tokens (token, tenant_id, email, expires_at)
-		VALUES ('expired-`+token[:8]+`', $1, $2, now() - interval '1 day')`, tenant.TenantID, address); err != nil {
+	if _, err := h.admin.Exec(ctx, `INSERT INTO email_unsubscribe_tokens (token_hash, tenant_id, email, expires_at)
+		VALUES (sha256(convert_to('expired-`+token[:8]+`', 'UTF8')), $1, $2, now() - interval '1 day')`,
+		tenant.TenantID, address); err != nil {
 		t.Fatal(err)
+	}
+
+	// The table is keyed by the token's hash, and the sealed copy is not the
+	// token: a reader of the table holds no working link.
+	var hashed, readable int
+	if err := h.admin.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE token_hash = sha256(convert_to($2, 'UTF8'))),
+		count(*) FILTER (WHERE position($2 IN coalesce(token_sealed, '')) > 0)
+		FROM email_unsubscribe_tokens WHERE email = $1`,
+		address, token).Scan(&hashed, &readable); err != nil || hashed != 1 || readable != 0 {
+		t.Errorf("token rows: %d keyed by its hash, %d holding it readable (%v); want 1 and 0",
+			hashed, readable, err)
+	}
+	// The address keeps one link across emails while the key can open it.
+	again, err := store.UnsubscribeTokens(ctx, h.pool, h.server.Secrets,
+		store.Identity{TenantID: tenant.TenantID}, []string{address}, time.Hour)
+	if err != nil || again[address] != token {
+		t.Errorf("second mint = %q (%v), want the same token back", again[address], err)
+	}
+	// With no key there is nothing to give back, so a fresh token is minted
+	// and works alongside the first.
+	unsealed, err := store.UnsubscribeTokens(ctx, h.pool, nil,
+		store.Identity{TenantID: tenant.TenantID}, []string{address}, time.Hour)
+	if err != nil || unsealed[address] == token {
+		t.Errorf("keyless mint = %q (%v), want a new token", unsealed[address], err)
+	}
+	if res := h.do(http.MethodGet, "/v1/public/unsubscribe/"+unsealed[address], "", nil); res.Code != http.StatusOK {
+		t.Errorf("keyless token = %d %s, want 200", res.Code, res.Body)
 	}
 
 	unknown := h.do(http.MethodGet, "/v1/public/unsubscribe/nope-"+token[:8], "", nil)

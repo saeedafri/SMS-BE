@@ -11,7 +11,7 @@ const roleViewer = "viewer"
 // own password, and enrolling a second factor. Nothing else that writes.
 var viewerMayWrite = map[string]bool{
 	"POST /v1/auth/logout":             true,
-	"POST /v1/auth/password":           true,
+	"PATCH /v1/auth/password":          true,
 	"POST /v1/auth/mfa/enroll":         true,
 	"POST /v1/auth/mfa/enroll/confirm": true,
 	"POST /v1/auth/mfa/disable":        true,

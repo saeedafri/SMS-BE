@@ -124,7 +124,7 @@ func (s *Service) unsubscribeTokens(ctx context.Context, identity store.Identity
 	if !isMarketingEmail(template) || len(emails) == 0 {
 		return nil, nil
 	}
-	return store.UnsubscribeTokens(ctx, s.DB, identity, emails, 365*24*time.Hour)
+	return store.UnsubscribeTokens(ctx, s.DB, s.Secrets, identity, emails, 365*24*time.Hour)
 }
 
 // emailIdentityStatus is the status a send judges an email sender by: its

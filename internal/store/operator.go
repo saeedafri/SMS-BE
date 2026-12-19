@@ -25,6 +25,9 @@ type OperatorIdentity struct {
 	Name       string
 	Email      string
 	Role       string
+	// MFAEnabled is set by ResolveOperatorSession only: a console session with
+	// no second factor may do nothing but enrol one.
+	MFAEnabled bool
 }
 
 // CreateOperatorSession issues a session for an operator whose password has
@@ -69,11 +72,11 @@ func ResolveOperatorSession(ctx context.Context, pool *pgxpool.Pool, tokenHash [
 
 	var identity OperatorIdentity
 	err := pool.QueryRow(ctx, `
-		SELECT s.id, o.id, o.name, o.email, o.role
+		SELECT s.id, o.id, o.name, o.email, o.role, o.mfa_enabled
 		FROM operator_sessions s JOIN operator_users o ON o.id = s.operator_id
 		WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash,
 	).Scan(&identity.SessionID, &identity.OperatorID, &identity.Name,
-		&identity.Email, &identity.Role)
+		&identity.Email, &identity.Role, &identity.MFAEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OperatorIdentity{}, ErrNotFound
 	}

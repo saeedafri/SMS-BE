@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/saeedafri/sms-be/internal/platform/telemetry"
 )
 
 // A request line lands in its columns, everything else in attrs, and stdout
@@ -54,9 +56,10 @@ func TestServerLogKeepsSecretsOut(t *testing.T) {
 	logger := slog.New(sink.Handler(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
 	logger.Info("request", "route", "/v1/public/unsubscribe/{token}",
 		"path", "/v1/public/unsubscribe/abc123secret", "token", "reset-token-1",
-		"email_hash", "deadbeef", "status", "sent", "duration_ms", "slow")
+		"email_hash", "deadbeef", "status", "sent", "duration_ms", "slow",
+		telemetry.MailFallbackTokenKey, "fallback-token-2")
 	row := <-sink.rows
-	for _, secret := range []string{"abc123secret", "reset-token-1", "deadbeef"} {
+	for _, secret := range []string{"abc123secret", "reset-token-1", "deadbeef", "fallback-token-2"} {
 		if strings.Contains(row.attrs, secret) {
 			t.Errorf("attrs keep %q: %s", secret, row.attrs)
 		}

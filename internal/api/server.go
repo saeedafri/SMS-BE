@@ -117,9 +117,10 @@ type Server struct {
 	// things a public bucket should not hold.
 	Media *mediastore.Store
 
-	// Secrets encrypts values that must be recoverable — today the SMPP bind
-	// passwords. Nil when no key is configured, in which case storing a bind
-	// password refuses rather than falling back to plaintext.
+	// Secrets encrypts values that must be recoverable: SMPP bind passwords,
+	// RCS and webhook credentials, TOTP secrets and unsubscribe tokens. Nil
+	// when no key is configured, in which case storing a bind password or
+	// enrolling a second factor refuses rather than falling back to plaintext.
 	Secrets *secrets.Box
 
 	// S3 uploads scheduled reports to a customer's bucket. The zero value talks to
@@ -368,6 +369,8 @@ func NewRouter(s *Server) http.Handler {
 	// an operator login.
 	r.Use(s.restrictOperatorNetwork)
 	r.Use(s.authenticate)
+	// After authenticate: an operator with no second factor can only enrol one.
+	r.Use(s.requireOperatorSecondFactor)
 	// After authenticate, which is what says who the caller is: a viewer's
 	// writes are refused here, for every route at once.
 	r.Use(s.readOnlyViewers)

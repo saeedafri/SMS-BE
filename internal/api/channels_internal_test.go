@@ -67,6 +67,27 @@ func TestASandboxChannelOnlySimulatesTestKeySends(t *testing.T) {
 	}
 }
 
+// A test key on a LIVE channel sent real, billed messages. It is simulated on
+// every channel that exists, before the tenant's channel settings are read, so
+// no database is needed to decide it.
+func TestATestKeyIsSimulatedEvenOnALiveChannel(t *testing.T) {
+	server := &Server{ChannelModes: func(channel string) gen.CapabilityMode {
+		if channel == "VOICE" {
+			return gen.CapabilityModeDisabled
+		}
+		return gen.CapabilityModeLive
+	}}
+	for _, channel := range []string{"SMS", "RCS", "WHATSAPP", "EMAIL"} {
+		got, err := server.channelDisposition(context.Background(), uuid.New(), channel, true)
+		if err != nil || got != sending.SendSimulated {
+			t.Errorf("test key on live %s = %v (%v), want simulated", channel, got, err)
+		}
+	}
+	if got, _ := server.channelDisposition(context.Background(), uuid.New(), "VOICE", true); got != sending.SendRefused {
+		t.Errorf("test key on a disabled channel = %v, want refused", got)
+	}
+}
+
 // A second go-live check of a channel while one is running answers 409.
 func TestASecondGoLiveCheckWhileOneRunsIsRefused(t *testing.T) {
 	ctx := context.WithValue(context.Background(), operatorKey{}, store.OperatorIdentity{Role: "admin"})
