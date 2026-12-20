@@ -28,8 +28,11 @@ type HoldRelease struct {
 // released again name the same entry.
 var releaseNamespace = uuid.MustParse("6f1d3c2a-9b47-5e0c-8a61-2d4f7b9e0c13")
 
-// ReleaseHolds gives back the holds of these messages, each at most once ever,
-// in ONE transaction: all of them or none. It returns how many it released.
+// ReleaseHolds gives back the holds of these messages, each at most once, in
+// ONE transaction: all of them or none. It returns how many it released.
+// "Once" is kept by a release record per message, pruned after
+// sending.MessageReleaseRetention — longer than any window in which a second
+// path can settle the same message.
 //
 // A message's release is recorded in message_releases in the transaction that
 // moves its money, and a message already recorded there moves none. That is
@@ -200,6 +203,27 @@ func MessageReleased(ctx context.Context, pool *pgxpool.Pool, tenantID, messageI
 		return false, fmt.Errorf("store: message released: %w", err)
 	}
 	return found, nil
+}
+
+// PruneMessageReleases deletes up to batch release records made before
+// olderThan, across every tenant, and returns how many it deleted. operator
+// must be the operator pool: only it may delete them.
+//
+// In batches, so one run never holds a long transaction or a lock on the
+// table the settle path inserts into. The BRIN index on released_at finds the
+// old blocks.
+func PruneMessageReleases(ctx context.Context, operator *pgxpool.Pool, olderThan time.Time,
+	batch int) (int, error) {
+
+	tag, err := operator.Exec(ctx, `
+		DELETE FROM message_releases
+		WHERE ctid = ANY (ARRAY(
+		    SELECT ctid FROM message_releases WHERE released_at < $1 LIMIT $2))
+		  AND released_at < $1`, olderThan, batch)
+	if err != nil {
+		return 0, fmt.Errorf("store: prune message releases: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // PendingHold is a page's hold whose message rows are not known to have

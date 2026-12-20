@@ -100,3 +100,46 @@ func (s *Service) resolvePendingHold(ctx context.Context, hold store.PendingHold
 	}
 	return released, err
 }
+
+// MessageReleaseRetention is how long a message's release record is kept: the
+// record that stops a second refund of it.
+//
+// It must outlive every window in which a second path can settle the same
+// message. All of them end within the validity window of the message's
+// creation or send: the reconciler expires a message DefaultValidityWindow
+// (48 h) after it last moved, plus its 10 min lag and 15 min tick; a late
+// submit outcome arrives at most 48 h after the send (the bind's
+// lateSubmitWindow); a pending hold is resolved 10 minutes after it is taken;
+// and a crash between a refund and its row is repaired by the next boot's
+// receipt-log and journal replay. Four days is that, plus room for the
+// process or the reconciler to be down for about two days. Kept forever, the
+// table grew 10-20 GB a day at 100 crore messages (review-sendpath-money
+// finding 4).
+const MessageReleaseRetention = 4 * 24 * time.Hour
+
+const (
+	// releasePruneBatch is one DELETE: small enough not to hold up the settle
+	// path's inserts.
+	releasePruneBatch = 20_000
+	// releasePruneBudget bounds one run. At 100 crore a day and 20% refunded,
+	// about 14 lakh rows age out every 10 minutes: 70 batches.
+	releasePruneBudget = 5 * time.Minute
+)
+
+// PruneMessageReleases deletes release records older than
+// MessageReleaseRetention, a batch at a time, until none are left or its
+// budget is spent. operator must be the operator pool. It returns how many it
+// deleted.
+func PruneMessageReleases(ctx context.Context, operator *pgxpool.Pool, now time.Time) (int, error) {
+	olderThan := now.Add(-MessageReleaseRetention)
+	deadline := time.Now().Add(releasePruneBudget)
+	deleted := 0
+	for ctx.Err() == nil && time.Now().Before(deadline) {
+		n, err := store.PruneMessageReleases(ctx, operator, olderThan, releasePruneBatch)
+		deleted += n
+		if err != nil || n < releasePruneBatch {
+			return deleted, err
+		}
+	}
+	return deleted, nil
+}

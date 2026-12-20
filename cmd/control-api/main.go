@@ -509,6 +509,19 @@ func run() error {
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.PurgeExpiredLogs)
 	// Holds each tenant's message log to the retention it chose.
+	// Release records older than any window in which a second refund of
+	// their message is possible. Kept forever they grew 10-20 GB a day at
+	// 100 crore messages.
+	go resilience.Supervise(ctx, "release-retention", 10*time.Minute, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		func(ctx context.Context) error {
+			deleted, err := sending.PruneMessageReleases(ctx, operatorPool, time.Now())
+			if deleted > 0 {
+				logger.Info("pruned message release records", "deleted", deleted)
+			}
+			return err
+		})
+
 	go resilience.Supervise(ctx, "message-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.EnforceMessageRetention)
