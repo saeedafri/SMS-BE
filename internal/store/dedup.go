@@ -99,11 +99,19 @@ func dedupTokens(write MessageWrite) flushTokens {
 //
 // insert_deduplicate is on by default; it is said here so a server profile
 // that turns it off cannot quietly bring the double counts back.
+//
+// deduplicate_blocks_in_dependent_materialized_views: dropping a retried block
+// from message_events does NOT stop the campaign_counts_from_events view from
+// running on it. Without this setting (and a deduplication window on
+// campaign_counts, migration 017) a retried flush still added its deltas to
+// campaign_counts twice — TestARetriedFlushIsStoredOnceAndADifferentOneIsNot
+// failed with delivered = 2 against the local stack.
 func dedupSettings(token string) clickhouse.Settings {
 	return clickhouse.Settings{
 		"async_insert":               0,
 		"insert_deduplicate":         1,
 		"insert_deduplication_token": token,
+		"deduplicate_blocks_in_dependent_materialized_views": 1,
 	}
 }
 
