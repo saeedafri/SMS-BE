@@ -138,3 +138,62 @@ func ReleaseIdempotencyKey(ctx context.Context, pool *pgxpool.Pool, id Identity,
 	}
 	return nil
 }
+
+// IdempotencyOutcome is one claim's key and the response to store on it.
+type IdempotencyOutcome struct {
+	Scope    string
+	Key      string
+	Response []byte
+}
+
+// CompleteIdempotencyKeys stores many outcomes for one tenant in one round
+// trip: the send batch's write, which covers a whole batch's keyed messages.
+// Like CompleteIdempotencyKey it fills only claims still without an outcome,
+// so the handler and the batch storing the same answer is harmless.
+func CompleteIdempotencyKeys(ctx context.Context, pool *pgxpool.Pool, id Identity,
+	outcomes []IdempotencyOutcome) error {
+
+	if len(outcomes) == 0 {
+		return nil
+	}
+	scopes := make([]string, len(outcomes))
+	keys := make([]string, len(outcomes))
+	responses := make([]string, len(outcomes))
+	for i, outcome := range outcomes {
+		scopes[i], keys[i], responses[i] = outcome.Scope, outcome.Key, string(outcome.Response)
+	}
+	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE idempotency_keys k SET response = v.response::jsonb
+			FROM unnest($1::text[], $2::text[], $3::text[]) AS v(scope, key, response)
+			WHERE k.scope = v.scope AND k.key = v.key AND k.response IS NULL`,
+			scopes, keys, responses)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store: complete idempotency keys: %w", err)
+	}
+	return nil
+}
+
+// ReleaseIdempotencyKeys gives back many claims without an outcome for one
+// tenant in one round trip.
+func ReleaseIdempotencyKeys(ctx context.Context, pool *pgxpool.Pool, id Identity,
+	scopes, keys []string) error {
+
+	if len(keys) == 0 {
+		return nil
+	}
+	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			DELETE FROM idempotency_keys k
+			USING unnest($1::text[], $2::text[]) AS v(scope, key)
+			WHERE k.scope = v.scope AND k.key = v.key AND k.response IS NULL`,
+			scopes, keys)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store: release idempotency keys: %w", err)
+	}
+	return nil
+}

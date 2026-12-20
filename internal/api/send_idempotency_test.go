@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/saeedafri/sms-be/internal/connector"
+	"github.com/saeedafri/sms-be/internal/sending"
+	"github.com/saeedafri/sms-be/internal/store"
 )
 
 // hookedConnector is the sandbox with a hook run inside every Submit, so a test
@@ -256,5 +259,144 @@ func TestASendWithNoRateIsAnAnswerNotAFiveHundred(t *testing.T) {
 				t.Fatalf("errorCode = %v, want no_rate\n%s", out.ErrorCode, res.Body)
 			}
 		})
+	}
+}
+
+// A keyed send still queued when its caller's wait ran out used to be sent and
+// charged anyway, after the client had been told it failed; the retry then
+// took the stale claim over and sent it again (review 2026-12-20, finding 1).
+// Now a send withdrawn while queued is never sent, its key is given back, and
+// the retry is the one real send.
+func TestAKeyedSendQueuedPastTheWaitIsNotSentTwice(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	h.server.KeyedSendWait = 300 * time.Millisecond
+	h.server.StartSendCoalescer()
+	t.Cleanup(h.server.Sends.Stop)
+
+	tenant := h.newAccount("owner")
+	sender := h.approvedSender(tenant)
+	template := h.wildcardTemplate(tenant, sender)
+	h.fundWallet(tenant)
+
+	// The first send holds the tenant's one worker at the carrier, so the
+	// keyed send behind it stays queued past its wait.
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var submitted sync.Map
+	h.server.Connector = recordingConnector{hookedConnector: hookedConnector{
+		Connector: connector.NewSandbox(0),
+		onSubmit: func() {
+			once.Do(func() { close(entered); <-release })
+		}}, seen: &submitted}
+
+	blocker := make(chan response, 1)
+	go func() {
+		blocker <- h.sendWithContext(context.Background(), tenant.Token, "blocker-"+uuid.NewString(),
+			map[string]any{"senderId": sender, "templateId": template,
+				"to": "9876500041", "body": "Your code is 1000"})
+	}()
+	select {
+	case <-entered:
+	case <-time.After(20 * time.Second):
+		close(release)
+		t.Fatal("the blocking send never reached the carrier")
+	}
+	before := h.walletBalance(tenant)
+
+	key := "queued-past-wait-" + uuid.NewString()
+	payload := map[string]any{"senderId": sender, "templateId": template,
+		"to": "9876500042", "body": "Your code is 4242"}
+	first := h.sendWithContext(context.Background(), tenant.Token, key, payload)
+	if first.Code != http.StatusTooManyRequests {
+		close(release)
+		t.Fatalf("first = %d, want 429 (withdrawn, nothing sent)\n%s", first.Code, first.Body)
+	}
+	close(release)
+	<-blocker
+	// Long enough for the worker to reach the withdrawn send and skip it.
+	time.Sleep(300 * time.Millisecond)
+	if spent := before - h.walletBalance(tenant); spent != 0 {
+		t.Fatalf("a withdrawn send moved %d of the wallet", spent)
+	}
+
+	retry := h.sendWithContext(context.Background(), tenant.Token, key, payload)
+	if retry.Code != http.StatusAccepted {
+		t.Fatalf("retry = %d, want 202: the key should have been given back\n%s", retry.Code, retry.Body)
+	}
+	var out sendResult
+	retry.decode(t, &out)
+	if spent := before - h.walletBalance(tenant); spent != out.CostMinor {
+		t.Fatalf("wallet debited %d for one message costing %d", spent, out.CostMinor)
+	}
+	count := 0
+	submitted.Range(func(k, v any) bool {
+		if strings.HasSuffix(k.(string), "9876500042") {
+			count += v.(int)
+		}
+		return true
+	})
+	if count != 1 {
+		t.Fatalf("the recipient was submitted %d times, want 1", count)
+	}
+}
+
+// recordingConnector notes every recipient handed to the carrier.
+type recordingConnector struct {
+	hookedConnector
+	seen *sync.Map
+}
+
+func (c recordingConnector) Submit(ctx context.Context, submissions []connector.Submission) (
+	[]connector.Receipt, error) {
+	for _, s := range submissions {
+		n, _ := c.seen.LoadOrStore(s.Msisdn, 0)
+		c.seen.Store(s.Msisdn, n.(int)+1)
+	}
+	return c.hookedConnector.Submit(ctx, submissions)
+}
+
+// The batch stores a keyed send's answer on the key itself, so the retry of a
+// send whose handler never got to store it replays instead of sending again.
+func TestTheBatchStoresAKeyedSendsAnswerOnItsKey(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	tenant := h.newAccount("owner")
+	identity := store.Identity{TenantID: tenant.TenantID}
+	ctx := context.Background()
+	key, gone := "batch-stored-"+uuid.NewString(), "never-sent-"+uuid.NewString()
+	for _, k := range []string{key, gone} {
+		claim, _, err := store.ClaimIdempotencyKey(ctx, h.server.DB, identity,
+			"messages.send", k, "hash", time.Minute)
+		if err != nil || claim != store.IdempotencyClaimed {
+			t.Fatalf("claim %s = %v, %v", k, claim, err)
+		}
+	}
+	id := uuid.New()
+	if err := h.server.CompleteKeyedSends(ctx, tenant.TenantID, []sending.KeyedOutcome{{
+		IdempotencyRef: sending.IdempotencyRef{Scope: "messages.send", Key: key},
+		Result: sending.SendResult{MessageID: id, Status: "queued", CostMinor: 12,
+			Currency: "INR", Segments: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.server.ReleaseKeyedSends(ctx, tenant.TenantID,
+		[]sending.IdempotencyRef{{Scope: "messages.send", Key: gone}}); err != nil {
+		t.Fatal(err)
+	}
+
+	claim, stored, err := store.ClaimIdempotencyKey(ctx, h.server.DB, identity,
+		"messages.send", key, "hash", time.Minute)
+	if err != nil || claim != store.IdempotencyReplay {
+		t.Fatalf("retry = %v, %v; want a replay", claim, err)
+	}
+	var replay sendResult
+	if err := json.Unmarshal(stored, &replay); err != nil || replay.ID == nil ||
+		*replay.ID != id.String() || replay.CostMinor != 12 || replay.Status != "queued" {
+		t.Fatalf("replayed %s, %v", stored, err)
+	}
+	claim, _, err = store.ClaimIdempotencyKey(ctx, h.server.DB, identity,
+		"messages.send", gone, "hash", time.Minute)
+	if err != nil || claim != store.IdempotencyClaimed {
+		t.Fatalf("a released key = %v, %v; want it claimable again", claim, err)
 	}
 }

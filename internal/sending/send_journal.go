@@ -86,6 +86,12 @@ const (
 type acceptedBatch struct {
 	Write    store.MessageWrite `json:"w"`
 	Outbound []outbound         `json:"o"`
+	// Keys are the idempotency keys of the batch's keyed messages. Carried
+	// on disk so the batch, or RecoverSends after a crash, stores each answer
+	// on its key: a claim left without one was taken over by the client's
+	// retry and the message was sent and charged twice (review 2026-12-20,
+	// finding 4). Absent in batches written before this existed.
+	Keys map[uuid.UUID]IdempotencyRef `json:"i,omitempty"`
 }
 
 type journalWrite struct {
@@ -463,6 +469,14 @@ func (j *SendJournal) replay() ([]RecoveredBatch, error) {
 // synchronous way, which is slower and exactly as safe as it always was.
 func (s *Service) acceptBatch(ctx context.Context, plans []*mixedPlan, holds map[walletKey]int64) {
 	accepted := acceptedBatch{Write: queuedWrite(plans), Outbound: s.outboundFor(ctx, plans)}
+	for _, plan := range plans {
+		if ref := plan.pending.request.Idempotency; ref != nil {
+			if accepted.Keys == nil {
+				accepted.Keys = map[uuid.UUID]IdempotencyRef{}
+			}
+			accepted.Keys[plan.messageID] = *ref
+		}
+	}
 	batch := uuid.New()
 	if err := s.Journal.accept(ctx, batch, accepted); err != nil {
 		if s.Logger != nil {
@@ -498,17 +512,9 @@ func (s *Service) acceptBatch(ctx context.Context, plans []*mixedPlan, holds map
 	// always waits for this batch.
 	s.Journal.running.Add(1)
 	for _, plan := range plans {
-		if plan.refusal != "" {
-			plan.pending.answer(SendResult{
-				MessageID: plan.messageID, Status: "rejected",
-				FailureCode: plan.refusal, Segments: plan.segments,
-				Currency: plan.rate.Currency,
-			}, plan.refusalErr)
-			continue
-		}
-		plan.pending.answer(SendResult{MessageID: plan.messageID,
-			Status:    messaging.ContractStatus(messaging.StateQueued),
-			CostMinor: plan.cost, Currency: plan.rate.Currency, Segments: plan.segments}, nil)
+		// From the recorded row, as RecoverSends stores it on the key: what a
+		// retry replays is exactly what this caller was told.
+		plan.pending.answer(answerFor(plan.queued), plan.refusalErr)
 	}
 	go func() {
 		defer s.Journal.running.Done()
@@ -530,6 +536,30 @@ func onlyMessages(accepted acceptedBatch, keep map[uuid.UUID]bool) acceptedBatch
 	for _, message := range accepted.Outbound {
 		if id, err := uuid.Parse(message.Submission.MessageID); err == nil && keep[id] {
 			out.Outbound = append(out.Outbound, message)
+		}
+	}
+	for id, ref := range accepted.Keys {
+		if keep[id] {
+			if out.Keys == nil {
+				out.Keys = map[uuid.UUID]IdempotencyRef{}
+			}
+			out.Keys[id] = ref
+		}
+	}
+	return out
+}
+
+// droppedKeys are the claims of keyed messages in all that kept no longer
+// holds: sends that were never paid for, so never sent and never answered.
+func droppedKeys(all, kept acceptedBatch) map[uuid.UUID][]IdempotencyRef {
+	tenants := map[uuid.UUID]uuid.UUID{}
+	for _, record := range all.Write.Records {
+		tenants[record.ID] = record.TenantID
+	}
+	out := map[uuid.UUID][]IdempotencyRef{}
+	for id, ref := range all.Keys {
+		if _, still := kept.Keys[id]; !still {
+			out[tenants[id]] = append(out[tenants[id]], ref)
 		}
 	}
 	return out
@@ -595,9 +625,17 @@ func (s *Service) finishBatch(batch uuid.UUID, accepted acceptedBatch,
 	// for nothing.
 	current := map[uuid.UUID]store.MessageRecord{}
 	if recovering {
+		all := accepted
 		var err error
 		if accepted, err = s.paidFor(ctx, batch, accepted); err != nil {
 			fail("holds", err)
+			return
+		}
+		// Never paid for, so never sent and never answered: the claim goes
+		// back, and the retry is the real attempt rather than a 429 until the
+		// claim goes stale.
+		if err := s.releaseKeys(ctx, droppedKeys(all, accepted)); err != nil {
+			fail("idempotency keys", err)
 			return
 		}
 		if current, err = s.currentRows(ctx, accepted.Write.Records); err != nil {
@@ -668,6 +706,15 @@ func (s *Service) finishBatch(batch uuid.UUID, accepted acceptedBatch,
 	// cannot either.
 	if err := s.releaseHolds(ctx, batch, releases); err != nil {
 		fail("refunds", err)
+		return
+	}
+	// The answers its callers were given go on their idempotency keys before
+	// the batch counts as finished, so a crash before this leaves the batch
+	// for the next boot, which stores them then. Last, because a failure here
+	// must not keep a message from its carrier; finishing again is a no-op
+	// for every step above.
+	if err := s.completeKeys(ctx, keyedOutcomes(accepted.Write.Records, accepted.Keys)); err != nil {
+		fail("idempotency keys", err)
 		return
 	}
 	s.Journal.finished(batch)

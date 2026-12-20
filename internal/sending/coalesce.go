@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -98,7 +99,43 @@ type pendingSend struct {
 	identity store.Identity
 	request  SendRequest
 	outcome  chan sendOutcome
+	// state is who owns the send: the queue, a batch that took it, or a
+	// caller that gave up on it first. Exactly one of take and abandon wins.
+	state atomic.Int32
 }
+
+const (
+	pendingQueued int32 = iota
+	pendingTaken
+	pendingAbandoned
+)
+
+// take claims a queued send for a batch. False means its caller abandoned it
+// first, and it must not be held, journaled or sent.
+func (p *pendingSend) take() bool {
+	return p.state.CompareAndSwap(pendingQueued, pendingTaken)
+}
+
+// abandon withdraws a send its caller stopped waiting for. False means a batch
+// has already taken it: it may go out, and the caller must wait for its
+// outcome rather than report a failure that did not happen.
+func (p *pendingSend) abandon() bool {
+	return p.state.CompareAndSwap(pendingQueued, pendingAbandoned)
+}
+
+// ErrSendAbandoned is a send whose caller gave up while it was still queued.
+// Nothing was held, journaled or sent, so it is safe to try again.
+var ErrSendAbandoned = errors.New("sending: send abandoned while queued; nothing was sent")
+
+// ErrOutcomeUnknown is a send a batch took whose outcome never came back
+// within takenSendWait. It may have gone out: an idempotency key over it must
+// stay claimed rather than be released for a retry to send again.
+var ErrOutcomeUnknown = errors.New("sending: send taken by a batch; outcome unknown")
+
+// takenSendWait is how long a caller whose own deadline has passed still waits
+// for a send a batch has taken. A batch runs inside coalesceTimeout, so its
+// answer arrives well within this; the margin covers resolving its service.
+const takenSendWait = coalesceTimeout + 15*time.Second
 
 type sendOutcome struct {
 	result SendResult
@@ -143,7 +180,11 @@ func (c *Coalescer) Stop() {
 		for {
 			select {
 			case pending := <-shard:
-				pending.answer(SendResult{}, errors.New("sending: shutting down"))
+				// Taken first, so a caller that abandoned it is not answered
+				// twice and one still waiting hears that nothing was sent.
+				if pending.take() {
+					pending.answer(SendResult{}, errors.New("sending: shutting down"))
+				}
 			default:
 				break drain
 			}
@@ -180,7 +221,21 @@ func (c *Coalescer) work(incoming chan *pendingSend) {
 			}
 		}
 
-		c.process(batch)
+		// A caller that gave up while its send was queued has already been
+		// told it failed. Sending it anyway was a duplicate send and a second
+		// charge: the API kept the send's idempotency key with no outcome, and
+		// the client's retry took the stale key over and sent again (review
+		// 2026-12-20, finding 1). Whatever is taken here is owed an answer.
+		taken := batch[:0]
+		for _, pending := range batch {
+			if pending.take() {
+				taken = append(taken, pending)
+			}
+		}
+		if len(taken) == 0 {
+			continue
+		}
+		c.process(taken)
 	}
 }
 
@@ -218,13 +273,27 @@ func (c *Coalescer) submit(ctx context.Context, identity store.Identity,
 	select {
 	case c.shardFor(identity.TenantID) <- pending:
 	case <-ctx.Done():
-		return SendResult{}, ctx.Err()
+		return SendResult{}, fmt.Errorf("%w: %w", ErrSendAbandoned, ctx.Err())
 	}
 	select {
 	case outcome := <-pending.outcome:
 		return outcome.result, outcome.err
 	case <-ctx.Done():
-		return SendResult{}, ctx.Err()
+	}
+	// Out of time. Still queued, the send is withdrawn and never goes out.
+	if pending.abandon() {
+		return SendResult{}, fmt.Errorf("%w: %w", ErrSendAbandoned, ctx.Err())
+	}
+	// A batch has it: it may already be held, journaled or on the wire. The
+	// caller is owed its real outcome, not a timeout for a message that was
+	// sent — reported as a failure, its retry sent and charged it again.
+	timer := time.NewTimer(takenSendWait)
+	defer timer.Stop()
+	select {
+	case outcome := <-pending.outcome:
+		return outcome.result, outcome.err
+	case <-timer.C:
+		return SendResult{}, fmt.Errorf("%w: %w", ErrOutcomeUnknown, ctx.Err())
 	}
 }
 
@@ -857,16 +926,27 @@ func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 		return
 	}
 
+	answers := make(map[*mixedPlan]SendResult, len(plans))
+	keyed := map[uuid.UUID][]KeyedOutcome{}
 	for _, plan := range plans {
+		answer := results[plan.messageID]
 		if plan.refusal != "" {
-			plan.pending.answer(SendResult{
-				MessageID: plan.messageID, Status: "rejected",
-				FailureCode: plan.refusal, Segments: plan.segments,
-				Currency: plan.rate.Currency,
-			}, plan.refusalErr)
-			continue
+			answer = answerFor(plan.queued)
 		}
-		plan.pending.answer(results[plan.messageID], nil)
+		answers[plan] = answer
+		if ref := plan.pending.request.Idempotency; ref != nil {
+			tenant := plan.pending.identity.TenantID
+			keyed[tenant] = append(keyed[tenant], KeyedOutcome{IdempotencyRef: *ref, Result: answer})
+		}
+	}
+	// On the keys before the callers hear, as the journal path does once its
+	// batch is finished. Not fatal: the messages are sent and recorded, and
+	// the handler stores the same answer as it replies.
+	if err := s.completeKeys(ctx, keyed); err != nil && s.Logger != nil {
+		s.Logger.Warn("idempotency outcomes not stored by the batch", "error", err)
+	}
+	for _, plan := range plans {
+		plan.pending.answer(answers[plan], plan.refusalErr)
 	}
 }
 

@@ -58,6 +58,10 @@ type Server struct {
 	// through the pipeline together instead of one round trip at a time. Nil
 	// means unbatched, which is what tests get and what this did before.
 	Sends *sending.Coalescer
+	// KeyedSendWait bounds how long a send holding an idempotency key waits
+	// to be taken by a batch; zero is idempotentSendWait. A field so a test
+	// can make a queued send outwait its caller without waiting a minute.
+	KeyedSendWait time.Duration
 	// SendRatePerSecond is each tenant's live send budget; zero is none. The
 	// harness leaves it zero, the binary sets it from SEND_RATE_PER_SECOND.
 	SendRatePerSecond int

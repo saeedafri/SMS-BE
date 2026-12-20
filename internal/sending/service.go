@@ -116,6 +116,11 @@ type Service struct {
 	// Nil runs it inline, which is what tests and the background workers want.
 	Async func(func(context.Context))
 
+	// Idempotency stores the answer of a keyed send on its idempotency key,
+	// from the batch that sends it and from RecoverSends after a crash. Nil
+	// leaves that to the API handler alone, which is what tests and tools do.
+	Idempotency IdempotencyRecorder
+
 	// LinkBaseURL is the public origin a campaign's {{link}} is built on,
 	// LINK_BASE_URL. Empty means no link can be made, and a message that needs
 	// one is refused rather than sent without it.
@@ -260,6 +265,12 @@ type SendRequest struct {
 	// TestMode is a send made with a developer test key. It is simulated on
 	// every channel: never handed to a carrier, never billed.
 	TestMode bool
+
+	// Idempotency is the key the API claimed for this send; nil for none. The
+	// batch that sends it stores its answer on the key (Service.Idempotency),
+	// so a send that went out is answered on retry even when the request that
+	// claimed the key is gone.
+	Idempotency *IdempotencyRef
 }
 
 // storedText is the text a message row keeps: nil when there is none to show, and
@@ -295,6 +306,16 @@ func (s *Service) Send(ctx context.Context, identity store.Identity, request Sen
 	// what a deployment gets before Start is called.
 	if s.Coalescer != nil {
 		return s.Coalescer.submit(ctx, identity, request)
+	}
+	// A keyed send runs to its end whatever its caller's deadline, as a
+	// coalesced one does once a batch has taken it. Cut off between the hold
+	// and the carrier's answer, its outcome is unknown: the API must keep the
+	// key claimed, and the retry that later takes the stale claim over sends
+	// it a second time. Bounded like a batch, so the caller still hears back.
+	if request.Idempotency != nil {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), coalesceTimeout)
+		defer cancel()
+		return s.sendOne(detached, identity, request)
 	}
 	return s.sendOne(ctx, identity, request)
 }
