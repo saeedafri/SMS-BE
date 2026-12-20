@@ -105,7 +105,10 @@ func TestAnUnrenderableMessageIsTheHandsetsFailure(t *testing.T) {
 
 // Batch 4 rows R15 and R16: launch states per carrier, for operators only.
 func TestOperatorsSeeLaunchStatesPerCarrier(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it compares the endpoint's global counts with the table's,
+	// read separately. Parallel tests' cleanups delete launch rows between the
+	// two reads, which failed the suite intermittently ("sums to 2 but 1 launch
+	// rows exist"). A sequential test never overlaps a parallel one.
 	h := newHarness(t)
 	tenant := h.newAccount("owner")
 	for _, token := range []string{tenant.Token, ""} {
@@ -147,8 +150,6 @@ func TestOperatorsSeeLaunchStatesPerCarrier(t *testing.T) {
 		sums[c.Carrier] = c.NotSubmitted + c.Pending + c.Approved + c.Rejected
 	}
 	for _, launch := range launches {
-		// Other tests write launches concurrently; a carrier's sum may only
-		// have grown since it was read, never be smaller.
 		if sums[launch.Carrier] > launch.Count {
 			t.Errorf("R16 %s sums to %d but %d launch rows exist", launch.Carrier, sums[launch.Carrier], launch.Count)
 		}
