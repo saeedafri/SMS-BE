@@ -2,6 +2,7 @@ package sending
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -82,6 +83,10 @@ func (s *Service) SendBatch(ctx context.Context, identity store.Identity,
 	}
 	return dispatch(ctx)
 }
+
+// ErrPageHoldReleased stops a page whose hold another process resolved while
+// the page was writing its rows: its money is back, so it must not be sent.
+var ErrPageHoldReleased = errors.New("sending: page hold released by another process; page not sent")
 
 // dispatchFunc hands a prepared page to its carrier and records what came
 // back: sent, failed (refusals at the gate included) and the money spent.
@@ -409,8 +414,20 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 	// them. Left pending by a failure here, the sweep finds every message
 	// written and releases nothing.
 	if holdID != uuid.Nil {
-		if err := store.ClearPendingHold(ctx, s.DB, identity.TenantID, holdID); err != nil && s.Logger != nil {
-			s.Logger.Warn("pending hold not cleared", "hold", holdID, "error", err)
+		cleared, err := store.ClearPendingHold(ctx, s.DB, identity.TenantID, holdID)
+		switch {
+		case err != nil:
+			// Still pending: the sweep finds every message written and
+			// releases nothing.
+			if s.Logger != nil {
+				s.Logger.Warn("pending hold not cleared", "hold", holdID, "error", err)
+			}
+		case !cleared:
+			// Resolved by someone else — the sweep, or another process
+			// resuming this campaign — who released the messages it did not
+			// find. Submitted now, they would go out free. Their queued rows
+			// are expired later and refund nothing: the release is recorded.
+			return nil, failed, 0, ErrPageHoldReleased
 		}
 	}
 

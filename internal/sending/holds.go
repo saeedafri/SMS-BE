@@ -57,12 +57,23 @@ func (s *Service) ReleaseUnrecordedHolds(ctx context.Context, operator *pgxpool.
 	return released, errors.Join(failures...)
 }
 
+// resumeHoldAge is how old a campaign's pending hold must be before a resume
+// resolves it. A page writes its rows within a second of its hold, so a hold a
+// minute old belongs to a page that died. Shorter than the sweep's
+// UnrecordedHoldAge: a hold left in place holds the wallet down while the
+// resumed page is held for again, and a tight wallet then refuses recipients
+// it can afford. A younger hold is left to the sweep. Should a live page's
+// hold be resolved anyway, the page finds its pending row gone and does not
+// submit (ClearPendingHold), so the age is a second guard, not the only one.
+const resumeHoldAge = time.Minute
+
 // releaseCampaignHolds resolves a campaign's pending holds before it resumes
 // after a crash, so the page it sends again is held for once, not twice.
 func (s *Service) releaseCampaignHolds(ctx context.Context, identity store.Identity,
 	campaignID uuid.UUID) error {
 
-	holds, err := store.CampaignPendingHolds(ctx, s.DB, identity, campaignID)
+	holds, err := store.CampaignPendingHolds(ctx, s.DB, identity, campaignID,
+		time.Now().Add(-resumeHoldAge))
 	if err != nil {
 		return err
 	}

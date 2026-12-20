@@ -278,15 +278,20 @@ func HoldPage(ctx context.Context, pool *pgxpool.Pool, id Identity, entry Ledger
 }
 
 // ClearPendingHold forgets a pending hold whose page's rows are written.
-func ClearPendingHold(ctx context.Context, pool *pgxpool.Pool, tenantID, holdID uuid.UUID) error {
-	err := WithTenant(ctx, pool, tenantID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `DELETE FROM pending_holds WHERE id = $1`, holdID)
+// cleared is false when the row was already gone: a sweep, or another process
+// resuming the campaign, resolved the hold first and released the messages it
+// did not find — the page must then not be submitted, or its messages go out
+// with their money given back (review-sendpath-money finding 8).
+func ClearPendingHold(ctx context.Context, pool *pgxpool.Pool, tenantID, holdID uuid.UUID) (cleared bool, err error) {
+	err = WithTenant(ctx, pool, tenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM pending_holds WHERE id = $1`, holdID)
+		cleared = tag.RowsAffected() == 1
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("store: clear pending hold: %w", err)
+		return false, fmt.Errorf("store: clear pending hold: %w", err)
 	}
-	return nil
+	return cleared, nil
 }
 
 const pendingHoldColumns = `id, tenant_id, currency, campaign_id, journey_id, journey_name,
@@ -324,14 +329,17 @@ func StalePendingHolds(ctx context.Context, operator *pgxpool.Pool, olderThan ti
 	return holds, nil
 }
 
-// CampaignPendingHolds lists a campaign's pending holds.
+// CampaignPendingHolds lists a campaign's pending holds taken before
+// olderThan. A newer one may belong to a page another process is still
+// writing.
 func CampaignPendingHolds(ctx context.Context, pool *pgxpool.Pool, id Identity,
-	campaignID uuid.UUID) ([]PendingHold, error) {
+	campaignID uuid.UUID, olderThan time.Time) ([]PendingHold, error) {
 
 	var holds []PendingHold
 	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+pendingHoldColumns+`
-			FROM pending_holds WHERE campaign_id = $1 ORDER BY held_at`, campaignID)
+			FROM pending_holds WHERE campaign_id = $1 AND held_at < $2 ORDER BY held_at`,
+			campaignID, olderThan)
 		if err != nil {
 			return err
 		}
@@ -348,6 +356,14 @@ func CampaignPendingHolds(ctx context.Context, pool *pgxpool.Pool, id Identity,
 // written — missing — and forgets the hold, in ONE transaction. Each message
 // releases at most once, as ReleaseHolds does, so resolving the same hold
 // twice, or releasing a message here and settling it elsewhere, refunds once.
+//
+// The pending row is deleted FIRST, and nothing is released when it is
+// already gone. missing was read from ClickHouse before this transaction: the
+// page may have written its rows and cleared the hold since, and then
+// submitted — releasing now would give back the money of messages that went
+// out. Whichever deletes the row first wins: the page (it submits, nothing is
+// released here) or this (it releases, and the page, finding its row gone,
+// does not submit).
 func ResolvePendingHold(ctx context.Context, pool *pgxpool.Pool, hold PendingHold,
 	missing map[uuid.UUID]bool, describe func(count int) string) (int, error) {
 
@@ -364,15 +380,19 @@ func ResolvePendingHold(ctx context.Context, pool *pgxpool.Pool, hold PendingHol
 		return 0, fmt.Errorf("store: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	released, err := releaseHoldsInTx(ctx, tx, releases, describe)
-	if err != nil {
-		return 0, fmt.Errorf("store: resolve pending hold: %w", err)
-	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, hold.TenantID.String()); err != nil {
 		return 0, fmt.Errorf("store: set tenant scope: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM pending_holds WHERE id = $1`, hold.ID); err != nil {
+	tag, err := tx.Exec(ctx, `DELETE FROM pending_holds WHERE id = $1`, hold.ID)
+	if err != nil {
 		return 0, fmt.Errorf("store: forget pending hold: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return 0, nil // cleared by its page, or resolved by someone else
+	}
+	released, err := releaseHoldsInTx(ctx, tx, releases, describe)
+	if err != nil {
+		return 0, fmt.Errorf("store: resolve pending hold: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("store: commit: %w", err)
