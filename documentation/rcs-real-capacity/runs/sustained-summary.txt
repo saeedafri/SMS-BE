@@ -1,0 +1,12 @@
+start Sun Dec 20 22:47:21 IST 2026
+round 1: launch 3.6s  wall 346.9s  submit 6326/s  settle 2914/s | round wall incl. setup 421s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 2: launch 3.3s  wall 372.0s  submit 6234/s  settle 2724/s | round wall incl. setup 447s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 3: launch 3.0s  wall 334.0s  submit 6329/s  settle 3034/s | round wall incl. setup 420s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 4: launch 3.4s  wall 346.2s  submit 6549/s  settle 2928/s | round wall incl. setup 445s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 5: launch 3.4s  wall 422.1s  submit 5679/s  settle 2396/s | round wall incl. setup 489s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 6: launch 3.8s  wall 406.6s  submit 6034/s  settle 2489/s | round wall incl. setup 476s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 7: launch 5.1s  wall 352.0s  submit 6132/s  settle 2890/s | round wall incl. setup 414s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 8: launch 2.8s  wall 370.0s  submit 6123/s  settle 2734/s | round wall incl. setup 442s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 9: launch 2.5s  wall 348.1s  submit 6427/s  settle 2909/s | round wall incl. setup 456s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+round 10: launch 2.6s  wall 356.0s  submit 6258/s  settle 2841/s | round wall incl. setup 419s | wallet map[charged:35000000 expected:35000000] | outcomes map[delivered:1000000 read_at set:1000000] | errors errors: []
+TOTAL 1 crore in 4429s wall clock incl. all setup = 2257 msg/s end-to-end

@@ -1,0 +1,42 @@
+     1s requests=0 accepted=0 refused=0 inflight=0 peak=0 webhooks=0/0 err=0 | done 0/1 queued=0 sent=0 delivered=0 failed=0 rejected=0
+     2s requests=9806 accepted=9671 refused=0 inflight=135 peak=512 webhooks=0/9671 err=0 | done 0/1 queued=1500 sent=9000 delivered=0 failed=0 rejected=0
+     4s requests=23000 accepted=23000 refused=0 inflight=0 peak=512 webhooks=12891/32848 err=0 | done 0/1 queued=1000 sent=13000 delivered=9000 failed=0 rejected=0
+     6s requests=29500 accepted=29000 refused=0 inflight=500 peak=512 webhooks=39500/52000 err=0 | done 0/1 queued=500 sent=7000 delivered=22000 failed=0 rejected=0
+     8s requests=42000 accepted=42000 refused=0 inflight=0 peak=512 webhooks=53500/71000 err=0 | done 0/1 queued=1500 sent=12370 delivered=28630 failed=0 rejected=0
+    10s requests=49500 accepted=49500 refused=0 inflight=0 peak=512 webhooks=77809/91778 err=0 | done 0/1 queued=500 sent=8134 delivered=40866 failed=0 rejected=0
+    12s requests=55500 accepted=55043 refused=0 inflight=457 peak=512 webhooks=93933/104043 err=0 | done 0/1 queued=1000 sent=5500 delivered=49000 failed=0 rejected=0
+    14s requests=68000 accepted=68000 refused=0 inflight=0 peak=512 webhooks=105609/123109 err=0 | done 0/1 queued=1000 sent=13488 delivered=53512 failed=0 rejected=0
+    16s requests=75000 accepted=75000 refused=0 inflight=0 peak=512 webhooks=129226/142970 err=0 | done 0/1 queued=1000 sent=6701 delivered=67299 failed=0 rejected=0
+    18s requests=84000 accepted=84000 refused=0 inflight=0 peak=512 webhooks=146199/158716 err=0 | done 0/1 queued=1000 sent=9000 delivered=74000 failed=0 rejected=0
+    20s requests=93500 accepted=93500 refused=0 inflight=0 peak=512 webhooks=162358/177500 err=0 | done 0/1 queued=1000 sent=9216 delivered=83284 failed=0 rejected=0
+    22s requests=100000 accepted=100000 refused=0 inflight=0 peak=512 webhooks=181976/193479 err=0 | done 0/1 queued=0 sent=7000 delivered=93000 failed=0 rejected=0
+    24s requests=100000 accepted=100000 refused=0 inflight=0 peak=512 webhooks=197000/200000 err=0 | done 1/1 queued=0 sent=0 delivered=100000 failed=0 rejected=0
+    26s requests=100000 accepted=100000 refused=0 inflight=0 peak=512 webhooks=200000/200000 err=0 | done 1/1 queued=0 sent=0 delivered=100000 failed=0 rejected=0
+
+RCS N=100000 x 1 tenants  launch 0.7s  wall 26.0s  submit 4811/s  settle 4302/s
+carrier requests 4811/s  peak concurrency 512
+webhooks map[errors:map[] failed:0 latencyMax:1.023s latencyP50:21.7ms latencyP90:47.6ms latencyP99:114.6ms peakConcurrency:512 perSecond:9173.740461488684 posted:200000 reads:100000 retries:0]
+campaign 7edf2123-7989-4f43-b4ab-39bc8c595d77 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+carrier map[accepted:100000 badRequests:0 peakConcurrency:512 refused:0 requests:100000 undelivered:0 webhookFailed:0 webhookPeakConcurrency:512 webhookReads:100000 webhookRetries:0 webhooksPosted:200000]
+wallet map[charged:3500000 expected:3500000]
+outcomes map[delivered:100000 read_at set:100000]
+relay-local-api          cpu avg  55.4% peak  77.9%  mem avg    435MiB peak    524MiB
+relay-local-postgres     cpu avg   7.6% peak  56.8%  mem avg    223MiB peak    227MiB
+relay-local-clickhouse   cpu avg  52.8% peak  85.5%  mem avg    631MiB peak    874MiB
+relay-local-redis        cpu avg   0.4% peak   1.0%  mem avg      4MiB peak      4MiB
+postgres: contacts +79578616 bytes (796/contact), campaign +1407496 bytes (14/msg)
+clickhouse: +6447970 bytes (64/msg) map[campaign_counts:1800 message_events:2336591 message_rollup_hourly:1990 messages:3157411 server_log:959008]
+postgres active (samples): [1× CPU	 SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields ->> f, '')) <> '')]
+clickhouse map[avgMs:9.5 calls:473 readRows:400000 sample:INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co seconds:4.5 writtenRows:400000]
+clickhouse map[avgMs:8.4 calls:473 readRows:800000 sample:INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F seconds:4 writtenRows:900000]
+clickhouse map[avgMs:9.1 calls:194 readRows:0 sample:INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native seconds:1.8 writtenRows:0]
+clickhouse map[avgMs:3 calls:447 readRows:537 sample:INSERT INTO message_rollup_hourly FORMAT Native seconds:1.4 writtenRows:537]
+clickhouse map[avgMs:6.4 calls:194 readRows:0 sample:INSERT INTO sms.message_refs (key, tenant_id, message_id, created_at) FORMAT Native seconds:1.2 writtenRows:100000]
+clickhouse map[avgMs:26.5 calls:35 readRows:0 sample:INSERT INTO server_log (at, level, msg, request_id, method, route, status, duration_ms, auth, tenant_id, user_id, operat seconds:0.9 writtenRows:0]
+clickhouse parts map[mergeSeconds:9 merges:102 newParts:473 rowsInserted:400000 rowsMerged:3885693 table:messages]
+clickhouse parts map[mergeSeconds:7 merges:114 newParts:473 rowsInserted:400000 rowsMerged:20222908 table:message_events]
+clickhouse parts map[mergeSeconds:0 merges:7 newParts:35 rowsInserted:200020 rowsMerged:690799 table:server_log]
+clickhouse parts map[mergeSeconds:0 merges:89 newParts:447 rowsInserted:757 rowsMerged:249 table:campaign_counts]
+clickhouse parts map[mergeSeconds:0 merges:89 newParts:447 rowsInserted:537 rowsMerged:255 table:message_rollup_hourly]
+api errors: map[WARN request refused or slow:1]
+errors: []
