@@ -71,8 +71,9 @@ func TestAPendingHoldIsEitherClearedByItsPageOrReleasedNeverBoth(t *testing.T) {
 	}
 }
 
-// A resume resolves only holds old enough to belong to a dead page.
-func TestAResumeLeavesAYoungPendingHoldAlone(t *testing.T) {
+// A campaign's pending holds are listed by age: only those taken before the
+// time asked for.
+func TestCampaignPendingHoldsAreListedByAge(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	campaign := uuid.New()
@@ -82,10 +83,10 @@ func TestAResumeLeavesAYoungPendingHoldAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(young) != 0 {
-		t.Errorf("a hold taken just now was listed for release: %v", young)
+		t.Errorf("a hold taken just now was listed as older than a minute: %v", young)
 	}
 	old, err := store.CampaignPendingHolds(ctx, f.service.DB, f.identity, campaign, time.Now().Add(time.Second))
 	if err != nil || len(old) != 1 || old[0].ID != hold.ID {
-		t.Errorf("listed %v (%v), want the one hold once it is old enough", old, err)
+		t.Errorf("listed %v (%v), want the one hold", old, err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -44,6 +45,7 @@ func (s *Service) ReleaseUnrecordedHolds(ctx context.Context, operator *pgxpool.
 	if err != nil {
 		return 0, err
 	}
+	holds = notLive(holds)
 	released, failures := 0, []error(nil)
 	for _, hold := range holds {
 		n, err := s.resolvePendingHold(ctx, hold)
@@ -57,26 +59,41 @@ func (s *Service) ReleaseUnrecordedHolds(ctx context.Context, operator *pgxpool.
 	return released, errors.Join(failures...)
 }
 
-// resumeHoldAge is how old a campaign's pending hold must be before a resume
-// resolves it. A page writes its rows within a second of its hold, so a hold a
-// minute old belongs to a page that died. Shorter than the sweep's
-// UnrecordedHoldAge: a hold left in place holds the wallet down while the
-// resumed page is held for again, and a tight wallet then refuses recipients
-// it can afford. A younger hold is left to the sweep. Should a live page's
-// hold be resolved anyway, the page finds its pending row gone and does not
-// submit (ClearPendingHold), so the age is a second guard, not the only one.
-const resumeHoldAge = time.Minute
+// livePageHolds are the pending holds of pages this process is preparing
+// right now: taken, rows not yet written. Neither a resume nor the sweep
+// resolves one of them — it belongs to a page that is alive, not one that died
+// (review-sendpath-money finding 8: a page stalled past the sweep's age had
+// its hold released under it).
+//
+// An age filter alone could not do this job. Short, it still catches a page
+// stalled on a slow write; long, a campaign resumed right after a crash holds
+// its page twice until the sweep, and a tight wallet then refuses recipients
+// it can afford. A hold of ANOTHER process cannot be known live here; for that
+// the guard is in Postgres: whichever deletes the pending row first wins, and
+// a page that finds its row gone does not submit (ClearPendingHold).
+var livePageHolds sync.Map
+
+// notLive drops the holds of pages this process is still preparing.
+func notLive(holds []store.PendingHold) []store.PendingHold {
+	out := holds[:0]
+	for _, hold := range holds {
+		if _, live := livePageHolds.Load(hold.ID); !live {
+			out = append(out, hold)
+		}
+	}
+	return out
+}
 
 // releaseCampaignHolds resolves a campaign's pending holds before it resumes
 // after a crash, so the page it sends again is held for once, not twice.
 func (s *Service) releaseCampaignHolds(ctx context.Context, identity store.Identity,
 	campaignID uuid.UUID) error {
 
-	holds, err := store.CampaignPendingHolds(ctx, s.DB, identity, campaignID,
-		time.Now().Add(-resumeHoldAge))
+	holds, err := store.CampaignPendingHolds(ctx, s.DB, identity, campaignID, time.Now())
 	if err != nil {
 		return err
 	}
+	holds = notLive(holds)
 	for _, hold := range holds {
 		if _, err := s.resolvePendingHold(ctx, hold); err != nil {
 			return err

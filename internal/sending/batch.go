@@ -319,6 +319,10 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 			return nil, 0, 0, err
 		}
 		holdID = hold.ID
+		// Live until this returns: by then its pending row is cleared, or
+		// left for the sweep because this page failed.
+		livePageHolds.Store(holdID, struct{}{})
+		defer livePageHolds.Delete(holdID)
 	}
 
 	// Record everything as queued in one write, then submit.
