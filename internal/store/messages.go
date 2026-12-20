@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
 )
@@ -576,6 +578,67 @@ func FindStaleMessagesBetween(ctx context.Context, conn driver.Conn,
 		out = append(out, record)
 	}
 	return out, rows.Err()
+}
+
+// HeldMessages returns messages created in [from, to) whose newest version is
+// still held — queued, submitted or accepted — in primary-key order, after
+// the key after (nil to start at the beginning), at most limit of them. read
+// is how many rows ClickHouse read to answer, which is what the query cost.
+//
+// This is the reconciler's incremental read: it walks a slice once, a page at
+// a time, rather than re-reading a 6 h band per call (review-sendpath-money
+// finding 3). FINAL stays: within a slice it streams in key order with bounded
+// memory, where a GROUP BY id with argMax(status, version) would hold every
+// message of the slice in a hash table. Partitions are by day and a message
+// never spans two, so FINAL need not merge across them.
+func HeldMessages(ctx context.Context, conn driver.Conn, from, to time.Time, after *MessageKey,
+	limit int) ([]MessageRecord, uint64, error) {
+
+	var out []MessageRecord
+	// Progress arrives on the driver's reading goroutine.
+	var read atomic.Uint64
+	if limit <= 0 || !from.Before(to) {
+		return nil, 0, nil
+	}
+	// Times are written out to the millisecond: a bound time.Time is sent to
+	// the second (see loadMessageStateChunk).
+	cursor := ""
+	if after != nil {
+		cursor = fmt.Sprintf(`AND (tenant_id > '%[1]s' OR (tenant_id = '%[1]s' AND
+		       (created_at > %[2]s OR (created_at = %[2]s AND id > '%[3]s'))))`,
+			after.TenantID, clickhouseMillis(after.CreatedAt), after.ID)
+	}
+	progress := clickhouse.Context(ctx, clickhouse.WithProgress(func(p *clickhouse.Progress) {
+		read.Add(p.Rows)
+	}))
+	rows, err := conn.Query(progress, `
+		SELECT tenant_id, id, status, segments, cost_minor, currency, campaign_id,
+		       channel, country, sender_header, msisdn, created_at, updated_at, version
+		FROM messages FINAL
+		WHERE created_at >= `+clickhouseMillis(from)+` AND created_at < `+clickhouseMillis(to)+`
+		  `+cursor+`
+		  AND status IN ('queued', 'submitted', 'accepted')
+		ORDER BY tenant_id, created_at, id
+		LIMIT ?
+		SETTINGS do_not_merge_across_partitions_select_final = 1`, limit)
+	if err != nil {
+		return nil, read.Load(), fmt.Errorf("store: held messages: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var record MessageRecord
+		if err := rows.Scan(&record.TenantID, &record.ID, &record.Status,
+			&record.Segments, &record.CostMinor, &record.Currency, &record.CampaignID,
+			&record.Channel, &record.Country, &record.SenderHeader, &record.Msisdn,
+			&record.CreatedAt, &record.UpdatedAt, &record.Version); err != nil {
+			return nil, read.Load(), fmt.Errorf("store: scan held message: %w", err)
+		}
+		out = append(out, record)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, read.Load(), fmt.Errorf("store: held messages: %w", err)
+	}
+	return out, read.Load(), nil
 }
 
 // MessageExists reports whether a message has a row, looking only at messages

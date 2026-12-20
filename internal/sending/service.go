@@ -701,36 +701,48 @@ func (s *Service) ApplyDeliveryReport(ctx context.Context, identity store.Identi
 func (s *Service) settle(ctx context.Context, identity store.Identity,
 	report connector.DeliveryReport, to messaging.State) error {
 
+	if s.Settler != nil {
+		if _, err := uuid.Parse(report.MessageID); err != nil {
+			return fmt.Errorf("sending: bad message id in report: %w", err)
+		}
+		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
+	}
+	_, err := s.settleDirect(ctx, identity, report, to)
+	return err
+}
+
+// settleDirect settles one report without a Settler. changed reports whether
+// the message moved.
+func (s *Service) settleDirect(ctx context.Context, identity store.Identity,
+	report connector.DeliveryReport, to messaging.State) (changed bool, err error) {
+
 	messageID, err := uuid.Parse(report.MessageID)
 	if err != nil {
-		return fmt.Errorf("sending: bad message id in report: %w", err)
-	}
-	if s.Settler != nil {
-		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
+		return false, fmt.Errorf("sending: bad message id in report: %w", err)
 	}
 	current, err := store.LoadMessageState(ctx, s.ClickHouse, identity.TenantID, messageID)
 	if errors.Is(err, store.ErrNotFound) {
 		// A report for a message we never sent is dropped rather than trusted.
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	change, ok := settlementFor(current, report, to)
 	if !ok {
-		return nil
+		return false, nil
 	}
 	if change.release > 0 {
 		if err := s.release(ctx, identity, current.Currency, change.release, messageID); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := store.WriteMessages(ctx, s.Writer, s.ClickHouse, change.write(identity)); err != nil {
-		return err
+		return false, err
 	}
 	s.afterSettlement(ctx, identity, change, nil)
 	s.campaignProgressed(ctx, identity, change.record.CampaignID)
-	return nil
+	return true, nil
 }
 
 // settlement is what one report does to one message: the row that replaces

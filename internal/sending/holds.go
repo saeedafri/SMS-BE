@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,58 +99,4 @@ func (s *Service) resolvePendingHold(ctx context.Context, hold store.PendingHold
 			"tenant", hold.TenantID, "hold", hold.ID, "messages", released)
 	}
 	return released, err
-}
-
-// ReconcileSweep is the reconciler's place in its catch-up through older
-// messages, carried from one run to the next. The zero value starts at the
-// newest band the regular sweep does not read.
-type ReconcileSweep struct {
-	mu sync.Mutex
-	// next is the upper end of the next band to read; zero to start over.
-	next time.Time
-}
-
-const (
-	// reconcileCatchUpBands is how many bands of ReconcileLookback one run
-	// reads beyond the regular one: two days of history every fifteen minutes,
-	// so the whole of a year's table is walked in under two days.
-	reconcileCatchUpBands = 8
-	// reconcileHorizon is as far back as the catch-up looks: ClickHouse keeps
-	// a message 365 days at most.
-	reconcileHorizon = 366 * 24 * time.Hour
-)
-
-// catchUp reads stale messages older than the regular band, from where the
-// last run stopped, walking back toward the horizon and then starting over. A
-// band that fills the run's room is read again next run rather than passed.
-func (sweep *ReconcileSweep) catchUp(ctx context.Context, s *Service, cutoff time.Time,
-	room int) ([]store.MessageRecord, error) {
-
-	sweep.mu.Lock()
-	defer sweep.mu.Unlock()
-	newest, oldest := cutoff.Add(-ReconcileLookback), cutoff.Add(-reconcileHorizon)
-	end := sweep.next
-	if end.IsZero() || end.After(newest) || !end.After(oldest) {
-		end = newest
-	}
-	var out []store.MessageRecord
-	for band := 0; band < reconcileCatchUpBands && room > 0; band++ {
-		from := end.Add(-ReconcileLookback)
-		found, err := store.FindStaleMessagesBetween(ctx, s.ClickHouse, from, end, cutoff, room)
-		if err != nil {
-			return out, err
-		}
-		out = append(out, found...)
-		room -= len(found)
-		if room <= 0 {
-			break // this band may hold more: start here next run
-		}
-		end = from
-		if !end.After(oldest) {
-			end = newest
-			break
-		}
-	}
-	sweep.next = end
-	return out, nil
 }
