@@ -20,10 +20,23 @@ type RCSGateway interface {
 // operators the sender's agent is launched on, in route priority, so the router
 // only dispatches; a message naming an operator with no active account is
 // refused NO_RCS_CONNECTION rather than sent somewhere else.
+//
+// Each account paces and retries its own sends (rcs_account.go): a carrier's
+// "too fast" pauses every sender on that account and the message is sent
+// again, instead of being refused and refunded as it was until Dec 2026.
 type RCSRouter struct {
+	// Late receives the outcome of a message the router finished after its
+	// caller stopped waiting: one the carrier throttled past the caller's
+	// wait, sent again from the retry queue. Nil keeps every message inline,
+	// and a message still throttled when its caller stops waiting is refused.
+	// Wired to the receipt log's late path, as SMPP's LateSubmit is.
+	Late func(LateSubmit)
+
 	mu       sync.RWMutex
-	gateways map[string]RCSGateway // by operator name, upper case
+	accounts map[string]*rcsAccount // by operator name, upper case
 	versions map[string]string
+
+	retry laterQueue
 }
 
 func (r *RCSRouter) Name() string { return "rcs" }
@@ -33,23 +46,34 @@ func (r *RCSRouter) Name() string { return "rcs" }
 func (r *RCSRouter) Empty() bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return len(r.gateways) == 0
+	return len(r.accounts) == 0
 }
 
 // For returns the operator's gateway.
 func (r *RCSRouter) For(carrier string) (RCSGateway, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	gateway, ok := r.gateways[strings.ToUpper(carrier)]
-	return gateway, ok
+	account, ok := r.accounts[strings.ToUpper(carrier)]
+	if !ok {
+		return nil, false
+	}
+	return account.gateway, true
+}
+
+// accountFor is the account a message goes out on.
+func (r *RCSRouter) accountFor(s Submission) (*rcsAccount, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	account, ok := r.accounts[strings.ToUpper(s.Carrier)]
+	return account, ok
 }
 
 // Carriers lists the configured operators, sorted.
 func (r *RCSRouter) Carriers() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	carriers := make([]string, 0, len(r.gateways))
-	for carrier := range r.gateways {
+	carriers := make([]string, 0, len(r.accounts))
+	for carrier := range r.accounts {
 		carriers = append(carriers, carrier)
 	}
 	sort.Strings(carriers)
@@ -59,13 +83,13 @@ func (r *RCSRouter) Carriers() []string {
 func (r *RCSRouter) Health(ctx context.Context) Health {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if len(r.gateways) == 0 {
+	if len(r.accounts) == 0 {
 		return Health{Detail: "rcs: no operator accounts"}
 	}
 	health := Health{Healthy: true}
-	details := make([]string, 0, len(r.gateways))
-	for _, gateway := range r.gateways {
-		h := gateway.Health(ctx)
+	details := make([]string, 0, len(r.accounts))
+	for _, account := range r.accounts {
+		h := account.gateway.Health(ctx)
 		health.Healthy = health.Healthy && h.Healthy
 		details = append(details, h.Detail)
 	}
@@ -75,24 +99,79 @@ func (r *RCSRouter) Health(ctx context.Context) Health {
 }
 
 func (r *RCSRouter) Submit(ctx context.Context, submissions []Submission) ([]Receipt, error) {
-	grouped := map[RCSGateway][]Submission{}
+	grouped := map[*rcsAccount][]Submission{}
 	var receipts []Receipt
 	for _, s := range submissions {
-		gateway, ok := r.For(s.Carrier)
+		account, ok := r.accountFor(s)
 		if !ok {
 			receipts = append(receipts, Receipt{MessageID: s.MessageID, ErrorCode: "NO_RCS_CONNECTION"})
 			continue
 		}
-		grouped[gateway] = append(grouped[gateway], s)
+		grouped[account] = append(grouped[account], s)
 	}
-	for gateway, batch := range grouped {
-		got, err := gateway.Submit(ctx, batch)
+	for account, batch := range grouped {
+		got, err := r.submitAccount(ctx, account, batch)
 		if err != nil {
 			return nil, err
 		}
 		receipts = append(receipts, got...)
 	}
 	return receipts, nil
+}
+
+// submitAccount sends one account's share of a batch. A gateway that sends one
+// message per request is paced and retried here; any other is handed the
+// batch as it is.
+//
+// A message the router handed to its retry queue gets no receipt: it stays
+// queued with its hold and its outcome arrives through Late, which is what
+// every send loop already does for an SMPP message that waited for the bind.
+func (r *RCSRouter) submitAccount(ctx context.Context, account *rcsAccount,
+	batch []Submission) ([]Receipt, error) {
+
+	sender, single := account.gateway.(rcsSender)
+	if !single {
+		return account.gateway.Submit(ctx, batch)
+	}
+	const workers = 8
+
+	results := make([]*Receipt, len(batch))
+	jobs := make(chan int, len(batch))
+	for i := range batch {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range min(workers, len(batch)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				receipt, handed := r.sendWithRetry(ctx, account, sender, batch[i])
+				if !handed {
+					results[i] = &receipt
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	out := make([]Receipt, 0, len(batch))
+	for _, receipt := range results {
+		if receipt != nil {
+			out = append(out, *receipt)
+		}
+	}
+	// Without a late path a cancelled context leaves receipts that read as
+	// "carrier declined", a silent and wrong answer: the batch fails instead,
+	// as submitEach does. With one, every message not answered here is queued
+	// and will be reported, so the receipts given are the whole truth.
+	if r.Late == nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // RCSAccount is one account the router should hold: Version changes whenever
@@ -109,10 +188,10 @@ type RCSAccount struct {
 // operator whose account could not be built, which is then left out.
 func (r *RCSRouter) Sync(accounts []RCSAccount) map[string]error {
 	r.mu.RLock()
-	current, versions := r.gateways, r.versions
+	current, versions := r.accounts, r.versions
 	r.mu.RUnlock()
 
-	next := map[string]RCSGateway{}
+	next := map[string]*rcsAccount{}
 	nextVersions := map[string]string{}
 	failures := map[string]error{}
 	for _, account := range accounts {
@@ -126,10 +205,11 @@ func (r *RCSRouter) Sync(accounts []RCSAccount) map[string]error {
 			failures[carrier] = err
 			continue
 		}
-		next[carrier], nextVersions[carrier] = gateway, account.Version
+		next[carrier] = newRCSAccount(carrier, carrier, gateway)
+		nextVersions[carrier] = account.Version
 	}
 	r.mu.Lock()
-	r.gateways, r.versions = next, nextVersions
+	r.accounts, r.versions = next, nextVersions
 	r.mu.Unlock()
 	return failures
 }

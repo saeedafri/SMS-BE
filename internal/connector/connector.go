@@ -105,7 +105,19 @@ type Receipt struct {
 	Accepted   bool
 	CarrierRef string
 	ErrorCode  string
+
+	// RetryAfter is how long the carrier asked us to wait before trying again,
+	// from a throttled answer's Retry-After header. Zero when it named none.
+	// Only meaningful with ErrorCode RCSThrottled; never stored.
+	RetryAfter time.Duration
 }
+
+// RCSThrottled is the receipt code for a carrier saying "too fast": HTTP 429
+// on every RCS gateway, Jio's errCodes 9 and 28 ("Account Level TPS limit
+// Exceeded", JBM guide v2.3 PDF pp.32-33). It is not a refusal of the message:
+// the RCS router sends it again after a pause (rcs_account.go), and only a
+// message still throttled when its retry window closes is refused with it.
+const RCSThrottled = "carrier_throttled"
 
 var ErrConnectorUnavailable = errors.New("connector: unavailable")
 

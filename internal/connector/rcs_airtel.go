@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // AirtelRCS is Airtel IQ's capability API.
@@ -177,8 +178,22 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 	// 429 is the one status worth naming. Airtel allows 40 TPS per customer id
 	// by default, and a caller that cannot tell throttling from a malformed
 	// request will retry the wrong things and back off from the right ones.
+	//
+	// Two different things arrive as 429 (RCS API document v2.1): Airtel's
+	// own gateway limit, {"message":"API rate limit exceeded"} (p.66), which
+	// clears in a second and is retried; and Google's RESOURCE_EXHAUSTED
+	// passed through (p.67), "quotas associated with reputation model and
+	// business times in India" — the agent's 28-day reach cap or the
+	// 7am-10pm promotional window, which no retry within hours can clear. The
+	// second is a refusal of this message, so it is not reported as throttling.
 	if response.StatusCode == http.StatusTooManyRequests {
-		return airtelEnvelope{}, ErrRCSThrottled
+		var envelope airtelEnvelope
+		_ = json.NewDecoder(response.Body).Decode(&envelope)
+		if text := strings.ToUpper(envelope.Message); strings.Contains(text, "RESOURCE_EXHAUSTED") ||
+			strings.Contains(text, "QUOTA") {
+			return airtelEnvelope{}, airtelError{status: response.StatusCode, message: envelope.Message}
+		}
+		return airtelEnvelope{}, rcsThrottle{after: retryAfter(response.Header, time.Now())}
 	}
 
 	var envelope airtelEnvelope
@@ -380,6 +395,9 @@ func (a *AirtelRCS) submitOne(ctx context.Context, submission Submission) Receip
 
 	envelope, err := a.call(ctx, http.MethodPost,
 		"/conversation-message-acceptor/v1/rcs/message/send", nil, body)
+	if errors.Is(err, ErrRCSThrottled) {
+		return throttledReceipt(submission.MessageID, throttleWait(err))
+	}
 	if err != nil {
 		return Receipt{
 			MessageID: submission.MessageID,
@@ -411,7 +429,7 @@ func (e airtelError) Error() string {
 // screen can group by.
 func airtelSendErrorCode(err error) string {
 	if errors.Is(err, ErrRCSThrottled) {
-		return "carrier_throttled"
+		return RCSThrottled
 	}
 	var answer airtelError
 	if !errors.As(err, &answer) {
@@ -479,6 +497,8 @@ func airtelErrorCode(message string) string {
 		return "invalid_recipient"
 	case has("mandatory request parameter", "either message content or templateid"): // 1-2
 		return "platform_request_invalid"
+	case has("resource_exhausted", "quota"): // Google's agent quota, p.67
+		return "agent_quota_exhausted"
 	case has("communication blocked", "opted out"): // Google 650
 		return "recipient_opted_out"
 	case has("404 not found", "not_found", "has not launched on the user's carrier"):

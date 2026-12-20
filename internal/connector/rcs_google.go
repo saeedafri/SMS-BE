@@ -190,7 +190,7 @@ func (g *GoogleRBM) submitOne(ctx context.Context, submission Submission) Receip
 		// Not RCS-capable, or a tester who has not accepted the invite.
 		return refuse("unreachable_handset")
 	case response.StatusCode == http.StatusTooManyRequests:
-		return refuse("carrier_throttled")
+		return throttledReceipt(submission.MessageID, retryAfter(response.Header, time.Now()))
 	case response.StatusCode == http.StatusUnauthorized, response.StatusCode == http.StatusForbidden:
 		return refuse("carrier_unauthorized")
 	case response.StatusCode >= 500:

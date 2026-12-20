@@ -192,6 +192,13 @@ func (s *Server) BootRCS(ctx context.Context) string {
 	if s.RCS == nil {
 		return "rcs connections: not used, the environment names the RCS carrier"
 	}
+	// A message a carrier throttled past its caller's wait is retried by the
+	// router and settled like a late SMPP submit: through the receipt log, so
+	// an acceptance survives a restart. Set before the first account loads,
+	// so no send ever sees the router without it.
+	if s.RCS.Late == nil {
+		s.RCS.Late = s.queueLateSubmit
+	}
 	if err := s.ReloadRCSConnections(ctx); err != nil {
 		return fmt.Sprintf("rcs connections at boot: could not be read: %v", err)
 	}

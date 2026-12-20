@@ -366,8 +366,7 @@ func (v *ViRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 	defer response.Body.Close()
 
 	if response.StatusCode == http.StatusTooManyRequests {
-		return Receipt{MessageID: submission.MessageID, Accepted: false,
-			ErrorCode: "carrier_throttled"}
+		return viThrottled(submission.MessageID, response)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return Receipt{MessageID: submission.MessageID, Accepted: false,
@@ -382,6 +381,30 @@ func (v *ViRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 		Accepted:   true,
 		CarrierRef: submission.MessageID,
 	}
+}
+
+// viThrottled reads a 429 from Vi. Three limits share the status (ViRBM APIs
+// v9, PDF p.18 and pp.64-66): rate_limit is the account's TPS, a per-second
+// limit worth retrying; message_limit is the recipient's monthly cap and
+// google_rate_limit the agent's reach cap, neither of which clears within any
+// retry window we have, so both are refusals of this message.
+func viThrottled(messageID string, response *http.Response) Receipt {
+	var body struct {
+		Reason string `json:"reason"`
+		Error  struct {
+			Message string `json:"message"`
+			Status  string `json:"status"`
+		} `json:"error"`
+	}
+	_ = json.NewDecoder(response.Body).Decode(&body)
+	text := strings.ToLower(body.Reason + " " + body.Error.Message + " " + body.Error.Status)
+	switch {
+	case strings.Contains(text, "message_limit"):
+		return Receipt{MessageID: messageID, ErrorCode: "recipient_monthly_limit"}
+	case strings.Contains(text, "google_rate_limit"):
+		return Receipt{MessageID: messageID, ErrorCode: "agent_quota_exhausted"}
+	}
+	return throttledReceipt(messageID, retryAfter(response.Header, time.Now()))
 }
 
 // viSendErrorCode reads Vi's failure body far enough to separate the cases a
