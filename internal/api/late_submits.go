@@ -18,9 +18,11 @@ import (
 const lateSubmitQueue = 65_536
 
 // Late outcomes are applied in batches of up to lateSubmitBatch, or whatever
-// has gathered after lateSubmitWait.
+// has gathered after lateSubmitWait. A batch costs three round trips whatever
+// its size (Service.ApplyLateSubmits), so a larger one is more outcomes a
+// second: 2,000 keeps one refund transaction and one writer request modest.
 const (
-	lateSubmitBatch = 500
+	lateSubmitBatch = 2_000
 	lateSubmitWait  = 20 * time.Millisecond
 	// lateApplyTimeout bounds one attempt at one batch. Each attempt gets its
 	// own: one deadline used to cover a whole batch of 500 applied 64 at a

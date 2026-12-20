@@ -951,6 +951,15 @@ func (s *Service) release(ctx context.Context, identity store.Identity,
 func (s *Service) record(ctx context.Context, identity store.Identity,
 	record store.MessageRecord, from, to, errorCode string) error {
 
+	return store.WriteMessages(ctx, s.Writer, s.ClickHouse,
+		messageWrite(identity, record, from, to, errorCode))
+}
+
+// messageWrite is one message's row, its transition event and its rollup, as
+// record writes them.
+func messageWrite(identity store.Identity, record store.MessageRecord,
+	from, to, errorCode string) store.MessageWrite {
+
 	record.TenantID = identity.TenantID
 	if record.FraudFlag == "" {
 		record.FraudFlag = "none"
@@ -961,7 +970,7 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 	}
 	// Rollups are permanent while raw rows age out, so they are written on the
 	// same path rather than derived later from data that may be gone.
-	return store.WriteMessages(ctx, s.Writer, s.ClickHouse, store.MessageWrite{
+	return store.MessageWrite{
 		Records: []store.MessageRecord{record},
 		Refs:    refsFor([]store.MessageRecord{record}),
 		Events: []store.MessageEvent{{
@@ -974,7 +983,17 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 			MessageCount: 1, SegmentCount: uint64(record.Segments),
 			CostMinor: record.CostMinor, Currency: record.Currency,
 		}},
-	})
+	}
+}
+
+// appendWrite adds b's rows to a's, so many messages go to the writer as one
+// request.
+func appendWrite(a, b store.MessageWrite) store.MessageWrite {
+	a.Records = append(a.Records, b.Records...)
+	a.Events = append(a.Events, b.Events...)
+	a.Rollups = append(a.Rollups, b.Rollups...)
+	a.Refs = append(a.Refs, b.Refs...)
+	return a
 }
 
 // carrierTemplateStatusFor returns the carrier's verdict on a template, and
