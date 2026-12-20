@@ -489,15 +489,42 @@ func (b *SMPPBind) Health(context.Context) Health {
 // A message that never left the wait for a window slot or a token gets no
 // receipt at all: nothing reached the operator, so there is nothing to say yet.
 // It is sent when the bind has room, and its outcome arrives through LateSubmit.
+//
+// The PDUs are built here, before the fan-out, and the fan-out is a pool of
+// window-size workers rather than a goroutine per message. In the 21k msg/s
+// profile (code-fixes.md #4) building inside a fresh goroutine per message cost
+// 4.2% of API CPU, almost all of it runtime.newstack/copystack: gosmpp's GSM
+// encoder grew every new 8 KB stack. No more than WindowSize submits can be on
+// the wire at once anyway, so WindowSize workers keep the window as full as a
+// goroutine per message did; window, bulk reservation and TPS are still taken
+// per segment in exchange, unchanged.
 func (b *SMPPBind) Submit(ctx context.Context, submissions []Submission) ([]Receipt, error) {
 	receipts := make([]*Receipt, len(submissions))
-	var wg sync.WaitGroup
+	parts := make([][]*pdu.SubmitSM, len(submissions))
+	encoder := newSMPPEncoder(b.config.Protocol)
 	for i := range submissions {
+		var err error
+		if parts[i], err = encoder.parts(submissions[i]); err != nil {
+			parts[i] = nil
+		}
+	}
+
+	jobs := make(chan int, len(submissions))
+	for i := range submissions {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range min(len(submissions), max(b.config.WindowSize, 1)) {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
-			receipts[i] = b.submitOne(ctx, submissions[i])
-		}(i)
+			// Every job is taken even after ctx ends: a message still queued
+			// here must reach sendLater exactly as a waiting one does.
+			for i := range jobs {
+				receipts[i] = b.submitOne(ctx, submissions[i], parts[i])
+			}
+		}()
 	}
 	wg.Wait()
 	out := make([]Receipt, 0, len(submissions))
@@ -514,8 +541,8 @@ func (b *SMPPBind) Submit(ctx context.Context, submissions []Submission) ([]Rece
 var smppClock = time.Now
 
 // submitOne returns nil when the message never reached the operator and has
-// been handed to sendLater.
-func (b *SMPPBind) submitOne(ctx context.Context, s Submission) *Receipt {
+// been handed to sendLater. parts is nil when the body could not be encoded.
+func (b *SMPPBind) submitOne(ctx context.Context, s Submission, parts []*pdu.SubmitSM) *Receipt {
 	receipt := &Receipt{MessageID: s.MessageID}
 	// The gate ran at fan-out, while the window was open. A message reaching
 	// the operator after it closed is dropped by DLT scrubbing after we charged
@@ -524,8 +551,7 @@ func (b *SMPPBind) submitOne(ctx context.Context, s Submission) *Receipt {
 		receipt.ErrorCode = "OUTSIDE_PROMOTIONAL_WINDOW"
 		return receipt
 	}
-	parts, err := smppParts(s, b.config.Protocol)
-	if err != nil {
+	if parts == nil {
 		receipt.ErrorCode = "ENCODING"
 		return receipt
 	}
@@ -696,11 +722,105 @@ func (b *SMPPBind) exchangeThrottled(ctx context.Context, part *pdu.SubmitSM, s 
 // The split is billing's, not the library's: what an operator receives must be
 // what the customer was charged for.
 func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
-	texts, gsm7 := billing.Segments(s.Body)
-	encoding := data.Encoding(data.UCS2)
-	if gsm7 {
-		encoding = data.GSM7BIT
+	return newSMPPEncoder(protocol).parts(s)
+}
+
+// smppEncoder builds the PDUs of one Submit call and remembers, per distinct
+// body, billing's split and the encoded bytes of each segment.
+//
+// A campaign page sends one body to up to 500 numbers. Splitting and encoding
+// it again for each was 7.3% of API CPU in the 21k msg/s profile
+// (rea-findings.md: smppParts, almost all in x/text transform). A personalised
+// body is simply a different key, so it is encoded on its own and can never
+// borrow another recipient's text. The memo lives for one call only: no
+// cross-tenant state, nothing to evict, bounded by the batch.
+type smppEncoder struct {
+	protocol SMPPProtocol
+	chain    []string
+	bodies   map[string]*encodedBody
+	hashes   map[string]string // DLT chain hash by entity id
+}
+
+// encodedBody is one body's segments as they go on the wire. The byte slices
+// are shared by every PDU of that body: gosmpp only reads messageData when it
+// marshals (ShortMessage.Marshal), and only GSM7BITPACKED, which Relay never
+// uses, ever writes to it.
+type encodedBody struct {
+	segments [][]byte
+	encoding data.Encoding
+	err      error
+}
+
+// smppEncoderMaxBodies caps the memo, so a batch of distinct bodies costs a
+// bounded map. Above it a body is encoded without being remembered.
+const smppEncoderMaxBodies = 1024
+
+func newSMPPEncoder(protocol SMPPProtocol) *smppEncoder {
+	return &smppEncoder{protocol: protocol, chain: protocol.chain(),
+		bodies: map[string]*encodedBody{}, hashes: map[string]string{}}
+}
+
+func (e *smppEncoder) body(text string) *encodedBody {
+	if got, ok := e.bodies[text]; ok {
+		return got
 	}
+	texts, gsm7 := billing.Segments(text)
+	body := &encodedBody{encoding: data.Encoding(data.UCS2), segments: make([][]byte, 0, len(texts))}
+	if gsm7 {
+		body.encoding = data.GSM7BIT
+	}
+	for _, segment := range texts {
+		encoded, err := body.encoding.Encode(segment)
+		if err == nil && len(encoded) > data.SM_MSG_LEN {
+			// What pdu.ShortMessage refuses; checked here because the
+			// message is now set from bytes.
+			err = errShortMessageTooLong
+		}
+		if err != nil {
+			body.err = err
+			break
+		}
+		body.segments = append(body.segments, encoded)
+	}
+	if len(e.bodies) < smppEncoderMaxBodies {
+		e.bodies[text] = body
+	}
+	return body
+}
+
+var errShortMessageTooLong = errors.New("smpp: segment longer than short_message allows")
+
+// chainHash is DLTChainHash, once per entity per call rather than once per
+// segment (a SHA-256 and a hex format each).
+func (e *smppEncoder) chainHash(entityID string) string {
+	hash, ok := e.hashes[entityID]
+	if !ok {
+		hash = DLTChainHash(entityID, e.chain)
+		e.hashes[entityID] = hash
+	}
+	return hash
+}
+
+// blankSubmitSM is pdu.NewSubmitSM's defaults, built once. NewSubmitSM
+// GSM-encodes an empty message through x/text on every call, only for us to
+// replace it (4.2% of API CPU with the stack growth it caused).
+var blankSubmitSM = *pdu.NewSubmitSM().(*pdu.SubmitSM)
+
+// newSubmitSM is a copy of blankSubmitSM with its own TLV map: the copy would
+// otherwise share the blank's, and every message would write into it.
+func newSubmitSM() *pdu.SubmitSM {
+	part := blankSubmitSM
+	part.OptionalParameters = make(map[pdu.Tag]pdu.Field, 3)
+	part.Message = pdu.ShortMessage{}
+	return &part
+}
+
+func (e *smppEncoder) parts(s Submission) ([]*pdu.SubmitSM, error) {
+	body := e.body(s.Body)
+	if body.err != nil {
+		return nil, body.err
+	}
+	protocol := e.protocol
 	source, err := pdu.NewAddressWithTonNpiAddr(protocol.SourceTon, protocol.SourceNpi, s.Sender)
 	if err != nil {
 		return nil, err
@@ -710,28 +830,20 @@ func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
 	if err != nil {
 		return nil, err
 	}
+	hash := e.chainHash(s.DLTEntityID)
 
+	count := len(body.segments)
 	reference := byte(time.Now().UnixNano())
-	parts := make([]*pdu.SubmitSM, 0, len(texts))
-	for i, text := range texts {
-		part := pdu.NewSubmitSM().(*pdu.SubmitSM)
+	parts := make([]*pdu.SubmitSM, 0, count)
+	for i, encoded := range body.segments {
+		part := newSubmitSM()
 		part.SourceAddr = source
 		part.DestAddr = dest
-		if len(texts) == 1 {
-			message, err := pdu.NewShortMessageWithEncoding(text, encoding)
-			if err != nil {
-				return nil, err
-			}
-			part.Message = message
-		} else {
-			encoded, err := encoding.Encode(text)
-			if err != nil {
-				return nil, err
-			}
-			if err := part.Message.SetMessageDataWithEncoding(encoded, encoding); err != nil {
-				return nil, err
-			}
-			part.Message.SetUDH(pdu.UDH{pdu.NewIEConcatMessage(byte(len(texts)), byte(i+1), reference)})
+		if err := part.Message.SetMessageDataWithEncoding(encoded, body.encoding); err != nil {
+			return nil, err
+		}
+		if count > 1 {
+			part.Message.SetUDH(pdu.UDH{pdu.NewIEConcatMessage(byte(count), byte(i+1), reference)})
 			part.EsmClass = 0x40 // UDH present
 		}
 		part.RegisteredDelivery = protocol.RegisteredDelivery
@@ -741,7 +853,7 @@ func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
 		if s.DLTTemplateID != "" {
 			part.RegisterOptionalParam(pdu.Field{Tag: protocol.TemplateTag, Data: []byte(s.DLTTemplateID)})
 		}
-		if hash := DLTChainHash(s.DLTEntityID, protocol.chain()); hash != "" {
+		if hash != "" {
 			part.RegisterOptionalParam(pdu.Field{Tag: protocol.ChainTag, Data: []byte(hash)})
 		}
 		parts = append(parts, part)
