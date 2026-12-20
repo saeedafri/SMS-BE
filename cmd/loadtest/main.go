@@ -1,13 +1,19 @@
-// Command loadtest sends one campaign end to end through the local
-// production-like stack (scripts/local-stack.sh) to a fake operator SMSC on this
-// Mac, and reports throughput, container load and storage per message.
+// Command loadtest sends one campaign per tenant end to end through the local
+// production-like stack (scripts/local-stack.sh) to a fake carrier on this Mac,
+// and reports throughput, container load and storage per message.
 //
 //	go run ./cmd/loadtest --n 100000 --operator-tps 1000 --out /tmp/run.json
+//	go run ./cmd/loadtest --channel rcs --n 100000 --tenants 10 --rcs-resp-delay 50ms
 //
-// Host-side URLs come from deploy/local/test.env. It refuses to run unless every
-// URL is on localhost and the API, Postgres and ClickHouse ports are the
-// relay-local containers'. The load-test tenant is dropped afterwards unless
-// --keep is given; the operator account loadtest-ops@relay.test stays.
+// SMS goes over SMPP to a fake operator SMSC. RCS goes to a fake Trustsignal
+// HTTP API (rcs.go), which posts a delivery webhook, and a read webhook for
+// --read-pct of them, back to the API's public carrier webhook route.
+//
+// Host-side URLs come from deploy/local/test.env, and the API's own secrets
+// (webhook token, connection key) from deploy/local/api.env. It refuses to run
+// unless every URL is on localhost and the API, Postgres and ClickHouse ports
+// are the relay-local containers'. The load-test tenant is dropped afterwards
+// unless --keep is given; the operator account loadtest-ops@relay.test stays.
 package main
 
 import (
@@ -32,32 +38,132 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/saeedafri/sms-be/internal/platform/secrets"
 )
 
 const apiContainer = "relay-local-api"
 
 var containers = []string{apiContainer, "relay-local-postgres", "relay-local-clickhouse", "relay-local-redis"}
 
+// options is one run's configuration, from the flags.
+type options struct {
+	channel        string // SMS or RCS
+	apiURL         string
+	n, tenantCount int
+	dlrDelay       time.Duration
+	dlrFailPct     float64
+	timeout        time.Duration
+	keep           bool
+	apiEnv         map[string]string
+	pprofURL       string
+	profileDir     string
+	profileAt      []time.Duration
+	profileCPU     time.Duration
+
+	// SMS
+	listen, smscHost string
+	operatorTPS      int
+	respDelay        time.Duration
+	plan             bindPlan
+
+	// RCS
+	rcsListen, rcsHost string
+	rcsRespDelay       time.Duration
+	rcsFailPct         float64
+	readPct            float64
+	readDelay          time.Duration
+	webhookWorkers     int
+	webhookRate        int
+}
+
+// carrierSide is the fake carrier a run sends to: the SMSC for SMS, the
+// Trustsignal API for RCS.
+type carrierSide interface {
+	accepts() int64             // messages it took
+	failures() int64            // of those, reported undelivered
+	window() (int64, int64)     // unix nanos of the first and last one taken
+	drained() bool              // every receipt sent and answered
+	line() string               // progress
+	counters() map[string]int64 // for the report
+}
+
+func (o *operator) accepts() int64         { return o.submits.Load() }
+func (o *operator) failures() int64        { return o.undelivered.Load() }
+func (o *operator) window() (int64, int64) { return o.first.Load(), o.last.Load() }
+func (o *operator) drained() bool          { return o.dlrAcks.Load() >= o.submits.Load() }
+func (o *operator) line() string {
+	return fmt.Sprintf("submits=%d throttled=%d dlrs=%d acks=%d",
+		o.submits.Load(), o.throttles.Load(), o.dlrs.Load(), o.dlrAcks.Load())
+}
+func (o *operator) counters() map[string]int64 {
+	return map[string]int64{"binds": o.binds.Load(), "submits": o.submits.Load(),
+		"throttled": o.throttles.Load(), "dlrsSent": o.dlrs.Load(), "undelivered": o.undelivered.Load(),
+		"dlrAcks": o.dlrAcks.Load(), "dlrsResent": o.resent.Load()}
+}
+
 func main() {
+	channel := flag.String("channel", "sms", "sms (SMPP to a fake SMSC) or rcs (HTTP to a fake Trustsignal)")
 	n := flag.Int("n", 1000, "recipients per tenant")
 	tenantCount := flag.Int("tenants", 1, "tenants, each launching one campaign of n at the same moment")
-	operatorTPS := flag.Int("operator-tps", 500, "submits a second the fake operator accepts; above it ESME_RTHROTTLED")
-	dlrDelay := flag.Duration("dlr-delay", 2*time.Second, "delay before each delivery receipt")
-	respDelay := flag.Duration("resp-delay", 0, "operator's delay before each submit_sm_resp (a real one takes 20-80ms)")
-	dlrFailPct := flag.Float64("dlr-fail-pct", 0, "percent of receipts that are UNDELIV")
-	maxTPS := flag.Int("max-tps", 0, "max_tps per bind on the connection (default operator-tps / binds)")
-	window := flag.Int("window", 100, "window size per bind")
-	binds := flag.Int("binds", 1, "parallel binds (one connection each)")
-	listen := flag.String("listen", "0.0.0.0:2775", "fake SMSC listen address")
-	smscHost := flag.String("smsc-host", "host.docker.internal", "fake SMSC host as the API container reaches it")
+	operatorTPS := flag.Int("operator-tps", 500, "sms: submits a second the fake operator accepts; above it ESME_RTHROTTLED")
+	dlrDelay := flag.Duration("dlr-delay", 2*time.Second, "delay before each delivery receipt (rcs: delivery webhook)")
+	respDelay := flag.Duration("resp-delay", 0, "sms: operator's delay before each submit_sm_resp (a real one takes 20-80ms)")
+	dlrFailPct := flag.Float64("dlr-fail-pct", 0, "percent of receipts that are UNDELIV (rcs: webhook status failed)")
+	maxTPS := flag.Int("max-tps", 0, "sms: max_tps per bind on the connection (default operator-tps / binds)")
+	window := flag.Int("window", 100, "sms: window size per bind")
+	binds := flag.Int("binds", 1, "sms: parallel binds (one connection each)")
+	listen := flag.String("listen", "0.0.0.0:2775", "sms: fake SMSC listen address")
+	smscHost := flag.String("smsc-host", "host.docker.internal", "fake carrier host as the API container reaches it")
+	rcsListen := flag.String("rcs-listen", "0.0.0.0:9090", "rcs: fake Trustsignal listen address")
+	rcsRespDelay := flag.Duration("rcs-resp-delay", 50*time.Millisecond, "rcs: fake Trustsignal's delay before answering a send")
+	rcsFailPct := flag.Float64("rcs-fail-pct", 0, "rcs: percent of sends refused in the reply (success:false)")
+	readPct := flag.Float64("read-pct", 100, "rcs: percent of delivered messages that also get a read webhook")
+	readDelay := flag.Duration("read-delay", time.Second, "rcs: delay from the delivery webhook to the read webhook")
+	webhookWorkers := flag.Int("webhook-concurrency", 512, "rcs: webhooks in flight to the API at once")
+	webhookRate := flag.Int("webhook-rate", 0, "rcs: cap on webhooks a second (0: as fast as the workers go)")
 	apiURL := flag.String("api", "http://127.0.0.1:8080", "control API")
 	envFile := flag.String("env", "deploy/local/test.env", "host-side URLs of the local stack")
+	apiEnvFile := flag.String("api-env", "deploy/local/api.env", "the API container's env file (webhook token, connection key)")
+	pprofURL := flag.String("pprof", "http://127.0.0.1:6060", "the API's pprof listener")
+	profileAt := flag.String("profile-at", "", "offsets after launch to capture the API's CPU profile and goroutines, e.g. 60s,240s")
+	profileCPU := flag.Duration("profile-cpu", 30*time.Second, "length of each CPU profile")
+	profileDir := flag.String("profile-dir", "", "where profiles go (default: beside --out)")
 	out := flag.String("out", "", "write the report as JSON here")
 	timeout := flag.Duration("timeout", 45*time.Minute, "give up waiting for the campaign to settle")
 	keep := flag.Bool("keep", false, "keep the load-test tenant's rows")
 	flag.Parse()
 	if *maxTPS == 0 {
 		*maxTPS = max(*operatorTPS / *binds, 1)
+	}
+	o := options{channel: strings.ToUpper(*channel), apiURL: *apiURL, n: *n, tenantCount: *tenantCount,
+		dlrDelay: *dlrDelay, dlrFailPct: *dlrFailPct, timeout: *timeout, keep: *keep,
+		pprofURL: *pprofURL, profileCPU: *profileCPU, profileDir: *profileDir,
+		listen: *listen, smscHost: *smscHost, operatorTPS: *operatorTPS, respDelay: *respDelay,
+		plan:      bindPlan{host: *smscHost, binds: *binds, tps: *maxTPS, window: *window},
+		rcsListen: *rcsListen, rcsHost: *smscHost, rcsRespDelay: *rcsRespDelay, rcsFailPct: *rcsFailPct,
+		readPct: *readPct, readDelay: *readDelay, webhookWorkers: max(*webhookWorkers, 1), webhookRate: *webhookRate}
+	if o.channel != "SMS" && o.channel != "RCS" {
+		log.Fatalf("--channel %q: want sms or rcs", *channel)
+	}
+	if o.channel == "RCS" && *apiSends > 0 {
+		log.Fatal("--api-sends measures the SMPP path; it has no rcs mode")
+	}
+	for _, offset := range strings.Split(*profileAt, ",") {
+		if offset = strings.TrimSpace(offset); offset == "" {
+			continue
+		}
+		d, err := time.ParseDuration(offset)
+		if err != nil {
+			log.Fatalf("--profile-at %q: %v", offset, err)
+		}
+		o.profileAt = append(o.profileAt, d)
+	}
+	if o.profileDir == "" {
+		o.profileDir = "."
+		if *out != "" {
+			o.profileDir = strings.TrimSuffix(*out, filepath.Ext(*out)) + "-profiles"
+		}
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
 		home, _ := os.UserHomeDir()
@@ -67,6 +173,11 @@ func main() {
 	env, err := readEnv(*envFile)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if o.channel == "RCS" {
+		if o.apiEnv, err = readEnv(*apiEnvFile); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if err := checkLocal(*apiURL, env["DATABASE_ADMIN_URL"], env["CLICKHOUSE_URL"]); err != nil {
 		log.Fatalf("refusing to run: %v", err)
@@ -83,11 +194,21 @@ func main() {
 		log.Fatal(err)
 	}
 
-	r := report{N: *n, Config: map[string]any{"operatorTps": *operatorTPS, "dlrDelay": dlrDelay.String(),
-		"dlrFailPct": *dlrFailPct, "respDelay": respDelay.String(), "maxTpsPerBind": *maxTPS, "window": *window, "binds": *binds,
-		"batchSize": 500, "tenants": *tenantCount, "smsc": *smscHost + ":" + portOf(*listen)}}
-	if err := run(ctx, &r, admin, ch, *apiURL, *listen, *smscHost, *operatorTPS, *dlrDelay, *respDelay, *dlrFailPct,
-		bindPlan{host: *smscHost, binds: *binds, tps: *maxTPS, window: *window}, *timeout, *keep, *tenantCount); err != nil {
+	r := report{N: *n, Channel: o.channel, Config: map[string]any{"dlrDelay": dlrDelay.String(),
+		"dlrFailPct": *dlrFailPct, "batchSize": 500, "tenants": *tenantCount}}
+	if o.channel == "SMS" {
+		for k, v := range map[string]any{"operatorTps": *operatorTPS, "respDelay": respDelay.String(),
+			"maxTpsPerBind": *maxTPS, "window": *window, "binds": *binds, "smsc": *smscHost + ":" + portOf(*listen)} {
+			r.Config[k] = v
+		}
+	} else {
+		for k, v := range map[string]any{"rcsRespDelay": rcsRespDelay.String(), "rcsFailPct": *rcsFailPct,
+			"readPct": *readPct, "readDelay": readDelay.String(), "webhookConcurrency": o.webhookWorkers,
+			"webhookRate": *webhookRate, "trustsignal": *smscHost + ":" + portOf(*rcsListen)} {
+			r.Config[k] = v
+		}
+	}
+	if err := run(ctx, &r, admin, ch, o); err != nil {
 		r.Errors = append(r.Errors, err.Error())
 		log.Print(err)
 	}
@@ -103,51 +224,108 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, apiURL, listen, smscHost string,
-	operatorTPS int, dlrDelay, respDelay time.Duration, dlrFailPct float64, plan bindPlan, timeout time.Duration, keep bool, tenantCount int) error {
+// startCarrier starts the fake carrier and points the API at it. ready waits
+// until the API is using it; stop undoes the configuration.
+func startCarrier(ctx context.Context, o options, operator client, admin *pgxpool.Pool) (
+	side carrierSide, smsc *operator, rcs *trustsignal, ready func() error, stop func() error, err error) {
 
-	smsc, listener, err := startOperator(listen, operatorTPS, dlrDelay, respDelay, dlrFailPct)
-	if err != nil {
-		return err
+	if o.channel == "SMS" {
+		smsc, listener, err := startOperator(o.listen, o.operatorTPS, o.dlrDelay, o.respDelay, o.dlrFailPct)
+		if err != nil {
+			return nil, nil, nil, nil, nil, err
+		}
+		plan := o.plan
+		plan.port, _ = strconv.Atoi(portOf(o.listen))
+		plan.prefix = fmt.Sprintf("loadtest-%d-", time.Now().UnixNano())
+		route, connections, err := openRoute(operator, plan)
+		stop = func() error { defer listener.Close(); return closeRoute(operator, route, connections) }
+		ready = func() error {
+			// The API binds active connections on its once-a-minute reload. A
+			// bind left over from an earlier run can reconnect first, so only
+			// this run's count.
+			bindBy := time.Now().Add(90 * time.Second)
+			for smsc.boundAs(plan.prefix) < plan.binds {
+				if time.Now().After(bindBy) {
+					return fmt.Errorf("the API did not bind to the fake SMSC at %s:%d within 90s", plan.host, plan.port)
+				}
+				time.Sleep(time.Second)
+			}
+			return nil
+		}
+		return smsc, smsc, nil, ready, stop, err
 	}
-	defer listener.Close()
-	plan.port, _ = strconv.Atoi(portOf(listen))
 
+	token, keyB64 := o.apiEnv["RCS_WEBHOOK_TOKEN"], o.apiEnv["CONNECTION_ENCRYPTION_KEY"]
+	if token == "" || keyB64 == "" {
+		return nil, nil, nil, nil, nil, errors.New("the API env file has no RCS_WEBHOOK_TOKEN or CONNECTION_ENCRYPTION_KEY")
+	}
+	box, err := secrets.NewBox(keyB64)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	hookURL := strings.TrimRight(o.apiURL, "/") + "/v1/carrier-webhooks/rcs/trustsignal/" + token
+	rcs = &trustsignal{apiKey: fmt.Sprintf("lt-key-%d", time.Now().UnixNano()), respDelay: o.rcsRespDelay,
+		dlrDelay: o.dlrDelay, readDelay: o.readDelay, failPct: o.rcsFailPct, undeliveredPct: o.dlrFailPct,
+		readPct: o.readPct, hook: newWebhookPoster(hookURL, o.webhookWorkers, o.webhookRate)}
+	server, err := startTrustsignal(o.rcsListen, rcs)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	environment := o.apiEnv["SMPP_ENVIRONMENT"]
+	if environment == "" {
+		environment = "live"
+	}
+	baseURL := "http://" + net.JoinHostPort(o.rcsHost, portOf(o.rcsListen))
+	account, err := openRCS(ctx, operator, admin, box, baseURL, rcs.apiKey, environment)
+	stop = func() error { defer server.Close(); return closeRCS(ctx, operator, admin, account) }
+	ready = func() error { return waitRCS(ctx, admin, account, 90*time.Second) }
+	return rcs, nil, rcs, ready, stop, err
+}
+
+func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, o options) error {
 	// Enough idle connections that a burst reuses them: Go's default keeps two
 	// per host, and every request past those opened a new connection, which
 	// measured the connection setup rather than the API.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConns, transport.MaxIdleConnsPerHost = 1024, 1024
-	api := client{base: apiURL, http: &http.Client{Timeout: 30 * time.Second, Transport: transport}}
+	api := client{base: o.apiURL, http: &http.Client{Timeout: 30 * time.Second, Transport: transport}}
 	operator, err := operatorLogin(api)
 	if err != nil {
 		return err
 	}
 	r.Sizes = map[string]sizes{"start": measure(ctx, admin, ch)}
 
-	ts := make([]tenant, tenantCount)
+	// The carrier first: an RCS agent can only be created in a country with an
+	// RCS route, and SMPP binds connect while the contacts load.
+	side, smsc, rcs, ready, stopCarrier, err := startCarrier(ctx, o, operator, admin)
+	if stopCarrier != nil {
+		defer func() {
+			if err := stopCarrier(); err != nil {
+				r.Errors = append(r.Errors, "close route: "+err.Error())
+			}
+		}()
+	}
+	if err != nil {
+		return err
+	}
+
+	ts := make([]tenant, o.tenantCount)
 	for i := range ts {
-		t, err := provision(ctx, api, admin, r.N)
+		t, err := provision(ctx, api, admin, r.N, o.channel)
+		ts[i] = t
+		if t.ID != "" {
+			r.Tenants = append(r.Tenants, t.ID)
+		}
 		if err != nil {
+			ts = ts[:i+1]
+			if !o.keep {
+				defer dropAll(ctx, r, admin, ch, ts)
+			}
 			return err
 		}
-		ts[i] = t
-		r.Tenants = append(r.Tenants, t.ID)
 	}
-	if !keep {
-		defer func() {
-			for _, t := range ts {
-				if err := dropTenant(ctx, admin, t); err != nil {
-					r.Errors = append(r.Errors, "drop tenant: "+err.Error())
-					return
-				}
-			}
-			if err := truncateClickHouse(ch); err != nil {
-				r.Errors = append(r.Errors, "truncate clickhouse: "+err.Error())
-				return
-			}
-			r.Dropped = true
-		}()
+	if !o.keep {
+		defer dropAll(ctx, r, admin, ch, ts)
 	}
 	seedStart := time.Now()
 	var seed sync.WaitGroup
@@ -162,24 +340,8 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 	}
 	r.SeedSeconds = time.Since(seedStart).Seconds()
 
-	plan.prefix = fmt.Sprintf("loadtest-%d-", time.Now().UnixNano())
-	route, connections, err := openRoute(operator, plan)
-	defer func() {
-		if err := closeRoute(operator, route, connections); err != nil {
-			r.Errors = append(r.Errors, "close route: "+err.Error())
-		}
-	}()
-	if err != nil {
+	if err := ready(); err != nil {
 		return err
-	}
-	// The API binds active connections on its once-a-minute reload. A bind left
-	// over from an earlier run can reconnect first, so only this run's count.
-	bindBy := time.Now().Add(90 * time.Second)
-	for smsc.boundAs(plan.prefix) < plan.binds {
-		if time.Now().After(bindBy) {
-			return fmt.Errorf("the API did not bind to the fake SMSC at %s:%d within 90s", smscHost, plan.port)
-		}
-		time.Sleep(time.Second)
 	}
 	r.Sizes["seeded"] = measure(ctx, admin, ch)
 	before := make([]int64, len(ts))
@@ -194,6 +356,11 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 
 	sample := startSampling()
 	start := time.Now()
+	profiling, stopProfiling := context.WithCancel(ctx)
+	defer stopProfiling()
+	if len(o.profileAt) > 0 {
+		go profiler(profiling, o.pprofURL, o.profileDir, o.profileAt, o.profileCPU)
+	}
 	current := make([]campaign, len(ts))
 	launchErrs := make([]error, len(ts))
 	var launches sync.WaitGroup
@@ -202,10 +369,10 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 		go func() {
 			defer launches.Done()
 			long := t.api
-			long.http = &http.Client{Timeout: timeout}
+			long.http = &http.Client{Timeout: o.timeout}
 			var c campaign
 			launchErrs[i] = long.call("POST", "/v1/campaigns", map[string]any{"name": "Load test " + start.Format(time.RFC3339),
-				"channel": "SMS", "country": "IN", "listId": t.List, "senderId": t.Sender, "templateId": t.Template}, &c)
+				"channel": o.channel, "country": "IN", "listId": t.List, "senderId": t.Sender, "templateId": t.Template}, &c)
 			current[i].ID = c.ID // the poll below fills the rest
 		}()
 	}
@@ -216,7 +383,7 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, api
 	lastChange, lastSettled := time.Now(), -1
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
-	deadline := time.After(timeout)
+	deadline := time.After(o.timeout)
 	ids := func() bool {
 		for _, c := range current {
 			if c.ID == "" {
@@ -236,7 +403,7 @@ wait:
 				return fmt.Errorf("launch: %w", err)
 			}
 		case <-deadline:
-			r.Errors = append(r.Errors, fmt.Sprintf("timed out after %s", timeout))
+			r.Errors = append(r.Errors, fmt.Sprintf("timed out after %s", o.timeout))
 			break wait
 		case <-tick.C:
 		}
@@ -264,30 +431,34 @@ wait:
 		}
 		k := total.Counts
 		settled := k.Delivered + k.Failed + k.Rejected + k.Read
-		fmt.Printf("%6.0fs submits=%d throttled=%d dlrs=%d acks=%d | done %d/%d queued=%d sent=%d delivered=%d failed=%d rejected=%d\n",
-			time.Since(start).Seconds(), smsc.submits.Load(), smsc.throttles.Load(), smsc.dlrs.Load(),
-			smsc.dlrAcks.Load(), finished, len(ts), k.Queued, k.Sent, k.Delivered, k.Failed, k.Rejected)
+		fmt.Printf("%6.0fs %s | done %d/%d queued=%d sent=%d delivered=%d failed=%d rejected=%d\n",
+			time.Since(start).Seconds(), side.line(), finished, len(ts), k.Queued, k.Sent, k.Delivered, k.Failed, k.Rejected)
 		if settled != lastSettled {
 			lastSettled, lastChange = settled, time.Now()
 		}
-		if ids() && finished == len(ts) {
+		// Done when every campaign has settled and the carrier owes nothing
+		// more: an RCS read webhook still in flight changes no count but is
+		// still load the run has to measure.
+		if ids() && finished == len(ts) && side.drained() {
 			settledAt = time.Now()
 			break
 		}
 		// Every receipt was sent and acknowledged and the counts stopped moving:
 		// whatever is still unsettled never will be.
-		if ids() && smsc.dlrAcks.Load() >= smsc.submits.Load() && time.Since(lastChange) > time.Minute {
+		if ids() && side.drained() && time.Since(lastChange) > time.Minute {
 			r.Errors = append(r.Errors, fmt.Sprintf("stalled: %d messages still 'sent' a minute after the last receipt was acknowledged", k.Sent))
 			break
 		}
 	}
+	stopProfiling()
 	r.Containers, r.Postgres = sample.stop()
 	r.Sizes["after"] = measure(ctx, admin, ch)
 
 	r.Campaigns = current
-	r.Operator = map[string]int64{"binds": smsc.binds.Load(), "submits": smsc.submits.Load(),
-		"throttled": smsc.throttles.Load(), "dlrsSent": smsc.dlrs.Load(), "undelivered": smsc.undelivered.Load(),
-		"dlrAcks": smsc.dlrAcks.Load(), "dlrsResent": smsc.resent.Load()}
+	r.Operator = side.counters()
+	if rcs != nil {
+		r.Webhooks = rcs.hook.summary()
+	}
 	if !launchedAt.IsZero() {
 		r.LaunchSeconds = launchedAt.Sub(start).Seconds()
 	}
@@ -299,27 +470,34 @@ wait:
 	for _, c := range current {
 		settledCount += c.Counts.Delivered + c.Counts.Failed
 	}
-	if first, last := smsc.first.Load(), smsc.last.Load(); last > first {
+	if first, last := side.window(); last > first {
 		window := time.Duration(last - first).Seconds()
-		r.SubmitRate = float64(smsc.submits.Load()) / window
-		r.SettleRate = float64(settledCount) / settledAt.Sub(time.Unix(0, first).Add(dlrDelay)).Seconds()
+		r.SubmitRate = float64(side.accepts()) / window
+		r.SettleRate = float64(settledCount) / settledAt.Sub(time.Unix(0, first).Add(o.dlrDelay)).Seconds()
+		if rcs != nil {
+			r.CarrierRequestRate = float64(rcs.requests.Load()) / window
+		}
 	}
 	r.Outcomes = outcomes(ch)
 	r.SlowClickHouse = slowClickHouse(ch, start)
 	r.Merges = merges(ch, start)
 	r.APIErrors = apiErrors(start)
 
-	var delivered, accepted int64
+	var delivered int64
+	price := pricePerMessage(o.channel)
+	r.Wallet = map[string]int64{}
 	for i, c := range current {
 		if c.ID == "" {
 			continue // never launched: no counts to check
 		}
 		k := c.Counts
 		charged := before[i] - balance(ts[i].api)
-		expected := int64(c.Recipients-k.Failed-k.Rejected) * perSegmentMinor
+		expected := int64(c.Recipients-k.Failed-k.Rejected) * price
+		r.Wallet["charged"] += charged
+		r.Wallet["expected"] += expected
 		if charged != expected {
 			r.Errors = append(r.Errors, fmt.Sprintf("tenant %d: wallet charged %d, expected %d (not failed x %d)",
-				i, charged, expected, perSegmentMinor))
+				i, charged, expected, price))
 		}
 		if k.Delivered+k.Failed+k.Rejected+k.Read != c.Recipients {
 			r.Errors = append(r.Errors, fmt.Sprintf("tenant %d: counts do not add up: delivered %d + failed %d + rejected %d != recipients %d",
@@ -327,12 +505,43 @@ wait:
 		}
 		delivered += int64(k.Delivered + k.Read)
 	}
-	accepted = smsc.submits.Load() - smsc.undelivered.Load()
-	if delivered != accepted {
-		r.Errors = append(r.Errors, fmt.Sprintf("delivered %d, but the operator accepted %d and reported %d undelivered",
-			delivered, smsc.submits.Load(), smsc.undelivered.Load()))
+	if accepted := side.accepts() - side.failures(); delivered != accepted {
+		r.Errors = append(r.Errors, fmt.Sprintf("delivered %d, but the carrier accepted %d and reported %d undelivered",
+			delivered, side.accepts(), side.failures()))
+	}
+	if rcs != nil {
+		reads := readCount(ch)
+		r.Outcomes["read_at set"] = reads
+		if int64(reads) != rcs.hook.reads.Load() {
+			r.Errors = append(r.Errors, fmt.Sprintf("%d read webhooks answered 200, but %d messages have read_at",
+				rcs.hook.reads.Load(), reads))
+		}
 	}
 	return nil
+}
+
+// dropAll deletes the run's tenants and empties the message tables.
+func dropAll(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, ts []tenant) {
+	for _, t := range ts {
+		if t.ID == "" {
+			continue
+		}
+		if err := dropTenant(ctx, admin, t); err != nil {
+			r.Errors = append(r.Errors, "drop tenant: "+err.Error())
+			return
+		}
+	}
+	if err := truncateClickHouse(ch); err != nil {
+		r.Errors = append(r.Errors, "truncate clickhouse: "+err.Error())
+		return
+	}
+	r.Dropped = true
+}
+
+func readCount(ch clickhouse) int {
+	out, _ := ch.query(`SELECT countIf(read_at IS NOT NULL) FROM messages FINAL FORMAT TSV`)
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n
 }
 
 type campaign struct {
@@ -345,38 +554,47 @@ type campaign struct {
 }
 
 type report struct {
-	N              int               `json:"n"`
-	Config         map[string]any    `json:"config"`
-	Tenants        []string          `json:"tenants"`
-	SeedSeconds    float64           `json:"seedSeconds"`
-	APILatency     map[string]any    `json:"apiLatency,omitempty"`
-	LaunchSeconds  float64           `json:"launchSeconds"`
-	WallSeconds    float64           `json:"wallSeconds"`
-	SubmitRate     float64           `json:"submitPerSecond"`
-	SettleRate     float64           `json:"settlePerSecond"`
-	Campaigns      []campaign        `json:"campaigns"`
-	Operator       map[string]int64  `json:"operator"`
-	Wallet         map[string]int64  `json:"wallet"`
-	Outcomes       map[string]int    `json:"outcomes"`
-	Containers     map[string]*usage `json:"containers"`
-	Postgres       map[string]int    `json:"postgresActive"`
-	SlowClickHouse []map[string]any  `json:"slowClickHouse"`
-	Merges         []map[string]any  `json:"clickhouseMerges"`
-	Sizes          map[string]sizes  `json:"sizes"`
-	APIErrors      map[string]int    `json:"apiErrors"`
-	Errors         []string          `json:"errors"`
-	Dropped        bool              `json:"dropped"`
+	N             int            `json:"n"`
+	Channel       string         `json:"channel"`
+	Config        map[string]any `json:"config"`
+	Tenants       []string       `json:"tenants"`
+	SeedSeconds   float64        `json:"seedSeconds"`
+	APILatency    map[string]any `json:"apiLatency,omitempty"`
+	LaunchSeconds float64        `json:"launchSeconds"`
+	WallSeconds   float64        `json:"wallSeconds"`
+	SubmitRate    float64        `json:"submitPerSecond"`
+	SettleRate    float64        `json:"settlePerSecond"`
+	// CarrierRequestRate is every send request the fake carrier saw a second,
+	// refused ones included (RCS).
+	CarrierRequestRate float64           `json:"carrierRequestsPerSecond,omitempty"`
+	Webhooks           map[string]any    `json:"webhooks,omitempty"`
+	Campaigns          []campaign        `json:"campaigns"`
+	Operator           map[string]int64  `json:"operator"`
+	Wallet             map[string]int64  `json:"wallet"`
+	Outcomes           map[string]int    `json:"outcomes"`
+	Containers         map[string]*usage `json:"containers"`
+	Postgres           map[string]int    `json:"postgresActive"`
+	SlowClickHouse     []map[string]any  `json:"slowClickHouse"`
+	Merges             []map[string]any  `json:"clickhouseMerges"`
+	Sizes              map[string]sizes  `json:"sizes"`
+	APIErrors          map[string]int    `json:"apiErrors"`
+	Errors             []string          `json:"errors"`
+	Dropped            bool              `json:"dropped"`
 }
 
 func (r report) print() {
-	fmt.Printf("\nN=%d x %d tenants  launch %.1fs  wall %.1fs  submit %.0f/s  settle %.0f/s\n",
-		r.N, len(r.Tenants), r.LaunchSeconds, r.WallSeconds, r.SubmitRate, r.SettleRate)
+	fmt.Printf("\n%s N=%d x %d tenants  launch %.1fs  wall %.1fs  submit %.0f/s  settle %.0f/s\n",
+		r.Channel, r.N, len(r.Tenants), r.LaunchSeconds, r.WallSeconds, r.SubmitRate, r.SettleRate)
+	if r.Webhooks != nil {
+		fmt.Printf("carrier requests %.0f/s  peak concurrency %d\nwebhooks %v\n",
+			r.CarrierRequestRate, r.Operator["peakConcurrency"], r.Webhooks)
+	}
 	for _, c := range r.Campaigns {
 		k := c.Counts
 		fmt.Printf("campaign %s %s: delivered %d failed %d rejected %d sent %d queued %d\n",
 			c.ID, c.Status, k.Delivered, k.Failed, k.Rejected, k.Sent, k.Queued)
 	}
-	fmt.Printf("operator %v\nwallet %v\noutcomes %v\n", r.Operator, r.Wallet, r.Outcomes)
+	fmt.Printf("carrier %v\nwallet %v\noutcomes %v\n", r.Operator, r.Wallet, r.Outcomes)
 	for _, name := range containers {
 		if u := r.Containers[name]; u != nil {
 			fmt.Printf("%-24s cpu avg %5.1f%% peak %5.1f%%  mem avg %6.0fMiB peak %6.0fMiB\n",
@@ -613,7 +831,13 @@ func apiErrors(since time.Time) map[string]int {
 			Msg   string `json:"msg"`
 			Error string `json:"error"`
 		}
-		if json.Unmarshal([]byte(line), &entry) != nil || (entry.Level != "ERROR" && entry.Level != "WARN") {
+		if json.Unmarshal([]byte(line), &entry) != nil {
+			continue
+		}
+		// A webhook for a reference the API cannot find is logged at INFO,
+		// and in a load test it means a receipt was lost.
+		unmatched := entry.Level == "INFO" && strings.Contains(entry.Msg, "message we did not send")
+		if entry.Level != "ERROR" && entry.Level != "WARN" && !unmatched {
 			continue
 		}
 		key := entry.Level + " " + entry.Msg
