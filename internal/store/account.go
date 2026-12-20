@@ -146,11 +146,20 @@ func SetPassword(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, hash
 // StageMfaSecret stores the secret without enabling MFA. Enrolment is not
 // complete until a code proves the user actually scanned it — enabling on
 // enroll would lock out anyone who abandoned the flow halfway.
+//
+// Refused with ErrMfaAlreadyEnabled while MFA is on: see
+// StageOperatorMfaSecret for the session-theft takeover this closes. It also
+// stops a user who reopens "set up 2FA" and walks away from silently turning
+// their second factor off.
 func StageMfaSecret(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, secret string) error {
-	if _, err := pool.Exec(ctx,
-		`UPDATE users SET mfa_secret = $1, mfa_enabled = false, updated_at = now()
-		 WHERE id = $2`, secret, userID); err != nil {
+	tag, err := pool.Exec(ctx,
+		`UPDATE users SET mfa_secret = $1, updated_at = now()
+		 WHERE id = $2 AND NOT mfa_enabled`, secret, userID)
+	if err != nil {
 		return fmt.Errorf("store: stage mfa secret: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return refusedStage(ctx, pool, `SELECT mfa_enabled FROM users WHERE id = $1`, userID)
 	}
 	return nil
 }

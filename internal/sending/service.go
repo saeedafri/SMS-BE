@@ -116,6 +116,11 @@ type Service struct {
 	// Nil runs it inline, which is what tests and the background workers want.
 	Async func(func(context.Context))
 
+	// Idempotency stores the answer of a keyed send on its idempotency key,
+	// from the batch that sends it and from RecoverSends after a crash. Nil
+	// leaves that to the API handler alone, which is what tests and tools do.
+	Idempotency IdempotencyRecorder
+
 	// LinkBaseURL is the public origin a campaign's {{link}} is built on,
 	// LINK_BASE_URL. Empty means no link can be made, and a message that needs
 	// one is refused rather than sent without it.
@@ -260,6 +265,12 @@ type SendRequest struct {
 	// TestMode is a send made with a developer test key. It is simulated on
 	// every channel: never handed to a carrier, never billed.
 	TestMode bool
+
+	// Idempotency is the key the API claimed for this send; nil for none. The
+	// batch that sends it stores its answer on the key (Service.Idempotency),
+	// so a send that went out is answered on retry even when the request that
+	// claimed the key is gone.
+	Idempotency *IdempotencyRef
 }
 
 // storedText is the text a message row keeps: nil when there is none to show, and
@@ -295,6 +306,16 @@ func (s *Service) Send(ctx context.Context, identity store.Identity, request Sen
 	// what a deployment gets before Start is called.
 	if s.Coalescer != nil {
 		return s.Coalescer.submit(ctx, identity, request)
+	}
+	// A keyed send runs to its end whatever its caller's deadline, as a
+	// coalesced one does once a batch has taken it. Cut off between the hold
+	// and the carrier's answer, its outcome is unknown: the API must keep the
+	// key claimed, and the retry that later takes the stale claim over sends
+	// it a second time. Bounded like a batch, so the caller still hears back.
+	if request.Idempotency != nil {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), coalesceTimeout)
+		defer cancel()
+		return s.sendOne(detached, identity, request)
 	}
 	return s.sendOne(ctx, identity, request)
 }
@@ -479,7 +500,9 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	}
 
 	messageID := uuid.New()
-	now := time.Now().UTC()
+	// To the millisecond ClickHouse keeps, so the pending hold below and the
+	// row name the same created_at: the sweep finds the message by it.
+	now := time.Now().UTC().Truncate(time.Millisecond)
 	sentByKind, sentByID := identity.Sender()
 
 	if gateErr != nil {
@@ -504,17 +527,26 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	// 6. Hold the money. The hold is taken before submission so a carrier can
 	// never receive a message we have not reserved payment for. A simulated
 	// message costs nothing, so it holds nothing: the ledger has no zero row.
+	//
+	// Recorded in pending_holds with the message, and cleared once its queued
+	// row lands. A row write that failed after the hold used to keep the money
+	// for good, because the reconciler finds messages and there was none
+	// (review-sendpath-money, finding 7); the unrecorded-hold sweep now gives
+	// it back.
+	var pendingHoldID uuid.UUID
 	if cost > 0 {
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
+		held, err := store.HoldPage(ctx, s.DB, identity, store.LedgerEntry{
 			Currency: rate.Currency, Type: "charge", AmountMinor: cost,
 			Description: "Message hold " + messageID.String(),
-		}); err != nil {
+		}, store.PendingHold{MessageIDs: []uuid.UUID{messageID}, Costs: []int64{cost}, CreatedAt: now})
+		if err != nil {
 			if errors.Is(err, store.ErrInsufficientFunds) {
 				return SendResult{Status: "rejected", FailureCode: "insufficient_balance"},
 					messaging.ErrInsufficientFunds
 			}
 			return SendResult{}, err
 		}
+		pendingHoldID = held.ID
 	}
 
 	// 7. Pick the path, record as queued, then submit.
@@ -537,6 +569,9 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 		RenderedText: storedText(sentText, request.OneTimeCode), Simulated: simulated,
 	}, "", string(messaging.StateQueued), ""); err != nil {
 		return SendResult{}, err
+	}
+	if pendingHoldID != uuid.Nil {
+		s.clearPendingHolds(ctx, []pendingHold{{tenantID: identity.TenantID, id: pendingHoldID}})
 	}
 
 	carrierTemplateID := ""

@@ -111,6 +111,12 @@ func (s *Server) OperatorEnrollMfa(ctx context.Context, _ gen.OperatorEnrollMfaR
 		return gen.OperatorEnrollMfa401JSONResponse(
 			errorBody(codeUnauthenticated, "Sign in to the operator console.")), nil
 	}
+	// Checked before a secret is minted, and again atomically by the store.
+	if state, err := store.LoadOperatorForMfa(ctx, s.DB, operator.OperatorID); err != nil {
+		return nil, err
+	} else if state.Enabled {
+		return mfaAlreadyEnabled{}, nil
+	}
 	secret, otpauthURI, err := auth.NewTOTPSecret(operator.Email, s.devSecretFor(operator.Email))
 	if err != nil {
 		return nil, err
@@ -126,7 +132,9 @@ func (s *Server) OperatorEnrollMfa(ctx context.Context, _ gen.OperatorEnrollMfaR
 	if err != nil {
 		return nil, err
 	}
-	if err := store.StageOperatorMfaSecret(ctx, s.DB, operator.OperatorID, sealed); err != nil {
+	if err := store.StageOperatorMfaSecret(ctx, s.DB, operator.OperatorID, sealed); errors.Is(err, store.ErrMfaAlreadyEnabled) {
+		return mfaAlreadyEnabled{}, nil
+	} else if err != nil {
 		return nil, err
 	}
 	return gen.OperatorEnrollMfa200JSONResponse(gen.MfaEnrollment{

@@ -374,6 +374,17 @@ func run() error {
 		logger.Warn("no CONNECTION_ENCRYPTION_KEY set — operator SMPP bind " +
 			"passwords cannot be stored, so no connection can be enabled, " +
 			"and nobody can enrol a second factor")
+		// Operator MFA is required and enrolment needs the key, so every
+		// operator not yet enrolled can reach nothing but /me: the console is
+		// locked with no message but a 500 at enrolment (review 2026-12-20,
+		// finding 6). Said as an error, with the count and the way out.
+		var unenrolled int
+		if err := pool.QueryRow(ctx,
+			`SELECT count(*) FROM operator_users WHERE NOT mfa_enabled`).Scan(&unenrolled); err == nil && unenrolled > 0 {
+			logger.Error("operator console locked: operator MFA is required but cannot be "+
+				"enrolled without CONNECTION_ENCRYPTION_KEY; set the key and restart",
+				"operators_without_mfa", unenrolled)
+		}
 	} else {
 		// TOTP secrets enrolled before they were sealed. Here rather than in a
 		// goose migration because only this process holds the key. A failure
@@ -517,6 +528,11 @@ func run() error {
 	go resilience.Supervise(ctx, "log-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.PurgeExpiredLogs)
+	// Send idempotency keys older than a day. Without it the table kept
+	// every keyed send ever made (migration 00099).
+	go resilience.Supervise(ctx, "send-key-retention", time.Hour, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		apiServer.PurgeExpiredSendKeys)
 	// Holds each tenant's message log to the retention it chose.
 	go resilience.Supervise(ctx, "message-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
@@ -559,6 +575,14 @@ func run() error {
 	// drained. A batch in flight has money held against it and messages already
 	// recorded; abandoning it there is the one shutdown that loses something.
 	apiServer.StopSendCoalescer()
+	// Keyed sends store their outcome on their idempotency key after the
+	// batch answers them. Waited for here, while Postgres is still open: a
+	// claim left without one is sent again by the client's retry. A batch
+	// ends inside CoalesceTimeout, so this is the longest any can need.
+	if running := apiServer.WaitKeyedSends(sending.CoalesceTimeout); running > 0 {
+		logger.Warn("keyed sends still storing their outcome at shutdown; journaled ones "+
+			"are stored by recovery at next boot", "count", running)
+	}
 	// The sends already answered are finished while the binds they need are up.
 	apiServer.StopSendJournal()
 	// Campaigns stop between pages before anything they need goes away.

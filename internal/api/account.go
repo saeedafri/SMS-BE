@@ -344,7 +344,9 @@ func (s *Server) EnrollMfa(ctx context.Context, _ gen.EnrollMfaRequestObject) (g
 	if err != nil {
 		return nil, err
 	}
-	if err := store.StageMfaSecret(ctx, s.DB, identity.UserID, sealed); err != nil {
+	if err := store.StageMfaSecret(ctx, s.DB, identity.UserID, sealed); errors.Is(err, store.ErrMfaAlreadyEnabled) {
+		return mfaAlreadyEnabled{}, nil
+	} else if err != nil {
 		return nil, err
 	}
 	return gen.EnrollMfa200JSONResponse(gen.MfaEnrollment{

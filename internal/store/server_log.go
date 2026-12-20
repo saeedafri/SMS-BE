@@ -288,6 +288,11 @@ func (row *serverLogRow) set(key string, v slog.Value, extra map[string]any) {
 			extra[key] = telemetry.Redacted
 			return
 		}
+		// Passwords inside URLs and whole email addresses, the same as stdout.
+		if scrubbed, changed := telemetry.Scrub(key, v); changed {
+			extra[key] = scrubbed.String()
+			return
+		}
 		switch v.Kind() {
 		case slog.KindAny:
 			if err, ok := v.Any().(error); ok {
