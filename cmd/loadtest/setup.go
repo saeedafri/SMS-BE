@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/pquerna/otp/totp"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -196,17 +198,7 @@ func loadContacts(ctx context.Context, admin *pgxpool.Pool, t tenant, n int) err
 // operator-admin the first time. operator-admin reads the password from a
 // terminal only, so it runs under script(1) for a pty.
 func operatorLogin(api client) (client, error) {
-	login := func() (string, error) {
-		var out struct {
-			Session struct {
-				Token string `json:"token"`
-			} `json:"session"`
-		}
-		err := api.call("POST", "/v1/operator/login",
-			map[string]any{"email": operatorEmail, "password": operatorPassword}, &out)
-		return out.Session.Token, err
-	}
-	token, err := login()
+	token, err := operatorSession(api)
 	if err != nil {
 		cmd := exec.Command("script", "-q", "/dev/null", "docker", "exec", "-it", apiContainer,
 			"/opt/relay/operator-admin", "create", operatorEmail, "Load Test", "--role", "admin")
@@ -222,13 +214,93 @@ func operatorLogin(api client) (client, error) {
 		if out, createErr := cmd.CombinedOutput(); createErr != nil {
 			return client{}, fmt.Errorf("operator-admin create: %v: %s", createErr, out)
 		}
-		if token, err = login(); err != nil {
+		if token, err = operatorSession(api); err != nil {
 			return client{}, err
 		}
 	}
 	operator := api
 	operator.token = token
+	if err := ensureOperatorMFA(operator); err != nil {
+		return client{}, err
+	}
 	return operator, nil
+}
+
+// operatorTOTPFile keeps the load-test operator's authenticator secret between
+// runs. Operator MFA is required (an operator without it can only enrol), so
+// the tool enrols once, like a person with an authenticator app, and signs in
+// with a code from then on. deploy/local is gitignored.
+const operatorTOTPFile = "deploy/local/loadtest-operator.totp"
+
+// operatorSession signs in, answering the MFA challenge when the operator has
+// enrolled.
+func operatorSession(api client) (string, error) {
+	var out struct {
+		Kind    string `json:"kind"`
+		Session struct {
+			Token string `json:"token"`
+		} `json:"session"`
+		Challenge struct {
+			ChallengeToken string `json:"challengeToken"`
+		} `json:"challenge"`
+	}
+	if err := api.call("POST", "/v1/operator/login",
+		map[string]any{"email": operatorEmail, "password": operatorPassword}, &out); err != nil {
+		return "", err
+	}
+	if out.Kind != "mfa_challenge" {
+		return out.Session.Token, nil
+	}
+	secret, err := os.ReadFile(operatorTOTPFile)
+	if err != nil {
+		return "", fmt.Errorf("operator %s has MFA on but %s is missing: reset its MFA with operator-admin: %w",
+			operatorEmail, operatorTOTPFile, err)
+	}
+	code, err := totp.GenerateCode(strings.TrimSpace(string(secret)), time.Now())
+	if err != nil {
+		return "", err
+	}
+	// /login/mfa answers with the session itself ({token, expiresAt}), not
+	// the {kind, session} union /login uses.
+	var session struct {
+		Token string `json:"token"`
+	}
+	if err := api.call("POST", "/v1/operator/login/mfa", map[string]any{
+		"challengeToken": out.Challenge.ChallengeToken, "code": code, "method": "totp"}, &session); err != nil {
+		return "", err
+	}
+	return session.Token, nil
+}
+
+// ensureOperatorMFA enrols the operator's second factor if it has none; every
+// operator call but enrolment is refused until it does.
+func ensureOperatorMFA(operator client) error {
+	var me struct {
+		MfaEnabled bool `json:"mfaEnabled"`
+	}
+	if err := operator.call("GET", "/v1/operator/me", nil, &me); err != nil {
+		return err
+	}
+	if me.MfaEnabled {
+		return nil
+	}
+	var enrol struct {
+		Secret string `json:"secret"`
+	}
+	if err := operator.call("POST", "/v1/operator/mfa/enroll", nil, &enrol); err != nil {
+		return fmt.Errorf("enrol operator mfa: %w", err)
+	}
+	if err := os.WriteFile(operatorTOTPFile, []byte(enrol.Secret+"\n"), 0o600); err != nil {
+		return err
+	}
+	code, err := totp.GenerateCode(enrol.Secret, time.Now())
+	if err != nil {
+		return err
+	}
+	if err := operator.call("POST", "/v1/operator/mfa/confirm", map[string]any{"code": code}, nil); err != nil {
+		return fmt.Errorf("confirm operator mfa: %w", err)
+	}
+	return nil
 }
 
 type bindPlan struct {
