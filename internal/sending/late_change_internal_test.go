@@ -57,6 +57,25 @@ func TestALateRefusalReleasesTheHoldOnce(t *testing.T) {
 	}
 }
 
+// review-sendpath-money finding 13: a late refusal's refund names the
+// message's campaign or journey, or campaign spend nets charges against
+// nothing and overstates the campaign by its late refusals.
+func TestALateRefundNamesItsCampaignAndJourney(t *testing.T) {
+	campaign := lateRecord("submitted", 2)
+	change, _ := lateChange(campaign, connector.LateSubmit{ErrorCode: "0x00000045"}, time.Now())
+	if r := change.holdRelease(campaign); r.CampaignID == nil || *r.CampaignID != *campaign.CampaignID {
+		t.Errorf("refund campaign %v, want %v", r.CampaignID, campaign.CampaignID)
+	}
+	journeyID, name := uuid.New(), "Welcome"
+	journey := lateRecord("queued", 1)
+	journey.CampaignID, journey.JourneyID, journey.JourneyName = nil, &journeyID, &name
+	change, _ = lateChange(journey, connector.LateSubmit{ErrorCode: "NO_OPERATOR_BIND"}, time.Now())
+	if r := change.holdRelease(journey); r.JourneyID == nil || *r.JourneyID != journeyID ||
+		r.JourneyName == nil || *r.JourneyName != name {
+		t.Errorf("refund journey %v %v, want %v %s", r.JourneyID, r.JourneyName, journeyID, name)
+	}
+}
+
 func TestALateOutcomeLeavesASettledMessageAlone(t *testing.T) {
 	for _, status := range []string{"accepted", "delivered", "expired", "carrier_rejected", "undelivered"} {
 		if _, ok := lateChange(lateRecord(status, 4), connector.LateSubmit{Accepted: true, CarrierRef: "1"},

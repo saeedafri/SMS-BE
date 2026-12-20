@@ -578,7 +578,8 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	// A refusal or a carrier rejection releases the hold immediately: nothing
 	// was delivered, so nothing is owed.
 	if outcome.release {
-		if err := s.release(ctx, identity, rate.Currency, cost, messageID); err != nil {
+		if err := s.release(ctx, store.HoldRelease{TenantID: identity.TenantID, MessageID: messageID,
+			Currency: rate.Currency, AmountMinor: cost, CampaignID: request.CampaignID}); err != nil {
 			return SendResult{}, err
 		}
 	}
@@ -733,7 +734,9 @@ func (s *Service) settleDirect(ctx context.Context, identity store.Identity,
 		return false, nil
 	}
 	if change.release > 0 {
-		if err := s.release(ctx, identity, current.Currency, change.release, messageID); err != nil {
+		release := recordRelease(current, change.release)
+		release.TenantID, release.MessageID = identity.TenantID, messageID
+		if err := s.release(ctx, release); err != nil {
 			return false, err
 		}
 	}
@@ -946,16 +949,24 @@ func applyReceipt(record *store.MessageRecord, report connector.DeliveryReport) 
 // has no wallet left to credit, and is skipped rather than failed — its
 // messages outlive it in ClickHouse, and failing here would fail them on every
 // sweep, forever.
-func (s *Service) release(ctx context.Context, identity store.Identity,
-	currency string, amount int64, messageID uuid.UUID) error {
-
-	if amount <= 0 {
+//
+// The release names the message's campaign or journey, so a spend view that
+// nets charges against refunds by campaign_id does not overstate a campaign
+// by every refund made here (review-sendpath-money finding 13).
+func (s *Service) release(ctx context.Context, release store.HoldRelease) error {
+	if release.AmountMinor <= 0 {
 		return nil
 	}
-	_, err := store.ReleaseHolds(ctx, s.DB, []store.HoldRelease{{TenantID: identity.TenantID,
-		MessageID: messageID, Currency: currency, AmountMinor: amount}},
-		func(int) string { return "Released hold for undelivered message " + messageID.String() })
+	_, err := store.ReleaseHolds(ctx, s.DB, []store.HoldRelease{release},
+		func(int) string { return "Released hold for undelivered message " + release.MessageID.String() })
 	return err
+}
+
+// recordRelease is the release of amount held for record's message.
+func recordRelease(record store.MessageRecord, amount int64) store.HoldRelease {
+	return store.HoldRelease{TenantID: record.TenantID, MessageID: record.ID,
+		Currency: record.Currency, AmountMinor: amount, CampaignID: record.CampaignID,
+		JourneyID: record.JourneyID, JourneyName: record.JourneyName}
 }
 
 // record writes the message row, its transition event, and the rollup in one

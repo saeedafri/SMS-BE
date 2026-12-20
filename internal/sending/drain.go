@@ -229,10 +229,10 @@ func lateChange(current store.MessageRecord, late connector.LateSubmit, now time
 		errorCode: outcome.code, release: release}, true
 }
 
-// holdRelease is the refund of a settlement's release.
+// holdRelease is the refund of a settlement's release, naming the message's
+// campaign or journey like every other refund of it.
 func (c settlement) holdRelease(current store.MessageRecord) store.HoldRelease {
-	return store.HoldRelease{TenantID: current.TenantID, MessageID: current.ID,
-		Currency: current.Currency, AmountMinor: c.release}
+	return recordRelease(current, c.release)
 }
 
 // lateSubmitted reads the message a late outcome is for: by primary key from
