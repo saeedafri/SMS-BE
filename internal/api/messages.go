@@ -249,7 +249,7 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 				return
 			}
 			if err := store.ReleaseIdempotencyKey(ctx, s.DB, identity,
-				sendKeyScope, idempotencyKey); err != nil {
+				sendKeyScope(ctx), idempotencyKey); err != nil {
 				s.Logger.Warn("idempotency key not released", "request_id",
 					middleware.GetReqID(ctx), "tenant_id", identity.TenantID.String(), "error", err)
 			}
@@ -339,7 +339,7 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 		defer cancel()
 		// The batch stores the answer on the key too, so a send that went out
 		// is answered on retry even if this request never gets to.
-		keyRef = &sending.IdempotencyRef{Scope: sendKeyScope, Key: idempotencyKey}
+		keyRef = &sending.IdempotencyRef{Scope: sendKeyScope(ctx), Key: idempotencyKey}
 	}
 	result, err := service.Send(sendCtx, identity, sending.SendRequest{
 		SenderID: request.Body.SenderId, TemplateID: request.Body.TemplateId,
@@ -391,7 +391,7 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 			return nil, err
 		}
 		if err := store.CompleteIdempotencyKey(ctx, s.DB, identity,
-			sendKeyScope, idempotencyKey, encoded); err != nil {
+			sendKeyScope(ctx), idempotencyKey, encoded); err != nil {
 			return nil, err
 		}
 		keepClaim()
@@ -407,8 +407,23 @@ func (s *Server) keyedSendWait() time.Duration {
 	return idempotentSendWait
 }
 
-// sendKeyScope is the idempotency scope of POST /v1/messages.
-const sendKeyScope = "messages.send"
+// sendKeyScope is the idempotency scope of POST /v1/messages in the caller's
+// environment: a test key's keys live apart from live ones.
+//
+// They shared one scope, and since test-key sends are simulated, a customer
+// who integrated with sk_test_ and kept deriving keys from order ids after
+// switching to sk_live_ had its first live sends answered with the simulated
+// replay: "accepted", cost 0, and no SMS sent (review 2026-12-20, finding 3).
+// Live keeps the old scope so claims made before this deploy still guard the
+// retries in flight across it. A dashboard session counts as live.
+func sendKeyScope(ctx context.Context) string {
+	if keyEnvironment(ctx) == "test" {
+		return sendKeyScopeLive + ":test"
+	}
+	return sendKeyScopeLive
+}
+
+const sendKeyScopeLive = "messages.send"
 
 // sendResultBody is the 202 body for a send's result: what the handler
 // returns and what is stored on the idempotency key, by the handler or by
@@ -498,7 +513,7 @@ func (s *Server) claimSendKey(ctx context.Context, identity store.Identity,
 	deadline := time.Now().Add(idempotentSendWait)
 	for {
 		claim, stored, err := store.ClaimIdempotencyKey(ctx, s.DB, identity,
-			sendKeyScope, key, hash, idempotencyStaleAfter)
+			sendKeyScope(ctx), key, hash, idempotencyStaleAfter)
 		if err != nil {
 			return nil, err
 		}

@@ -197,3 +197,19 @@ func ReleaseIdempotencyKeys(ctx context.Context, pool *pgxpool.Pool, id Identity
 	}
 	return nil
 }
+
+// PurgeExpiredSendKeys deletes up to limit send idempotency keys older than
+// olderThan, across every tenant, and returns how many went. See migration
+// 00099: the function runs as the owner and never deletes a key younger than
+// an hour.
+func PurgeExpiredSendKeys(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration,
+	limit int) (int64, error) {
+
+	var removed int64
+	if err := pool.QueryRow(ctx,
+		`SELECT purge_expired_send_keys(make_interval(secs => $1), $2)`,
+		olderThan.Seconds(), limit).Scan(&removed); err != nil {
+		return 0, fmt.Errorf("store: purge send idempotency keys: %w", err)
+	}
+	return removed, nil
+}

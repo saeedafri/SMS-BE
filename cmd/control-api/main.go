@@ -516,6 +516,11 @@ func run() error {
 	go resilience.Supervise(ctx, "log-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.PurgeExpiredLogs)
+	// Send idempotency keys older than a day. Without it the table kept
+	// every keyed send ever made (migration 00099).
+	go resilience.Supervise(ctx, "send-key-retention", time.Hour, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		apiServer.PurgeExpiredSendKeys)
 	// Holds each tenant's message log to the retention it chose.
 	go resilience.Supervise(ctx, "message-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },

@@ -400,3 +400,40 @@ func TestTheBatchStoresAKeyedSendsAnswerOnItsKey(t *testing.T) {
 		t.Fatalf("a released key = %v, %v; want it claimable again", claim, err)
 	}
 }
+
+// A test key's simulated answer is never replayed to a live send with the
+// same key and body (review 2026-12-20, finding 3): the live send is real.
+func TestALiveKeyNeverReplaysATestKeysAnswer(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	tenant := h.newAccount("owner")
+	sender := h.approvedSender(tenant)
+	template := h.wildcardTemplate(tenant, sender)
+	h.fundWallet(tenant)
+	testKey := h.apiKey(tenant, []string{"send:sms"})
+	liveKey := h.liveAPIKey(tenant, []string{"send:sms"})
+
+	key := "order-" + uuid.NewString()
+	payload := map[string]any{"senderId": sender, "templateId": template,
+		"to": "9876500051", "body": "Your order has shipped"}
+	simulated := h.sendWithContext(context.Background(), testKey, key, payload)
+	if simulated.Code != http.StatusAccepted {
+		t.Fatalf("test send = %d\n%s", simulated.Code, simulated.Body)
+	}
+	var first sendResult
+	simulated.decode(t, &first)
+
+	before := h.walletBalance(tenant)
+	live := h.sendWithContext(context.Background(), liveKey, key, payload)
+	if live.Code != http.StatusAccepted {
+		t.Fatalf("live send = %d\n%s", live.Code, live.Body)
+	}
+	var second sendResult
+	live.decode(t, &second)
+	if second.ID == nil || (first.ID != nil && *first.ID == *second.ID) {
+		t.Fatalf("the live send replayed the test key's answer: %s", live.Body)
+	}
+	if second.CostMinor <= 0 || before-h.walletBalance(tenant) != second.CostMinor {
+		t.Fatalf("the live send was not a real, charged send: %s", live.Body)
+	}
+}
