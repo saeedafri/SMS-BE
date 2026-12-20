@@ -75,7 +75,7 @@ type tenant struct {
 
 // provision builds a sending tenant through the API, with SQL only for what an
 // operator or the regulator approves and for the wallet top-up.
-func provision(ctx context.Context, api client, admin *pgxpool.Pool, n int) (tenant, error) {
+func provision(ctx context.Context, api client, admin *pgxpool.Pool, n int, channel string) (tenant, error) {
 	t := tenant{Email: fmt.Sprintf("loadtest-%d@relay.test", time.Now().UnixNano())}
 	var session struct {
 		Token string `json:"token"`
@@ -95,17 +95,6 @@ func provision(ctx context.Context, api client, admin *pgxpool.Pool, n int) (ten
 	}
 	t.ID = me.TenantID
 
-	var sender struct {
-		ID string `json:"id"`
-	}
-	if err := t.api.call("POST", "/v1/sender-ids", map[string]any{
-		"header": "LOADTS", "channel": "SMS", "country": "IN"}, &sender); err != nil {
-		return t, err
-	}
-	t.Sender = sender.ID
-	if _, err := admin.Exec(ctx, `UPDATE sender_ids SET status = 'approved' WHERE id = $1`, t.Sender); err != nil {
-		return t, err
-	}
 	regime, _ := compliance.For("IN")
 	for _, object := range regime.RegistrationObjects() {
 		if object.Tier != compliance.TierEntity {
@@ -121,24 +110,17 @@ func provision(ctx context.Context, api client, admin *pgxpool.Pool, n int) (ten
 		}
 	}
 
-	var template struct {
-		ID string `json:"id"`
-	}
-	if err := t.api.call("POST", "/v1/templates", map[string]any{
-		"name": "Load test order update", "senderId": t.Sender, "channel": "SMS", "country": "IN",
-		"body": "Hi {{firstName}}, your order has shipped and arrives tomorrow.", "dltCategory": "SERVICE_IMPLICIT",
-	}, &template); err != nil {
-		return t, err
-	}
-	t.Template = template.ID
-	if _, err := admin.Exec(ctx, `UPDATE templates SET status = 'approved',
-		external_id = '1107000000000000001' WHERE id = $1`, t.Template); err != nil {
+	if channel == "RCS" {
+		if err := provisionRCSSender(ctx, &t, admin); err != nil {
+			return t, err
+		}
+	} else if err := provisionSMSSender(ctx, &t, admin); err != nil {
 		return t, err
 	}
 
 	// Twice the whole campaign: launch refuses a campaign its estimate's high end
 	// does not cover.
-	t.funded = int64(n)*perSegmentMinor*2 + 100_000
+	t.funded = int64(n)*pricePerMessage(channel)*2 + 100_000
 	identity := store.Identity{TenantID: uuid.MustParse(t.ID)}
 	if _, err := store.AppendLedgerEntry(ctx, admin, identity, store.LedgerEntry{
 		Currency: "INR", Type: "topup", AmountMinor: t.funded, Description: "Load test funding",
@@ -156,13 +138,54 @@ func provision(ctx context.Context, api client, admin *pgxpool.Pool, n int) (ten
 	return t, nil
 }
 
+// provisionSMSSender registers an SMS sender and a DLT template and approves
+// both, as the regulator and an operator would.
+func provisionSMSSender(ctx context.Context, t *tenant, admin *pgxpool.Pool) error {
+	var sender struct {
+		ID string `json:"id"`
+	}
+	if err := t.api.call("POST", "/v1/sender-ids", map[string]any{
+		"header": "LOADTS", "channel": "SMS", "country": "IN"}, &sender); err != nil {
+		return err
+	}
+	t.Sender = sender.ID
+	if _, err := admin.Exec(ctx, `UPDATE sender_ids SET status = 'approved' WHERE id = $1`, t.Sender); err != nil {
+		return err
+	}
+	var template struct {
+		ID string `json:"id"`
+	}
+	if err := t.api.call("POST", "/v1/templates", map[string]any{
+		"name": "Load test order update", "senderId": t.Sender, "channel": "SMS", "country": "IN",
+		"body": "Hi {{firstName}}, your order has shipped and arrives tomorrow.", "dltCategory": "SERVICE_IMPLICIT",
+	}, &template); err != nil {
+		return err
+	}
+	t.Template = template.ID
+	if _, err := admin.Exec(ctx, `UPDATE templates SET status = 'approved',
+		external_id = '1107000000000000001' WHERE id = $1`, t.Template); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// pricePerMessage is pricing_rates for IN on the channel, one segment.
+func pricePerMessage(channel string) int64 {
+	if channel == "RCS" {
+		return perRCSMessageMinor
+	}
+	return perSegmentMinor
+}
+
 // loadContacts copies n opted-in Indian numbers into the tenant's list.
 func loadContacts(ctx context.Context, admin *pgxpool.Pool, t tenant, n int) error {
 	tenantID, listID := uuid.MustParse(t.ID), uuid.MustParse(t.List)
 	ids := make([]uuid.UUID, n)
 	fields := []byte(`{"firstName":"Asha"}`)
-	consent := []byte(`{"SMS":"opted_in"}`)
-	consentedAt := []byte(fmt.Sprintf(`{"SMS":%q}`, time.Now().UTC().Format(time.RFC3339)))
+	consent := []byte(`{"SMS":"opted_in","RCS":"opted_in"}`)
+	now := time.Now().UTC().Format(time.RFC3339)
+	consentedAt := []byte(fmt.Sprintf(`{"SMS":%q,"RCS":%q}`, now, now))
 	i := 0
 	if _, err := admin.CopyFrom(ctx, pgx.Identifier{"contacts"},
 		[]string{"id", "tenant_id", "msisdn", "country", "fields", "consent", "consented_at"},

@@ -1,0 +1,348 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// trustsignal is a fake rcsapi.trustsignal.io: it answers the one call a send
+// makes, POST /api/v1/rcs/with_fallback, the way the live API does, and posts
+// each message's delivery (and read) webhook to the API's public carrier
+// webhook route afterwards, one HTTP request per event as the real carrier
+// does. Nothing is batched on either side, so what it measures is Relay's cost
+// per message and per event.
+type trustsignal struct {
+	apiKey         string
+	respDelay      time.Duration
+	dlrDelay       time.Duration
+	readDelay      time.Duration
+	failPct        float64 // sends refused in the reply (success:false)
+	undeliveredPct float64 // accepted sends whose webhook says failed
+	readPct        float64 // delivered sends that are also read
+
+	requests    atomic.Int64
+	accepted    atomic.Int64
+	refused     atomic.Int64
+	undelivered atomic.Int64
+	badRequests atomic.Int64 // wrong key, path or body: a broken adapter, never load
+	inFlight    atomic.Int64
+	peak        atomic.Int64
+	first, last atomic.Int64 // unix nanos of the first and last accepted send
+	nextID      atomic.Uint64
+
+	hook *webhookPoster
+}
+
+func startTrustsignal(addr string, ts *trustsignal) (*http.Server, error) {
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	// Ids unique across runs, as the carrier's are: a webhook must never match
+	// a reference an earlier run left behind.
+	ts.nextID.Store(uint64(time.Now().UnixMicro()))
+	server := &http.Server{Handler: ts, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("fake trustsignal: %v", err)
+		}
+	}()
+	return server, nil
+}
+
+type trustsignalSend struct {
+	To         string `json:"to"`
+	TemplateID string `json:"template_id"`
+}
+
+func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost || r.URL.Path != "/api/v1/rcs/with_fallback" {
+		ts.badRequests.Add(1)
+		http.NotFound(w, r)
+		return
+	}
+	ts.requests.Add(1)
+	now := ts.inFlight.Add(1)
+	defer ts.inFlight.Add(-1)
+	for peak := ts.peak.Load(); now > peak && !ts.peak.CompareAndSwap(peak, now); peak = ts.peak.Load() {
+	}
+
+	var send trustsignalSend
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	if json.Unmarshal(raw, &send) != nil || send.To == "" || send.TemplateID == "" {
+		ts.badRequests.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid request body"}`)
+		return
+	}
+	if r.URL.Query().Get("api_key") != ts.apiKey {
+		ts.badRequests.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid API_KEY"}`)
+		return
+	}
+	if ts.respDelay > 0 {
+		time.Sleep(ts.respDelay)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if rand.Float64()*100 < ts.failPct {
+		ts.refused.Add(1)
+		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid request",`+
+			`"errors":[{"code":"E400","codeMsg":"INVALID_REQUEST","message":"refused by the load test"}]}`)
+		return
+	}
+	stamp := time.Now().UnixNano()
+	ts.first.CompareAndSwap(0, stamp)
+	ts.last.Store(stamp)
+	ts.accepted.Add(1)
+	transaction := fmt.Sprintf("lt-%d", ts.nextID.Add(1))
+	// The live API answers `result` (singular); see trustsignalReply.
+	fmt.Fprintf(w, `{"success":true,"message":"Message sent","result":{"to":%q,"transaction_id":%q}}`,
+		send.To, transaction)
+
+	status := "delivered"
+	if rand.Float64()*100 < ts.undeliveredPct {
+		status = "failed"
+		ts.undelivered.Add(1)
+	}
+	ts.hook.schedule(ts.dlrDelay, webhookEvent{transaction: transaction, to: send.To, status: status},
+		func(event webhookEvent) {
+			if event.status == "delivered" && rand.Float64()*100 < ts.readPct {
+				event.status = "read"
+				ts.hook.schedule(ts.readDelay, event, nil)
+			}
+		})
+}
+
+func (ts *trustsignal) accepts() int64 { return ts.accepted.Load() }
+func (ts *trustsignal) failures() int64 {
+	return ts.undelivered.Load()
+}
+func (ts *trustsignal) window() (int64, int64) { return ts.first.Load(), ts.last.Load() }
+func (ts *trustsignal) drained() bool          { return ts.hook.pending.Load() == 0 }
+func (ts *trustsignal) line() string {
+	return fmt.Sprintf("requests=%d accepted=%d refused=%d inflight=%d peak=%d webhooks=%d/%d err=%d",
+		ts.requests.Load(), ts.accepted.Load(), ts.refused.Load(), ts.inFlight.Load(), ts.peak.Load(),
+		ts.hook.posted.Load(), ts.hook.posted.Load()+ts.hook.pending.Load(), ts.hook.failed.Load())
+}
+func (ts *trustsignal) counters() map[string]int64 {
+	return map[string]int64{"requests": ts.requests.Load(), "accepted": ts.accepted.Load(),
+		"refused": ts.refused.Load(), "undelivered": ts.undelivered.Load(), "badRequests": ts.badRequests.Load(),
+		"peakConcurrency": ts.peak.Load(), "webhooksPosted": ts.hook.posted.Load(),
+		"webhookReads": ts.hook.reads.Load(), "webhookFailed": ts.hook.failed.Load(),
+		"webhookRetries": ts.hook.retries.Load(), "webhookPeakConcurrency": ts.hook.peak.Load()}
+}
+
+// webhookEvent is one delivery event the carrier owes the API.
+type webhookEvent struct {
+	transaction, to, status string
+}
+
+// webhookPoster posts events to the API's carrier webhook route from a fixed
+// pool of workers, each event its own request, optionally paced to a rate. A
+// refused or failed post is retried like a carrier retries (any non-200).
+type webhookPoster struct {
+	url    string
+	client *http.Client
+	queue  chan queuedEvent
+	pace   *pacer
+
+	pending atomic.Int64 // scheduled and not yet answered with a 200 or given up
+	posted  atomic.Int64
+	reads   atomic.Int64
+	failed  atomic.Int64 // given up after every retry
+	retries atomic.Int64
+	active  atomic.Int64
+	peak    atomic.Int64
+	first   atomic.Int64
+	last    atomic.Int64
+
+	mu        sync.Mutex
+	latencies []time.Duration
+	errors    map[string]int
+}
+
+type queuedEvent struct {
+	event webhookEvent
+	then  func(webhookEvent)
+}
+
+const webhookAttempts = 5
+
+func newWebhookPoster(url string, workers, rate int) *webhookPoster {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns, transport.MaxIdleConnsPerHost = workers, workers
+	p := &webhookPoster{url: url, client: &http.Client{Timeout: 60 * time.Second, Transport: transport},
+		queue: make(chan queuedEvent, 1<<16), errors: map[string]int{}}
+	if rate > 0 {
+		p.pace = &pacer{every: time.Second / time.Duration(rate)}
+	}
+	for range workers {
+		go p.work()
+	}
+	return p
+}
+
+// schedule posts event after delay; then runs once it was posted.
+func (p *webhookPoster) schedule(delay time.Duration, event webhookEvent, then func(webhookEvent)) {
+	p.pending.Add(1)
+	time.AfterFunc(delay, func() { p.queue <- queuedEvent{event: event, then: then} })
+}
+
+func (p *webhookPoster) work() {
+	for queued := range p.queue {
+		if p.pace != nil {
+			p.pace.wait()
+		}
+		event := queued.event
+		body := fmt.Sprintf(`{"webhook_type":"rcs_message","transaction_id":%q,"status":%q,"to":%q,"dlrt":%q}`,
+			event.transaction, event.status, event.to, time.Now().UTC().Format(time.RFC3339Nano))
+		ok := false
+		for attempt := range webhookAttempts {
+			if attempt > 0 {
+				p.retries.Add(1)
+				time.Sleep(time.Duration(attempt) * time.Second)
+			}
+			if ok = p.post(body); ok {
+				break
+			}
+		}
+		if ok {
+			p.posted.Add(1)
+			if event.status == "read" {
+				p.reads.Add(1)
+			}
+			if queued.then != nil {
+				queued.then(event) // may schedule the read before this event stops counting
+			}
+		} else {
+			p.failed.Add(1)
+		}
+		p.pending.Add(-1)
+	}
+}
+
+func (p *webhookPoster) post(body string) bool {
+	now := p.active.Add(1)
+	defer p.active.Add(-1)
+	for peak := p.peak.Load(); now > peak && !p.peak.CompareAndSwap(peak, now); peak = p.peak.Load() {
+	}
+	start := time.Now()
+	p.first.CompareAndSwap(0, start.UnixNano())
+	res, err := p.client.Post(p.url, "application/json", strings.NewReader(body))
+	took := time.Since(start)
+	p.last.Store(time.Now().UnixNano())
+	reason := ""
+	if err != nil {
+		reason = err.Error()
+		if len(reason) > 80 {
+			reason = reason[:80]
+		}
+	} else {
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			reason = fmt.Sprintf("%d %s", res.StatusCode, strings.TrimSpace(string(raw[:min(len(raw), 80)])))
+		}
+	}
+	p.mu.Lock()
+	p.latencies = append(p.latencies, took)
+	if reason != "" {
+		p.errors[reason]++
+	}
+	p.mu.Unlock()
+	return reason == ""
+}
+
+// summary is the ingest side's numbers: rate over the posting window,
+// latency percentiles and errors.
+func (p *webhookPoster) summary() map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := map[string]any{"posted": p.posted.Load(), "reads": p.reads.Load(), "failed": p.failed.Load(),
+		"retries": p.retries.Load(), "peakConcurrency": p.peak.Load(), "errors": p.errors}
+	if first, last := p.first.Load(), p.last.Load(); last > first {
+		out["perSecond"] = float64(len(p.latencies)) / time.Duration(last-first).Seconds()
+	}
+	if len(p.latencies) > 0 {
+		sorted := slices.Clone(p.latencies)
+		slices.Sort(sorted)
+		at := func(q float64) string {
+			return sorted[min(int(q*float64(len(sorted))), len(sorted)-1)].Round(100 * time.Microsecond).String()
+		}
+		out["latencyP50"], out["latencyP90"], out["latencyP99"], out["latencyMax"] =
+			at(0.50), at(0.90), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
+	}
+	return out
+}
+
+// pacer spaces calls evenly at a fixed rate across every worker.
+type pacer struct {
+	mu    sync.Mutex
+	next  time.Time
+	every time.Duration
+}
+
+func (p *pacer) wait() {
+	p.mu.Lock()
+	now := time.Now()
+	if p.next.Before(now) {
+		p.next = now
+	}
+	at := p.next
+	p.next = p.next.Add(p.every)
+	p.mu.Unlock()
+	time.Sleep(time.Until(at))
+}
+
+// profiler captures the API's CPU profile and a goroutine dump at fixed
+// offsets into the run, from the pprof listener the local stack publishes.
+func profiler(ctx context.Context, base, dir string, offsets []time.Duration, cpu time.Duration) {
+	start := time.Now()
+	for i, offset := range offsets {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Until(start.Add(offset))):
+		}
+		stamp := fmt.Sprintf("%s/at%ds", dir, int(offset.Seconds()))
+		go fetch(base+"/debug/pprof/goroutine?debug=1", stamp+"-goroutines.txt")
+		go fetch(base+"/debug/pprof/goroutine?debug=2", stamp+"-goroutines-full.txt")
+		go fetch(fmt.Sprintf("%s/debug/pprof/profile?seconds=%d", base, int(cpu.Seconds())), stamp+"-cpu.pprof")
+		log.Printf("profile %d: capturing %s of CPU into %s-*", i+1, cpu, stamp)
+	}
+}
+
+func fetch(url, path string) {
+	res, err := (&http.Client{Timeout: 5 * time.Minute}).Get(url)
+	if err != nil {
+		log.Printf("pprof %s: %v", url, err)
+		return
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	if err := writeFile(path, raw); err != nil {
+		log.Printf("pprof write %s: %v", path, err)
+	}
+}
+
+func writeFile(path string, raw []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, raw, 0o644)
+}
