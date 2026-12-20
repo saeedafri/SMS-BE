@@ -722,7 +722,7 @@ func (s *Server) rawSendingService(ctx context.Context) *sending.Service {
 		Notifier: s, Redis: s.Redis, Async: s.runAsync, LinkBaseURL: s.LinkBaseURL,
 		Channels: s.channelDisposition, ApprovedLinkCountries: s.ApprovedLinkCountries,
 		AppBaseURL: s.AppBaseURL, APIBaseURL: s.LinkBaseURL, EmailEvents: s.EmailEventWebhook,
-		Writer: s.Writer, Settler: s.Settler, Journal: s.SendJournal}
+		Writer: s.Writer, Settler: s.Settler, Journal: s.SendJournal, Secrets: s.Secrets}
 }
 
 // StartSendCoalescer turns on batching for the transactional send API. Called

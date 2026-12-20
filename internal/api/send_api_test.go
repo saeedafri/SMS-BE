@@ -98,7 +98,7 @@ func TestAnApiKeyCanSendOneMessage(t *testing.T) {
 	sender := h.approvedSender(tenant)
 	template := h.wildcardTemplate(tenant, sender)
 	h.fundWallet(tenant)
-	secret := h.apiKey(tenant, []string{"send:sms"})
+	secret := h.liveAPIKey(tenant, []string{"send:sms"})
 
 	sent := h.do(http.MethodPost, "/v1/messages", secret, map[string]any{
 		"senderId": sender, "templateId": template,
@@ -241,12 +241,25 @@ func (h *harness) fundWallet(tenant account) {
 	h.appendTopup(tenant, "INR", 1_000_000)
 }
 
+// apiKey mints an sk_test_ key. Its sends are simulated on every channel, so
+// a test that means a real, billed send needs liveAPIKey.
 func (h *harness) apiKey(tenant account, scopes []string) string {
 	h.t.Helper()
 	key, err := store.CreateAPIKey(context.Background(), h.pool,
 		store.Identity{TenantID: tenant.TenantID}, "test key", "test", scopes)
 	if err != nil {
 		h.t.Fatalf("create api key: %v", err)
+	}
+	return key.Secret
+}
+
+// liveAPIKey mints an sk_live_ key: the one kind whose sends reach a carrier.
+func (h *harness) liveAPIKey(tenant account, scopes []string) string {
+	h.t.Helper()
+	key, err := store.CreateAPIKey(context.Background(), h.pool,
+		store.Identity{TenantID: tenant.TenantID}, "live key", "live", scopes)
+	if err != nil {
+		h.t.Fatalf("create live api key: %v", err)
 	}
 	return key.Secret
 }

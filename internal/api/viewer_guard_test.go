@@ -41,6 +41,20 @@ func TestAViewerCanReadButNotWrite(t *testing.T) {
 	}
 }
 
+// The guard listed POST for the password route, which is PATCH, so a viewer's
+// password change was refused as a write. A wrong current password reaching
+// the handler's 401 proves the guard let it through.
+func TestAViewerCanChangeItsOwnPassword(t *testing.T) {
+	t.Parallel()
+	h := newSendHarness(t)
+	viewer := h.newAccount("viewer")
+	res := h.do(http.MethodPatch, "/v1/auth/password", viewer.Token,
+		map[string]any{"currentPassword": "not-the-password", "newPassword": "a-new-password-1"})
+	if res.Code != http.StatusUnauthorized {
+		t.Errorf("viewer PATCH /v1/auth/password = %d %s, want the handler's 401", res.Code, res.Body)
+	}
+}
+
 func TestAnOwnerCanInviteAViewerAndOthersStillWrite(t *testing.T) {
 	t.Parallel()
 	h := newSendHarness(t)

@@ -445,7 +445,7 @@ func (h *harness) lastIssuedToken(t *testing.T, kind string) string {
 		var entry struct {
 			Msg   string `json:"msg"`
 			Kind  string `json:"kind"`
-			Token string `json:"token"`
+			Token string `json:"mail_fallback_token"`
 		}
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			continue

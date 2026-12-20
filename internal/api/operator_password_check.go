@@ -65,8 +65,10 @@ func WarnOnPublishedOperatorPassword(ctx context.Context, server *Server) {
 	if open && unprotected > 0 {
 		server.Logger.Error(
 			"the operator console is reachable from any address AND has staff without a "+
-				"second factor. Set OPERATOR_IP_ALLOWLIST to your office or VPN range, or "+
-				"have those accounts enrol at /admin/security.",
+				"second factor. Those accounts can do nothing until they enrol, but whoever "+
+				"holds the password can enrol their own authenticator. Set "+
+				"OPERATOR_IP_ALLOWLIST to your office or VPN range, or have them enrol now "+
+				"at /admin/security.",
 			"operators_without_mfa", unprotected,
 			"accounts_with_published_password", published)
 		return

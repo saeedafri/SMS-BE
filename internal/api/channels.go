@@ -93,10 +93,21 @@ func (s *Server) channelMode(channel string) gen.CapabilityMode {
 
 // channelDisposition is the send path's question: for this tenant, does a
 // message on this channel go out, get simulated, or get refused?
+//
+// A test key is simulated on every channel that exists, live ones included.
+// It used to be simulated only on a sandbox channel: once SMS went live, an
+// sk_test_ key sent real messages to real handsets and charged the wallet, and
+// nothing in the key's name or the dashboard said it would. A test key is what a
+// developer pastes into a CI job or a laptop; the one guarantee it has to give
+// is that nothing leaves the building.
 func (s *Server) channelDisposition(ctx context.Context, tenantID uuid.UUID, channel string,
 	testMode bool) (sending.Disposition, error) {
 
-	switch s.channelMode(channel) {
+	mode := s.channelMode(channel)
+	if testMode && mode != gen.CapabilityModeDisabled {
+		return sending.SendSimulated, nil
+	}
+	switch mode {
 	case gen.CapabilityModeLive:
 		enabled, err := store.CachedTenantChannels(ctx, s.DB, s.Hot, tenantID, channelNames())
 		if err != nil {
@@ -104,10 +115,6 @@ func (s *Server) channelDisposition(ctx context.Context, tenantID uuid.UUID, cha
 		}
 		if enabled[channel] {
 			return sending.SendLive, nil
-		}
-	case gen.CapabilityModeSandbox:
-		if testMode {
-			return sending.SendSimulated, nil
 		}
 	}
 	return sending.SendRefused, nil

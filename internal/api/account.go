@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/saeedafri/sms-be/internal/domain/auth"
+	"github.com/saeedafri/sms-be/internal/platform/telemetry"
 	"github.com/saeedafri/sms-be/internal/store"
 
 	gen "github.com/saeedafri/sms-be/internal/gen/api"
@@ -46,7 +47,10 @@ func (s *Server) deliverToken(kind, email, token string) {
 		if s.Mail.Enabled() {
 			s.Logger.Info("account token issued", "kind", kind, "email", email)
 		} else {
-			s.Logger.Info("account token issued", "kind", kind, "email", email, "token", token)
+			// The one path a link has without mail. The key keeps it out of
+			// ClickHouse and in stdout only (telemetry.MailFallbackTokenKey).
+			s.Logger.Info("account token issued", "kind", kind, "email", email,
+				telemetry.MailFallbackTokenKey, token)
 		}
 	}
 	subject, html, ok := accountEmail(kind, s.appBaseURL(), token)
@@ -336,7 +340,11 @@ func (s *Server) EnrollMfa(ctx context.Context, _ gen.EnrollMfaRequestObject) (g
 	// Staged, not enabled: MFA turns on only once a code proves the user
 	// actually scanned this. Enabling here would lock out anyone who abandoned
 	// the flow halfway.
-	if err := store.StageMfaSecret(ctx, s.DB, identity.UserID, secret); err != nil {
+	sealed, err := store.SealMfaSecret(s.Secrets, secret)
+	if err != nil {
+		return nil, err
+	}
+	if err := store.StageMfaSecret(ctx, s.DB, identity.UserID, sealed); err != nil {
 		return nil, err
 	}
 	return gen.EnrollMfa200JSONResponse(gen.MfaEnrollment{
@@ -362,7 +370,11 @@ func (s *Server) ConfirmMfaEnrollment(ctx context.Context, request gen.ConfirmMf
 		return gen.ConfirmMfaEnrollment409JSONResponse(
 			errorBody(codeConflict, "Start enrolment before confirming it.")), nil
 	}
-	if !auth.VerifyTOTPWithDevBypass(credentials.MFASecret, request.Body.Code, s.EnableDevEndpoints) {
+	secret, err := store.OpenMfaSecret(s.Secrets, credentials.MFASecret)
+	if err != nil {
+		return nil, err
+	}
+	if !auth.VerifyTOTPWithDevBypass(secret, request.Body.Code, s.EnableDevEndpoints) {
 		return gen.ConfirmMfaEnrollment401JSONResponse(
 			errorBody(codeUnauthenticated, "That code is not valid. Try the current one.")), nil
 	}
@@ -399,7 +411,11 @@ func (s *Server) DisableMfa(ctx context.Context, request gen.DisableMfaRequestOb
 	}
 	// Turning MFA off is exactly what an attacker holding a stolen session
 	// would try first, so it costs a current code.
-	if !auth.VerifyTOTPWithDevBypass(credentials.MFASecret, request.Body.Code, s.EnableDevEndpoints) {
+	secret, err := store.OpenMfaSecret(s.Secrets, credentials.MFASecret)
+	if err != nil {
+		return nil, err
+	}
+	if !auth.VerifyTOTPWithDevBypass(secret, request.Body.Code, s.EnableDevEndpoints) {
 		return gen.DisableMfa401JSONResponse(
 			errorBody(codeUnauthenticated, "That code is not valid.")), nil
 	}
@@ -447,7 +463,11 @@ func (s *Server) VerifyMfaChallenge(ctx context.Context, request gen.VerifyMfaCh
 		}
 		verified = err == nil
 	default:
-		verified = auth.VerifyTOTPWithDevBypass(credentials.MFASecret, request.Body.Code, s.EnableDevEndpoints)
+		secret, err := store.OpenMfaSecret(s.Secrets, credentials.MFASecret)
+		if err != nil {
+			return nil, err
+		}
+		verified = auth.VerifyTOTPWithDevBypass(secret, request.Body.Code, s.EnableDevEndpoints)
 	}
 	if !verified {
 		s.recordAccess(ctx, store.AccessEvent{Event: "mfa.failed", ActorKind: "user", ActorID: &userID,

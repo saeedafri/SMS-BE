@@ -21,6 +21,7 @@ import (
 	"github.com/saeedafri/sms-be/internal/domain/billing"
 	"github.com/saeedafri/sms-be/internal/domain/compliance"
 	"github.com/saeedafri/sms-be/internal/domain/messaging"
+	"github.com/saeedafri/sms-be/internal/platform/secrets"
 	"github.com/saeedafri/sms-be/internal/store"
 )
 
@@ -35,6 +36,11 @@ type Service struct {
 	DB         *pgxpool.Pool
 	ClickHouse driver.Conn
 	Connector  connector.Connector
+
+	// Secrets seals the unsubscribe tokens marketing email carries, so one
+	// address keeps one link across emails while the table holds only hashes.
+	// Nil mints a fresh token per page; every link still works.
+	Secrets *secrets.Box
 
 	// Carriers routes a channel to its own gateway. Zero value means every
 	// channel goes to Connector, which is how this behaved before RCS had a
@@ -251,8 +257,8 @@ type SendRequest struct {
 	// never stored, and the carrier receipt's text field is blanked.
 	OneTimeCode bool
 
-	// TestMode is a send made with a developer test key. On a channel in
-	// sandbox mode it is simulated rather than refused.
+	// TestMode is a send made with a developer test key. It is simulated on
+	// every channel: never handed to a carrier, never billed.
 	TestMode bool
 }
 

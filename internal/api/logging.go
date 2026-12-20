@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -69,9 +70,16 @@ func requestLogger(logger *slog.Logger, metrics *Metrics) func(http.Handler) htt
 			if logger == nil {
 				return
 			}
+			// A path that carries a secret (an unsubscribe link, a carrier's
+			// webhook token) is logged as its route pattern only. Before, only
+			// the ClickHouse copy did this, and stdout kept the token.
+			path := r.URL.Path
+			if strings.Contains(route, "{token}") {
+				path = route
+			}
 			attrs := []any{
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", path,
 				"route", route,
 				"status", status,
 				"bytes", wrapped.BytesWritten(),

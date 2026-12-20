@@ -372,7 +372,19 @@ func run() error {
 	}
 	if connectionSecrets == nil {
 		logger.Warn("no CONNECTION_ENCRYPTION_KEY set — operator SMPP bind " +
-			"passwords cannot be stored, so no connection can be enabled")
+			"passwords cannot be stored, so no connection can be enabled, " +
+			"and nobody can enrol a second factor")
+	} else {
+		// TOTP secrets enrolled before they were sealed. Here rather than in a
+		// goose migration because only this process holds the key. A failure
+		// costs nothing but time: an unsealed secret still verifies, and the
+		// next boot tries again.
+		if sealed, err := store.SealLegacyMfaSecrets(ctx, pool, connectionSecrets); err != nil {
+			logger.Error("sealing plaintext mfa secrets failed; will retry next boot",
+				"error", err, "sealed", sealed)
+		} else if sealed > 0 {
+			logger.Info("sealed plaintext mfa secrets", "count", sealed)
+		}
 	}
 
 	// ON, on the evidence — the second time of asking.

@@ -84,7 +84,11 @@ func (s *Server) OperatorVerifyMfa(ctx context.Context, request gen.OperatorVeri
 		}
 		verified = err == nil
 	default:
-		verified = auth.VerifyTOTPWithDevBypass(state.Secret, request.Body.Code, s.EnableDevEndpoints)
+		secret, err := store.OpenMfaSecret(s.Secrets, state.Secret)
+		if err != nil {
+			return nil, err
+		}
+		verified = auth.VerifyTOTPWithDevBypass(secret, request.Body.Code, s.EnableDevEndpoints)
 	}
 	if !verified {
 		s.recordAccess(ctx, store.AccessEvent{Event: "mfa.failed", ActorKind: "operator",
@@ -118,7 +122,11 @@ func (s *Server) OperatorEnrollMfa(ctx context.Context, _ gen.OperatorEnrollMfaR
 	// Staged, not enabled. An operator who opens this screen and walks away must
 	// still be able to sign in — and an operator locked out of the console is an
 	// incident nobody can fix from the console.
-	if err := store.StageOperatorMfaSecret(ctx, s.DB, operator.OperatorID, secret); err != nil {
+	sealed, err := store.SealMfaSecret(s.Secrets, secret)
+	if err != nil {
+		return nil, err
+	}
+	if err := store.StageOperatorMfaSecret(ctx, s.DB, operator.OperatorID, sealed); err != nil {
 		return nil, err
 	}
 	return gen.OperatorEnrollMfa200JSONResponse(gen.MfaEnrollment{
@@ -146,7 +154,11 @@ func (s *Server) OperatorConfirmMfa(ctx context.Context, request gen.OperatorCon
 		return gen.OperatorConfirmMfa409JSONResponse(
 			errorBody(codeConflict, "Start enrolment before confirming it.")), nil
 	}
-	if !auth.VerifyTOTPWithDevBypass(state.Secret, request.Body.Code, s.EnableDevEndpoints) {
+	secret, err := store.OpenMfaSecret(s.Secrets, state.Secret)
+	if err != nil {
+		return nil, err
+	}
+	if !auth.VerifyTOTPWithDevBypass(secret, request.Body.Code, s.EnableDevEndpoints) {
 		return gen.OperatorConfirmMfa401JSONResponse(
 			errorBody(codeUnauthenticated, "That code is not valid. Try the current one.")), nil
 	}
@@ -184,7 +196,11 @@ func (s *Server) OperatorDisableMfa(ctx context.Context, request gen.OperatorDis
 	// A current code is required. Turning MFA off is exactly what an attacker
 	// holding a stolen session would do first, and this session sees every
 	// customer on the platform.
-	if !auth.VerifyTOTPWithDevBypass(state.Secret, request.Body.Code, s.EnableDevEndpoints) {
+	secret, err := store.OpenMfaSecret(s.Secrets, state.Secret)
+	if err != nil {
+		return nil, err
+	}
+	if !auth.VerifyTOTPWithDevBypass(secret, request.Body.Code, s.EnableDevEndpoints) {
 		return gen.OperatorDisableMfa401JSONResponse(
 			errorBody(codeUnauthenticated, "That code is not valid.")), nil
 	}

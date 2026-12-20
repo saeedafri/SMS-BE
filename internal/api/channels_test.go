@@ -103,7 +103,8 @@ func TestASwitchedOffChannelRefusesEverySend(t *testing.T) {
 	sender := h.approvedSender(tenant)
 	template := h.wildcardTemplate(tenant, sender)
 	h.fundWallet(tenant)
-	secret := h.apiKey(tenant, []string{"send:sms"})
+	// A live key: a test key is simulated whatever the tenant's channels say.
+	secret := h.liveAPIKey(tenant, []string{"send:sms"})
 	operator := h.operatorToken()
 
 	off := h.setTenantChannel(operator, tenant.TenantID, "SMS", map[string]any{"enabledForTenant": false})
@@ -323,12 +324,7 @@ func (h *harness) unfinishedWhatsApp() (tenant account, sender, template string,
 
 func (h *harness) liveKey(tenant account) string {
 	h.t.Helper()
-	key, err := store.CreateAPIKey(context.Background(), h.pool,
-		store.Identity{TenantID: tenant.TenantID}, "live key", "live", []string{"send:whatsapp"})
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	return key.Secret
+	return h.liveAPIKey(tenant, []string{"send:whatsapp"})
 }
 
 // sendPaths is the two ways a transactional send is built: alone, and through
@@ -414,25 +410,41 @@ func TestSandboxLiveKeySendStillNeedsWhatsAppSetup(t *testing.T) {
 	}
 }
 
-// Ask 74 S3: a test key on a live channel is not simulated, so it is never
-// exempt. Unfinished setup refuses it and nothing reaches Meta.
-func TestLiveChannelTestKeySendStillNeedsWhatsAppSetup(t *testing.T) {
+// Ask 74 S3, reversed: a test key on a LIVE channel used to go to the
+// carrier, so it needed the setup a live send needs and, once set up, sent real
+// billed messages. A test key is now simulated on every channel: accepted at
+// cost 0, handed to the simulator, never to Meta, whatever the setup.
+func TestALiveChannelTestKeySendIsSimulatedAndNeverReachesMeta(t *testing.T) {
 	t.Parallel()
 	h := newSendHarness(t)
-	tenant, sender, template, meta, _ := h.unfinishedWhatsApp()
+	tenant, sender, template, meta, sandbox := h.unfinishedWhatsApp()
 	h.whatsAppLive(tenant)
 	key := h.apiKey(tenant, []string{"send:whatsapp"})
+	before := h.walletBalance(tenant)
 
 	for _, path := range sendPaths {
 		h.useSendPath(path.name)
 		sent, code := h.sendWithKey(key, sender, template, path.to)
-		if sent.Status != "rejected" || code != "onboarding_incomplete" {
-			t.Errorf("%s: test key, live channel = %s %s, want rejected onboarding_incomplete",
-				path.name, sent.Status, code)
+		if sent.Status == "rejected" || sent.CostMinor != 0 || sent.ID == nil {
+			t.Fatalf("%s: test key, live channel = %s %s cost %d, want accepted at cost 0",
+				path.name, sent.Status, code, sent.CostMinor)
+		}
+		var logged struct {
+			Simulated *bool `json:"simulated"`
+		}
+		h.do(http.MethodGet, "/v1/messages/"+*sent.ID, tenant.Token, nil).decode(t, &logged)
+		if logged.Simulated == nil || !*logged.Simulated {
+			t.Errorf("%s: a test-key send on a live channel is not labelled simulated", path.name)
 		}
 	}
 	if got := meta.submitted.Load(); got != 0 {
-		t.Errorf("%d messages reached Meta from a number whose setup is unfinished", got)
+		t.Errorf("%d test-key messages reached Meta", got)
+	}
+	if got := sandbox.submitted.Load(); got != int32(len(sendPaths)) {
+		t.Errorf("simulator took %d, want %d", got, len(sendPaths))
+	}
+	if after := h.walletBalance(tenant); after != before {
+		t.Errorf("balance moved from %d to %d for test-key sends", before, after)
 	}
 }
 
