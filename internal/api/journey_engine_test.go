@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/saeedafri/sms-be/internal/connector"
 	"github.com/saeedafri/sms-be/internal/sending"
 )
 
@@ -390,4 +391,75 @@ func TestAJourneysRefundCarriesTheJourneyToo(t *testing.T) {
 	}
 	t.Fatalf("the rejected send released no hold, so there is no refund to attribute: %+v",
 		ledger.Entries)
+}
+
+// watchedCarrier is the sandbox with a look at every submit.
+type watchedCarrier struct {
+	connector.Connector
+	submitted func()
+}
+
+func (c watchedCarrier) Submit(ctx context.Context, submissions []connector.Submission) ([]connector.Receipt, error) {
+	receipts, err := c.Connector.Submit(ctx, submissions)
+	c.submitted()
+	return receipts, err
+}
+
+// Journey double-send. The engine saved a contact's place only after every
+// consecutive send step it ran, so a process that died during the second send
+// left the contact on the first step, and the next cycle sent both again. The
+// contact's row is copied as it stood at the second send, put back as a crash
+// would leave it, and the journey run again.
+func TestAJourneyRestartedMidStepsSendsEachStepOnce(t *testing.T) {
+	r := newJourneyRig(t)
+	ctx := context.Background()
+	msisdn := "+919877500001"
+	r.h.seedContacts(r.acct, r.listID, []string{msisdn}, "opted_in")
+
+	type place struct {
+		step    int
+		state   string
+		sending *string
+		since   *time.Time
+	}
+	var atSecondSend *place
+	submits := 0
+	r.h.server.Connector = watchedCarrier{Connector: r.h.server.Connector, submitted: func() {
+		submits++
+		if submits != 2 {
+			return
+		}
+		var p place
+		if err := r.h.admin.QueryRow(ctx, `
+			SELECT step_index, state, sending_message_id::text, sending_since
+			FROM journey_enrollments WHERE tenant_id = $1`, r.acct.TenantID).
+			Scan(&p.step, &p.state, &p.sending, &p.since); err != nil {
+			t.Errorf("read enrolment: %v", err)
+			return
+		}
+		atSecondSend = &p
+	}}
+
+	r.start(map[string]any{"type": "list_entry", "listId": r.listID}, r.send("s1"), r.send("s2"))
+	r.run()
+	if got := r.sentTo(msisdn); got != 2 {
+		t.Fatalf("sent %d, want the two steps", got)
+	}
+	if atSecondSend == nil {
+		t.Fatal("the second send was never seen")
+	}
+
+	// The crash: the contact's row is what it was during the second send.
+	if _, err := r.h.admin.Exec(ctx, `
+		UPDATE journey_enrollments
+		SET step_index = $2, state = $3, waiting = false, sending_message_id = $4::uuid,
+		    sending_since = $5, next_run_at = now() - interval '1 minute'
+		WHERE tenant_id = $1`, r.acct.TenantID, atSecondSend.step, atSecondSend.state,
+		atSecondSend.sending, atSecondSend.since); err != nil {
+		t.Fatal(err)
+	}
+	r.run()
+	if got := r.sentTo(msisdn); got != 2 {
+		t.Errorf("sent %d after the restart, want still 2: a step already sent went out again", got)
+	}
 }

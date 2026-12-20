@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/saeedafri/sms-be/internal/connector"
+	"github.com/saeedafri/sms-be/internal/domain/messaging"
+	"github.com/saeedafri/sms-be/internal/sending"
 	"github.com/saeedafri/sms-be/internal/store"
 )
 
@@ -76,5 +78,41 @@ func TestALateSubmitOutcomeIsApplied(t *testing.T) {
 	}
 	if spent := before - f.balance(); spent != 24 {
 		t.Errorf("spent %d, want two accepted holds (24) and the refused one released", spent)
+	}
+}
+
+// A late refusal and the reconciler's expiry of the same message. Each read the
+// message queued — the other's row had not landed — and each refunded it.
+func TestALateRefusalAfterAnExpiryRefundsOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	id, now := uuid.New(), time.Now().UTC().Truncate(time.Millisecond)
+	queued := store.MessageRecord{TenantID: f.identity.TenantID, ID: id, Channel: "SMS", Country: "IN",
+		SenderHeader: "SENDCO", Msisdn: "919876543210", Status: "queued", FraudFlag: "none",
+		Segments: 1, CostMinor: 12, Currency: "INR", CreatedAt: now, UpdatedAt: now, Version: 1}
+	if err := store.InsertMessages(ctx, f.service.ClickHouse, []store.MessageRecord{queued}); err != nil {
+		t.Fatal(err)
+	}
+	before := f.balance()
+
+	settler := f.startSettler()
+	if err := settler.Settle(ctx, sending.SettleRequest{Identity: f.identity, To: messaging.StateExpired,
+		CreatedAt: now, Report: connector.DeliveryReport{MessageID: id.String(),
+			ErrorCode: "EXPIRED", Stat: "EXPIRED"}}); err != nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Fatalf("expiry released %d, want 12", released)
+	}
+
+	// The late outcome read the message before the expiry's row landed.
+	f.resurrect(id, "queued")
+	if err := f.service.ApplyLateSubmit(ctx, connector.LateSubmit{MessageID: id.String(),
+		TenantID: f.identity.TenantID.String(), CreatedAt: now, Accepted: false,
+		ErrorCode: "0x00000045"}); err != nil {
+		t.Fatalf("late submit: %v", err)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Errorf("released %d in all, want 12: the late refusal refunded an expired message again", released)
 	}
 }

@@ -84,6 +84,11 @@ type Service struct {
 	// where it arrives, which is what tests and one-off tools do.
 	Settler *Settler
 
+	// Sweep is the reconciler's place in its catch-up through older messages.
+	// The worker keeps one for the life of the process; nil starts a fresh one
+	// for each run.
+	Sweep *ReconcileSweep
+
 	// Writer gathers ClickHouse message writes into large inserts. Nil writes
 	// each straight through ClickHouse, which is what tests and tools do.
 	Writer *store.MessageWriter
@@ -912,22 +917,20 @@ func applyReceipt(record *store.MessageRecord, report connector.DeliveryReport) 
 	}
 }
 
-// release returns held money to the wallet.
+// release returns held money to the wallet, once per message whatever path
+// asks: a second release of the same message moves nothing. A deleted tenant
+// has no wallet left to credit, and is skipped rather than failed — its
+// messages outlive it in ClickHouse, and failing here would fail them on every
+// sweep, forever.
 func (s *Service) release(ctx context.Context, identity store.Identity,
 	currency string, amount int64, messageID uuid.UUID) error {
 
 	if amount <= 0 {
 		return nil
 	}
-	_, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
-		Currency: currency, Type: "refund", AmountMinor: amount,
-		Description: "Released hold for undelivered message " + messageID.String(),
-	})
-	// A deleted tenant has no wallet left to credit. Its messages outlive it in
-	// ClickHouse, and failing here would fail them on every sweep, forever.
-	if store.TenantGone(err) {
-		return nil
-	}
+	_, err := store.ReleaseHolds(ctx, s.DB, []store.HoldRelease{{TenantID: identity.TenantID,
+		MessageID: messageID, Currency: currency, AmountMinor: amount}},
+		func(int) string { return "Released hold for undelivered message " + messageID.String() })
 	return err
 }
 

@@ -202,6 +202,9 @@ func run() error {
 				return err
 			})
 
+		// One catch-up for the life of the process: each run reads on from
+		// where the last one stopped.
+		sweep := &sending.ReconcileSweep{}
 		// Releases money held against messages a carrier accepted and never
 		// reported on. Without it a lost report means a tenant is charged
 		// forever for a message nobody can prove arrived.
@@ -213,7 +216,7 @@ func run() error {
 					return nil
 				}
 				reconciler := &sending.Service{DB: pool, ClickHouse: conn, Logger: logger,
-					Settled: messageSettled, Notifier: notifier}
+					Settled: messageSettled, Notifier: notifier, Sweep: sweep}
 				if server := liveServer.Load(); server != nil {
 					reconciler.Settler, reconciler.Writer = server.Settler, server.Writer
 				}
@@ -236,6 +239,17 @@ func run() error {
 				}
 				if expired > 0 {
 					logger.Info("reconciled stale messages", "expired", expired)
+				}
+
+				// Holds whose messages were never written: a page that failed
+				// or a process that died between its hold and its rows.
+				released, holdsErr := reconciler.ReleaseUnrecordedHolds(ctx, operatorPool,
+					time.Now().Add(-sending.UnrecordedHoldAge), 1000)
+				if released > 0 {
+					logger.Warn("released holds for messages never recorded", "messages", released)
+				}
+				if holdsErr != nil {
+					logger.Error("unrecorded holds not released", "error", holdsErr)
 				}
 
 				// Campaigns abandoned mid-fan-out. Same tick rather than a

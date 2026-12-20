@@ -123,3 +123,28 @@ func TestCarrierErrorsAreClassifiedAndExplained(t *testing.T) {
 		t.Error("an empty code should classify as nothing")
 	}
 }
+
+// A late submit outcome moves a message the send path left queued straight to
+// what the operator said, through states nobody recorded. It may only go where
+// the lifecycle leads: never out of a terminal state, never backwards.
+func TestALateOutcomeOnlyGoesWhereTheLifecycleLeads(t *testing.T) {
+	cases := []struct {
+		from, to messaging.State
+		want     bool
+	}{
+		{messaging.StateQueued, messaging.StateAccepted, true},
+		{messaging.StateQueued, messaging.StateCarrierRejected, true},
+		{messaging.StateQueued, messaging.StateRejected, true},
+		{messaging.StateSubmitted, messaging.StateAccepted, true},
+		{messaging.StateSubmitted, messaging.StateSubmitted, false},
+		{messaging.StateExpired, messaging.StateCarrierRejected, false},
+		{messaging.StateCarrierRejected, messaging.StateCarrierRejected, false},
+		{messaging.StateAccepted, messaging.StateQueued, false},
+		{messaging.StateDelivered, messaging.StateUndelivered, false},
+	}
+	for _, c := range cases {
+		if got := messaging.CanReach(c.from, c.to); got != c.want {
+			t.Errorf("CanReach(%s, %s) = %v, want %v", c.from, c.to, got, c.want)
+		}
+	}
+}

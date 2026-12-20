@@ -176,8 +176,12 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 		cost := int64(segments) * context.rate.PerSegmentMinor
 
 		email := contactEmail(contact)
+		messageID := uuid.New()
+		if context.messageID != uuid.Nil && len(contacts) == 1 {
+			messageID = context.messageID
+		}
 		plan := sendPlan{
-			messageID: uuid.New(), msisdn: msisdn, email: email, body: body,
+			messageID: messageID, msisdn: msisdn, email: email, body: body,
 			cost: cost, segments: segments, message: message,
 			fields: fields, person: linkKey(msisdn, contact),
 		}
@@ -284,15 +288,32 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 	// ONE wallet movement for the page. The per-message path took a row lock
 	// per message, which serialised the entire campaign behind a single row —
 	// the dominant cost at scale.
+	//
+	// The hold commits before the page's rows are written, so it is recorded
+	// as pending in the same transaction, naming the messages it covers. A
+	// crash or a failed write in between used to leave money held for
+	// messages that did not exist, where no sweep would ever find it; now the
+	// resumed campaign, or the reconciler's sweep, finds the pending hold and
+	// releases whichever of its messages were never written.
+	var holdID uuid.UUID
 	if holdTotal > 0 {
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
+		pending := store.PendingHold{CreatedAt: now}
+		for _, plan := range plans {
+			if plan.refusal == "" && plan.cost > 0 {
+				pending.MessageIDs = append(pending.MessageIDs, plan.messageID)
+				pending.Costs = append(pending.Costs, plan.cost)
+			}
+		}
+		hold, err := store.HoldPage(ctx, s.DB, identity, store.LedgerEntry{
 			Currency: context.rate.Currency, Type: "charge", AmountMinor: holdTotal,
 			Description: fmt.Sprintf("%s hold (%d messages)", context.holdKind(), len(plans)),
 			CampaignID:  context.campaignID,
 			JourneyID:   context.journeyID, JourneyName: context.journeyName,
-		}); err != nil {
+		}, pending)
+		if err != nil {
 			return nil, 0, 0, err
 		}
+		holdID = hold.ID
 	}
 
 	// Record everything as queued in one write, then submit.
@@ -384,6 +405,14 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 	if err := s.writeBatch(ctx, records, events, rollups); err != nil {
 		return nil, failed, holdTotal, err
 	}
+	// The rows are in: the hold is now the messages' own, settled with each of
+	// them. Left pending by a failure here, the sweep finds every message
+	// written and releases nothing.
+	if holdID != uuid.Nil {
+		if err := store.ClearPendingHold(ctx, s.DB, identity.TenantID, holdID); err != nil && s.Logger != nil {
+			s.Logger.Warn("pending hold not cleared", "hold", holdID, "error", err)
+		}
+	}
 
 	if len(submissions) == 0 {
 		return nil, failed, holdTotal, nil
@@ -408,6 +437,7 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 		events = events[:0]
 		rollups = rollups[:0]
 		var releaseTotal int64
+		var releases []store.HoldRelease
 		settled := time.Now().UTC()
 
 		for _, plan := range plans {
@@ -426,6 +456,10 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 				// Nothing was delivered, so nothing is owed.
 				cost = 0
 				releaseTotal += plan.cost
+				releases = append(releases, store.HoldRelease{TenantID: identity.TenantID,
+					MessageID: plan.messageID, Currency: context.rate.Currency, AmountMinor: plan.cost,
+					CampaignID: context.campaignID, JourneyID: context.journeyID,
+					JourneyName: context.journeyName})
 				failed++
 			} else {
 				sent++
@@ -461,13 +495,14 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 			})
 		}
 
+		// Released by message, once each: these outcomes are written after the
+		// refund and without waiting, so a crash between the two leaves the
+		// messages queued for the reconciler to expire — and its release of
+		// the same messages then moves nothing.
 		if releaseTotal > 0 {
-			if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
-				Currency: context.rate.Currency, Type: "refund", AmountMinor: releaseTotal,
-				Description: "Released holds for messages that were not sent",
-				CampaignID:  context.campaignID,
-				JourneyID:   context.journeyID, JourneyName: context.journeyName,
-			}); err != nil {
+			if _, err := store.ReleaseHolds(ctx, s.DB, releases, describeRelease(
+				"Released hold for a message that was not sent",
+				"Released holds for %d messages that were not sent")); err != nil {
 				// The refund did not land, so the whole hold is still out of the wallet.
 				return sent, failed, holdTotal, err
 			}
@@ -583,6 +618,10 @@ type batchContext struct {
 	// every campaign leg: the two are never both set.
 	journeyID   *uuid.UUID
 	journeyName *string
+	// messageID, when set, is the id a one-recipient page records its message
+	// under: a journey step writes it down before sending, so a step cut short
+	// can tell afterwards whether its message exists.
+	messageID uuid.UUID
 	// carrier and routeID are the path this campaign takes, resolved ONCE with
 	// everything else that is identical across recipients. Empty when the
 	// corridor has no active route, which is normal — Email and WhatsApp do not

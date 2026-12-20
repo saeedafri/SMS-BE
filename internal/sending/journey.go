@@ -3,6 +3,7 @@ package sending
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -34,10 +35,15 @@ const (
 // and daily ceiling as a one-recipient campaign page. A journey step is not a
 // second way to send.
 //
+// messageID is the id the step's message is recorded under, chosen and saved
+// by the caller before the send, so that a step cut short can be checked for
+// afterwards (JourneyStepSent) rather than sent again.
+//
 // ponytail: resolves the leg per contact, several queries each; cache per
 // journey step per cycle if journeys ever carry campaign-sized volume.
 func (s *Service) SendJourneyStep(ctx context.Context, identity store.Identity,
-	journey store.Journey, senderID, templateID uuid.UUID, contact store.Contact) (JourneyOutcome, error) {
+	journey store.Journey, senderID, templateID uuid.UUID, contact store.Contact,
+	messageID uuid.UUID) (JourneyOutcome, error) {
 
 	listID := journey.TriggerListID
 
@@ -61,6 +67,7 @@ func (s *Service) SendJourneyStep(ctx context.Context, identity store.Identity,
 		return "", err
 	}
 	leg.journeyID, leg.journeyName = &journey.ID, &journey.Name
+	leg.messageID = messageID
 
 	channel := leg.sender.Channel
 	if (channel == "EMAIL" && contact.EmailSuppressed) ||
@@ -114,4 +121,13 @@ func (s *Service) SendJourneyStep(ctx context.Context, identity store.Identity,
 		return JourneySkipped, nil
 	}
 	return JourneySent, nil
+}
+
+// JourneyStepSent reports whether a journey step's message, saved as being
+// sent since since, was recorded: the step went out (or was refused at the
+// gate, which is recorded the same way) and must not be sent again.
+func (s *Service) JourneyStepSent(ctx context.Context, identity store.Identity,
+	messageID uuid.UUID, since time.Time) (bool, error) {
+
+	return store.MessageExists(ctx, s.ClickHouse, identity.TenantID, messageID, since)
 }

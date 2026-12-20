@@ -819,11 +819,27 @@ func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 			accepted = append(accepted, plan.queued)
 		}
 	}
-	write, releases, results := settledRows(accepted, receipts, time.Now().UTC())
+	write, _, results := settledRows(accepted, receipts, time.Now().UTC())
 
 	// Refunds before the callers are told anything, so a caller that reads its
-	// balance the instant it gets a rejection sees the money back.
-	if err := s.releaseHolds(ctx, uuid.Nil, releases); err != nil {
+	// balance the instant it gets a rejection sees the money back. By message,
+	// once each: a crash before the rows below land leaves the messages queued,
+	// and the reconciler's expiry of them must not refund them again.
+	held := make(map[uuid.UUID]store.MessageRecord, len(accepted))
+	for _, row := range accepted {
+		held[row.ID] = row
+	}
+	var releases []store.HoldRelease
+	for _, record := range write.Records {
+		if messaging.EffectOf(messaging.State(record.Status)) == messaging.EffectRelease {
+			row := held[record.ID]
+			releases = append(releases, store.HoldRelease{TenantID: row.TenantID, MessageID: row.ID,
+				Currency: row.Currency, AmountMinor: row.CostMinor})
+		}
+	}
+	if _, err := store.ReleaseHolds(ctx, s.DB, releases, describeRelease(
+		"Released hold for a message that was not sent",
+		"Released holds for %d messages that were not sent")); err != nil {
 		failAll(plans, err)
 		return
 	}
