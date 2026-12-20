@@ -563,6 +563,14 @@ func run() error {
 	// drained. A batch in flight has money held against it and messages already
 	// recorded; abandoning it there is the one shutdown that loses something.
 	apiServer.StopSendCoalescer()
+	// Keyed sends store their outcome on their idempotency key after the
+	// batch answers them. Waited for here, while Postgres is still open: a
+	// claim left without one is sent again by the client's retry. A batch
+	// ends inside CoalesceTimeout, so this is the longest any can need.
+	if running := apiServer.WaitKeyedSends(sending.CoalesceTimeout); running > 0 {
+		logger.Warn("keyed sends still storing their outcome at shutdown; journaled ones "+
+			"are stored by recovery at next boot", "count", running)
+	}
 	// The sends already answered are finished while the binds they need are up.
 	apiServer.StopSendJournal()
 	// Campaigns stop between pages before anything they need goes away.

@@ -243,6 +243,14 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 		// it between the send and the save: a send whose outcome is never
 		// stored is exactly the one its retry sends again.
 		ctx = context.WithoutCancel(ctx)
+		// Counted, so a graceful shutdown waits for it to store its outcome
+		// before the coalescer, the journal and the pool go away. A deploy
+		// used to return from main with keyed handlers between "answered" and
+		// "stored", leaving claims without outcomes that the client's retry
+		// took over five minutes later and sent again (review 2026-12-20,
+		// finding 4).
+		s.keyedSends.Add(1)
+		defer s.keyedSends.Add(-1)
 		outcomeStored := false
 		defer func() {
 			if outcomeStored {
@@ -397,6 +405,20 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 		keepClaim()
 	}
 	return gen.SendMessage202JSONResponse(out), nil
+}
+
+// WaitKeyedSends waits up to timeout for the keyed sends in flight to store
+// their outcomes, and returns how many were still running when it gave up.
+// Called at shutdown after the coalescer has answered everything it held.
+func (s *Server) WaitKeyedSends(timeout time.Duration) int64 {
+	deadline := time.Now().Add(timeout)
+	for {
+		running := s.keyedSends.Load()
+		if running <= 0 || !time.Now().Before(deadline) {
+			return max(running, 0)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // keyedSendWait is KeyedSendWait or its default.

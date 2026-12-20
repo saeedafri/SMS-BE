@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -291,5 +292,70 @@ func TestABatchWhoseMoneyWasNeverTakenIsDroppedOnReplay(t *testing.T) {
 	}
 	if journal.Unfinished() != 0 {
 		t.Fatal("the dropped batch was not finished")
+	}
+}
+
+// keyRecorder is an IdempotencyRecorder that remembers what it was asked.
+type keyRecorder struct {
+	mu        sync.Mutex
+	completed []sending.KeyedOutcome
+	released  []sending.IdempotencyRef
+}
+
+func (r *keyRecorder) CompleteKeyedSends(_ context.Context, _ uuid.UUID, outcomes []sending.KeyedOutcome) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.completed = append(r.completed, outcomes...)
+	return nil
+}
+
+func (r *keyRecorder) ReleaseKeyedSends(_ context.Context, _ uuid.UUID, refs []sending.IdempotencyRef) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.released = append(r.released, refs...)
+	return nil
+}
+
+// A keyed send journaled and answered, then caught by a crash before its
+// outcome was stored on its key: recovery stores the answer the caller got, so
+// the client's retry replays it instead of taking the stale claim over and
+// sending again (review-idempotency-security, finding 4).
+func TestRecoveryStoresAKeyedSendsAnswerOnItsKey(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	broken, err := store.OpenClickHouse(context.Background(), os.Getenv("TEST_CLICKHOUSE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = broken.Close() // the first process never finishes the batch
+	old, _ := startJournal(t, dir)
+	f.withJournal(old, f.sandbox, broken)
+
+	ref := &sending.IdempotencyRef{Scope: "messages.send", Key: "order-" + uuid.NewString()}
+	result, err := f.service.Send(context.Background(), f.identity, sending.SendRequest{
+		SenderID: f.senderID, TemplateID: &f.templateID, Msisdn: "9876543215",
+		Body: "Hello", Idempotency: ref})
+	if err != nil || result.Status != "queued" {
+		t.Fatalf("answer = %+v, %v", result, err)
+	}
+	waitForEntry(t, dir, `"k":"verdicts"`)
+	old.Drain()
+
+	journal, recovered := startJournal(t, dir)
+	keys := &keyRecorder{}
+	service := &sending.Service{DB: f.service.DB, ClickHouse: f.service.ClickHouse,
+		Connector: f.sandbox, Journal: journal, Idempotency: keys}
+	service.RecoverSends(recovered)
+
+	if len(keys.completed) != 1 {
+		t.Fatalf("recovery stored %d answers, want the one keyed send's", len(keys.completed))
+	}
+	got := keys.completed[0]
+	if got.IdempotencyRef != *ref || got.Result != result {
+		t.Fatalf("stored %+v, want %+v on %+v: a retry must replay what the caller was told",
+			got, result, *ref)
+	}
+	if reports := f.sandbox.TakeReportsFor(result.MessageID.String()); len(reports) != 1 {
+		t.Fatalf("the message reached the carrier %d times, want once", len(reports))
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -62,6 +63,9 @@ type Server struct {
 	// to be taken by a batch; zero is idempotentSendWait. A field so a test
 	// can make a queued send outwait its caller without waiting a minute.
 	KeyedSendWait time.Duration
+	// keyedSends counts the keyed sends between their claim and their
+	// stored outcome; WaitKeyedSends drains it at shutdown.
+	keyedSends atomic.Int64
 	// SendRatePerSecond is each tenant's live send budget; zero is none. The
 	// harness leaves it zero, the binary sets it from SEND_RATE_PER_SECOND.
 	SendRatePerSecond int
