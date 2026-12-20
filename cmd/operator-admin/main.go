@@ -19,6 +19,7 @@
 //	operator-admin create ops@company.com "Ops Team" [--role admin]
 //	operator-admin set-password ops@company.com
 //	operator-admin disable ops@company.com
+//	operator-admin mfa-reset ops@company.com
 //	operator-admin credit-wallet owner@customer.com INR 500000.00 UTR123456789
 //	operator-admin rcs-launch <agent-uuid> GOOGLE relay-test_abc_agent@rbm.goog
 //	operator-admin rcs-connection add jio "Jio JBM"
@@ -69,6 +70,7 @@ func usage() error {
   operator-admin set-password <email>
   operator-admin disable <email>
   operator-admin enable <email>
+  operator-admin mfa-reset <email>      remove a lost second factor; they enrol again
   operator-admin credit-wallet <account-owner-email> <currency> <amount> <bank-reference>
   operator-admin send-cap <tenant-uuid> <messages-per-day|none>
   operator-admin send-cap <tenant-uuid>          show the ceiling and today's usage
@@ -157,6 +159,11 @@ func run() error {
 			return usage()
 		}
 		return setEnabled(ctx, pool, os.Args[2], true)
+	case "mfa-reset":
+		if len(os.Args) < 3 {
+			return usage()
+		}
+		return mfaReset(ctx, pool, os.Args[2])
 	case "rcs-launch":
 		if len(os.Args) < 5 {
 			return usage()

@@ -374,6 +374,17 @@ func run() error {
 		logger.Warn("no CONNECTION_ENCRYPTION_KEY set — operator SMPP bind " +
 			"passwords cannot be stored, so no connection can be enabled, " +
 			"and nobody can enrol a second factor")
+		// Operator MFA is required and enrolment needs the key, so every
+		// operator not yet enrolled can reach nothing but /me: the console is
+		// locked with no message but a 500 at enrolment (review 2026-12-20,
+		// finding 6). Said as an error, with the count and the way out.
+		var unenrolled int
+		if err := pool.QueryRow(ctx,
+			`SELECT count(*) FROM operator_users WHERE NOT mfa_enabled`).Scan(&unenrolled); err == nil && unenrolled > 0 {
+			logger.Error("operator console locked: operator MFA is required but cannot be "+
+				"enrolled without CONNECTION_ENCRYPTION_KEY; set the key and restart",
+				"operators_without_mfa", unenrolled)
+		}
 	} else {
 		// TOTP secrets enrolled before they were sealed. Here rather than in a
 		// goose migration because only this process holds the key. A failure
