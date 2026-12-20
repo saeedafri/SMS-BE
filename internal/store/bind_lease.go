@@ -12,7 +12,7 @@ import (
 )
 
 // BindLease is one node's ownership of one operator connection
-// (db/migrations/00099_bind_leases.sql). Not called by the bind loop yet; see
+// (db/migrations/00103_bind_leases.sql). Not called by the bind loop yet; see
 // config.BindLease.
 type BindLease struct {
 	ConnectionID uuid.UUID

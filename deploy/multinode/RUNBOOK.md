@@ -31,7 +31,7 @@ Design and evidence: `documentation/architecture-study/ARCHITECTURE-PLAN.md`,
 | `postgres/compose.replica.yml`, `replica-entrypoint.sh`, `replica.env.example` | Streaming replica on a second host |
 | `clickhouse/compose.yml`, `keeper.xml`, `cluster.xml`, `clickhouse.env.example` | 2 server replicas + 3 Keepers |
 | `nginx/relay-api-upstream.conf` | Upstream block for several API nodes |
-| `db/migrations/00099_bind_leases.sql` | Bind ownership lease table (unused until stage 4) |
+| `db/migrations/00103_bind_leases.sql` | Bind ownership lease table (unused until stage 4) |
 
 ## Configuration reference (Relay process)
 
