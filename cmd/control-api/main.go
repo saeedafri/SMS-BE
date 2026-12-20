@@ -99,6 +99,15 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// The multi-server switchboard (deploy/multinode/RUNBOOK.md). With the
+	// defaults it opens nothing. Its stop runs after every other step below,
+	// settlement included, so the shadow sees the last settled message.
+	shadow, stopMultinode, err := startMultinode(ctx, cfg.Multinode, logger)
+	if err != nil {
+		return err
+	}
+	defer stopMultinode()
+
 	// Retry the database at startup rather than exiting. On a restart the
 	// process often comes up before Postgres is accepting connections, and
 	// crash-looping until an orchestrator gives up is worse than waiting.
@@ -445,6 +454,8 @@ func run() error {
 		GoogleWebhookClientToken: cfg.RCSGoogleWebhookClientToken,
 		CarrierWebhookAllowlist:  carrierWebhookAllowlist,
 		MetricsToken:             strings.TrimSpace(os.Getenv("METRICS_TOKEN")),
+		// SHADOW PUBLISH: nil unless BUS_SHADOW_PUBLISH=true with BUS_DRIVER=kafka.
+		ShadowSettled: shadowSettled(shadow),
 		Mail: &mailer.Mailer{
 			APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, Logger: logger,
 		}}

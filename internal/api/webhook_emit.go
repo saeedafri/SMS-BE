@@ -201,6 +201,12 @@ func (s *Server) deliverWebhook(ctx context.Context, identity store.Identity,
 // MessageSettled tells the tenant's webhooks a message reached a final state.
 // Runs off the settle path: a slow customer endpoint must not hold receipts up.
 func (s *Server) MessageSettled(_ context.Context, identity store.Identity, record store.MessageRecord) {
+	// SHADOW PUBLISH (multi-node cutover, off by default). Before the webhook
+	// work so it sees every settled message, including those whose tenant has
+	// no endpoints; it never blocks.
+	if s.ShadowSettled != nil {
+		s.ShadowSettled(identity, record)
+	}
 	event := "message.failed"
 	if record.Status == "delivered" {
 		event = "message.delivered"

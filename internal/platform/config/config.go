@@ -203,6 +203,10 @@ type Config struct {
 	// "test". Test binds are for operator acceptance; they must never carry
 	// customer traffic on a live deployment by accident.
 	SMPPEnvironment string
+
+	// Multinode is the multi-server switchboard: bus driver, Kafka, node
+	// identity, bind leases. All off by default; see multinode.go.
+	Multinode Multinode
 }
 
 // ClickHouseURL is deliberately not required: message logs arrive in Stage 5,
@@ -331,6 +335,9 @@ func Load() (Config, error) {
 	cfg.BFFClientIPToken = strings.TrimSpace(os.Getenv("BFF_CLIENT_IP_TOKEN"))
 	if cfg.BFFClientIPToken != "" && len(cfg.BFFClientIPToken) < 32 {
 		return Config{}, fmt.Errorf("config: BFF_CLIENT_IP_TOKEN must be at least 32 bytes")
+	}
+	if cfg.Multinode, err = loadMultinode(); err != nil {
+		return Config{}, err
 	}
 
 	return cfg, nil

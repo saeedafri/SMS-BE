@@ -54,6 +54,12 @@ type Server struct {
 	// Nil disables it and every send goes to Postgres for all of them.
 	Hot *store.HotCache
 
+	// ShadowSettled, when set, is handed a copy of every final state as it
+	// settles: the multi-node cutover's SHADOW PUBLISH hook (BUS_SHADOW_PUBLISH,
+	// off by default; cmd/control-api/multinode.go). It must return at once and
+	// never fail the settlement — nothing reads the copies for real yet.
+	ShadowSettled func(store.Identity, store.MessageRecord)
+
 	// Sends batches the transactional send API: the sends already in flight go
 	// through the pipeline together instead of one round trip at a time. Nil
 	// means unbatched, which is what tests get and what this did before.
