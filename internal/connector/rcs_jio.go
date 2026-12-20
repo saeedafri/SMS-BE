@@ -64,7 +64,7 @@ func (j *JioRCS) client() *http.Client {
 	if j.HTTP != nil {
 		return j.HTTP
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	return rcsHTTP
 }
 
 func (j *JioRCS) configured() bool {

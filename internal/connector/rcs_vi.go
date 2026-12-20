@@ -48,7 +48,7 @@ func (v *ViRCS) client() *http.Client {
 	if v.HTTP != nil {
 		return v.HTTP
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	return rcsHTTP
 }
 
 // configured is about the DEPLOYMENT's Vi credentials only. The bot id is not

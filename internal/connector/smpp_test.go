@@ -426,3 +426,45 @@ func TestAThrottledSubmitIsRetriedNotRefused(t *testing.T) {
 		t.Errorf("operator saw %d submits, want 3 (two throttled, one accepted)", submits)
 	}
 }
+
+// A campaign page is spread over every bind of the operator; the binds must be
+// submitted to at once. One after another, each paid a full operator round trip
+// and a single campaign stayed at ~3,400 msg/s however many binds it had.
+func TestTheRouterSubmitsToEveryBindAtOnce(t *testing.T) {
+	smsc := startFakeSMSC(t)
+	smsc.respondAfter = 300 * time.Millisecond
+	router := &SMPPRouter{Fallback: NewSandbox(0)}
+	config := SMPPConfig{Carrier: "AIRTEL", Addr: smsc.addr, SystemID: "relay", Password: "secret",
+		MaxTPS: 100, WindowSize: 4, EnquireLink: 30 * time.Second, Rebind: time.Second}
+	outcomes := router.Sync(map[string]SMPPConfig{"c1": config, "c2": config, "c3": config}, SMPPEvents{}, true)
+	for id, err := range outcomes {
+		if err != nil {
+			t.Fatalf("sync bind %s: %v", id, err)
+		}
+	}
+	t.Cleanup(func() { router.Sync(nil, SMPPEvents{}, false) })
+
+	var page []Submission
+	for i := range 3 {
+		page = append(page, Submission{MessageID: fmt.Sprintf("m-%d", i), Channel: "SMS", Carrier: "AIRTEL", Country: "IN",
+			Msisdn: fmt.Sprintf("+91982000010%d", i), Sender: "ACMERT", Body: "hi", DLTEntityID: "PE", DLTTemplateID: "TPL"})
+	}
+	start := time.Now()
+	got, err := router.Submit(context.Background(), page)
+	took := time.Since(start)
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	for _, r := range got {
+		if !r.Accepted {
+			t.Errorf("receipt %+v, want accepted", r)
+		}
+	}
+	if len(got) != 3 || len(smsc.sent()) != 3 {
+		t.Fatalf("got %d receipts and the operator saw %d submits, want 3 and 3", len(got), len(smsc.sent()))
+	}
+	// Three binds one after another take at least 900 ms; at once, about 300.
+	if took >= 800*time.Millisecond {
+		t.Errorf("three binds answering in 300 ms each took %v: submitted one after another", took)
+	}
+}

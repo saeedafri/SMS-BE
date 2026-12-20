@@ -4,6 +4,19 @@
 -- encoding exactly; the sort order is shared, and it is the production one
 -- (tenant, then time: a time-ordered id sorts the same way as created_at).
 
+-- Time-ordered 64-bit ids, as a sender would issue them: 41 bits of ms since
+-- 2026-01-01 UTC, 10 bits of node (4 sender nodes here), 12 bits of a per-node
+-- per-ms sequence. Built once here and reused by step 3.
+DROP TABLE IF EXISTS lab.ids;
+
+CREATE TABLE lab.ids ENGINE = MergeTree ORDER BY n AS
+SELECT n, bitOr(bitOr(bitShiftLeft(toUInt64(ms - 1767225600000), 22), bitShiftLeft(node, 12)), seq) AS snow
+FROM
+(
+    SELECT n, ms, node, toUInt64(row_number() OVER (PARTITION BY ms, node ORDER BY n) - 1) AS seq
+    FROM (SELECT n, toUnixTimestamp64Milli(created_at) AS ms, toUInt64(cityHash64(93, n) % 4) AS node FROM lab.src)
+);
+
 DROP TABLE IF EXISTS lab.x_cols;
 
 CREATE TABLE lab.x_cols
@@ -87,7 +100,7 @@ SETTINGS min_bytes_for_wide_part = 0;
 INSERT INTO lab.x_cols
 SELECT
     tenant_idx + 1, created_at, created_at, created_at,
-    id, id, id7, toUInt64(reinterpretAsUInt128(id7) >> 64), toUInt64(bitAnd(reinterpretAsUInt128(id7), toUInt128(18446744073709551615))),
+    id, id, id7, u7hi, u7lo,
     snow, snow, snow, snow,
     tenant_id, campaign_id, toUInt32(campaign_idx + 1), template_id, toUInt32(template_idx + 1),
     sent_by_id, if(sent_by_id IS NULL, 0, tenant_idx + 1),
@@ -108,21 +121,19 @@ SELECT
 FROM
 (
     SELECT *,
-        -- snowflake-like: 41 bits ms since 2026-01-01, 10 bits node, 12 bits per-ms sequence.
-        -- 4 sender nodes; at 1e9/day each node issues ~3 ids per ms, so the sequence is 0-3.
-        bitOr(bitOr(bitShiftLeft(toUInt64(toUnixTimestamp64Milli(created_at) - 1767225600000), 22),
-                    bitShiftLeft(toUInt64(cityHash64(93, n) % 4), 12)), toUInt64(cityHash64(94, n) % 4)) AS snow,
-        -- UUIDv7: 48-bit ms, version 7, 74 random bits
-        toUUID(concat(substring(mh, 1, 8), '-', substring(mh, 9, 4), '-7', substring(rh, 1, 3), '-',
-                      ['8', '9', 'a', 'b'][1 + cityHash64(92, n) % 4], substring(rh, 4, 3), '-', substring(rh, 7, 12))) AS id7
+        -- UUIDv7: 48-bit ms, version 7, 74 random bits (hi = ms<<16 | 0x7000 | 12 random bits)
+        toUUID(concat(substring(H, 1, 8), '-', substring(H, 9, 4), '-', substring(H, 13, 4), '-',
+                      substring(L, 1, 4), '-', substring(L, 5, 12))) AS id7
     FROM
     (
-        SELECT *, leftPad(lower(hex(toUInt64(toUnixTimestamp64Milli(created_at)))), 12, '0') AS mh,
-               concat(lower(hex(cityHash64(90, n))), lower(hex(cityHash64(91, n)))) AS rh
-        FROM lab.src
+        SELECT *,
+            bitOr(bitShiftLeft(toUInt64(toUnixTimestamp64Milli(created_at)), 16), toUInt64(28672 + cityHash64(90, n) % 4096)) AS u7hi,
+            bitOr(toUInt64(9223372036854775808), cityHash64(91, n) % 4611686018427387904) AS u7lo,
+            leftPad(lower(hex(u7hi)), 16, '0') AS H, leftPad(lower(hex(u7lo)), 16, '0') AS L
+        FROM lab.src INNER JOIN lab.ids USING n
     )
 )
-ORDER BY tenant_idx, created_at;
+;
 
 OPTIMIZE TABLE lab.x_cols FINAL;
 

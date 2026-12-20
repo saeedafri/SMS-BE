@@ -133,10 +133,20 @@ function shownIn(scene, step) {
 }
 /* Where each pill goes: above its node if that spot is clear, else the nearest clear spot around
  * it, never over a node, a label, a lane or another pill, and always inside the camera. */
+/* The wires drawn in a step, as screen segments. */
+function wireSegs(scene, nodes) {
+  const byId = Object.fromEntries(scene.nodes.map(n => [n.id, n])), shown = new Set(nodes.map(n => n.id)), out = [];
+  for (const w of scene.wires || []) {
+    if (!shown.has(w.from) || !shown.has(w.to)) continue;
+    const pts = [ISO.anchor(byId[w.from], 'base'), ...(w.via || []).map(p => ISO.proj(p[0], p[1])), ISO.anchor(byId[w.to], 'base')];
+    for (let k = 1; k < pts.length; k++) out.push({ w, seg: [pts[k - 1], pts[k]] });
+  }
+  return out;
+}
 function place(scene, step, vb) {
   const { nodes, lanes } = shownIn(scene, step);
   const gs = nodes.map(geom);
-  const blocks = [...gs.map(g => g.sil), ...gs.flatMap(g => g.texts.map(rectPoly)), ...lanes.map(l => laneGeom(l).sil)];
+  const blocks = [...gs.map(g => g.sil), ...gs.flatMap(g => g.texts.map(rectPoly)), ...lanes.map(l => laneGeom(l).sil), ...wireSegs(scene, nodes).map(x => x.seg)];
   const byId = Object.fromEntries(scene.nodes.map(n => [n.id, n]));
   const out = [];
   const free = r => r.x0 >= vb.x + 4 && r.x1 <= vb.x + vb.w - 4 && r.y0 >= vb.y + 4 && r.y1 <= vb.y + vb.h - 4
@@ -192,6 +202,8 @@ function problems(scene, step, vb) {
     }
   }
   if (vb) for (const p of place(scene, step, vb)) if (p.blocked) out.push(`pill "${p.text}" has no clear spot`);
+  // a pill pinned to a floor point is not moved, so it must itself be clear of wires
+  if (vb) { const segs = wireSegs(scene, nodes); for (const p of place(scene, step, vb)) if (Array.isArray(p.at)) for (const x of segs) if (clash(rectPoly(p.rect), x.seg, 3)) { out.push(`pill "${p.text}" sits on wire ${x.w.from} → ${x.w.to}`); break; } }
   return [...new Set(out)];
 }
 

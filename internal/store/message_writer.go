@@ -153,6 +153,18 @@ func (w *MessageWriter) Run(ctx context.Context) {
 			pending = append(pending, request)
 			rows += len(request.write.Records) + len(request.write.Events)
 			if rows >= w.maxRows {
+				// Take everything already waiting too. Flushing only the first
+				// maxRows capped every insert at that size while the queue grew
+				// behind it, and the one writer fell behind under API load.
+			drain:
+				for {
+					select {
+					case more := <-w.requests:
+						pending = append(pending, more)
+					default:
+						break drain
+					}
+				}
 				timer.Stop()
 				flush()
 			}

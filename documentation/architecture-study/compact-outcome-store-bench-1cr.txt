@@ -1,0 +1,20 @@
+
+Simulated day: 10000000 messages in 785 sends (35 distinct failure codes), inserted in 14.728s
+outcomes: delivered 90.01%  undelivered 5.99%  expired 2.50%  rejected 1.00%  refused 0.50%
+no duplicates: rows before retry 10000000, after same-token retry + new-token repeat + merge 10000000; bitmap members 10000000; lookups agree true
+
+column store bytes per column:
+  send                    88620 bytes    0.0089 bytes/msg
+  seq                     51249 bytes    0.0051 bytes/msg
+  day                     21113 bytes    0.0021 bytes/msg
+  outcome               1731793 bytes    0.1732 bytes/msg
+  delivery_minute       3913161 bytes    0.3913 bytes/msg
+
+design                                    B/msg       4 cr      10 cr     100 cr     200 cr     300 cr     400 cr
+floor: outcome entropy                   0.1118      4.5MB     11.2MB    111.8MB    223.6MB    335.3MB    447.1MB
+exceptions only: outcome                 0.1707      6.8MB     17.1MB    170.7MB    341.4MB    512.1MB    682.9MB
+column: outcome only                     0.1893      7.6MB     18.9MB    189.3MB    378.6MB    567.8MB    757.1MB
+column: outcome + delivery minute        0.5806     23.2MB     58.1MB    580.6MB   1161.2MB   1741.8MB   2322.4MB
+bitmaps: outcome only                    0.4361     17.4MB     43.6MB    436.1MB    872.1MB   1308.2MB   1744.2MB
+floor: delivery-minute entropy           0.2821     11.3MB     28.2MB    282.1MB    564.2MB    846.2MB   1128.3MB
+(MB = 10^6 bytes per day; 1 crore = 10^7 messages)

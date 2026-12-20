@@ -358,3 +358,66 @@ Move the first to ClickHouse or keep only failures. Purge the second after 24–
 
 - **Rust: no.** The Go process used 0.73 of 2 cores at 15,000/s. Removing every GC cycle frees about 0.18 of a core, roughly 10%, and ClickHouse, Postgres and the kernel do not change. The RCS adapter reached 45,691 msg/s on 1.7 cores in Go. Buffered SMPP writes and fewer ClickHouse rows give more for days of work instead of a 71,000-line rewrite.
 - **Kafka: not on one box.** It takes CPU and RAM from the same 2 vCPU and adds one more write per message. It is the right tool at step 6 of section 9, when API and sender nodes are split.
+
+---
+
+## 11. Second round (20 Dec 2026): why channels fail, fixes made, A/B results
+
+### 11.1 Why only SMS reaches anyone
+
+- **The live server has no carrier accounts.** `connections` (SMPP) and `rcs_connections` both hold 0 rows. Every RCS, WhatsApp and Email row in the live ClickHouse is demo seed data, with identical millisecond timestamps.
+- **WhatsApp and Email are wired to in-memory fakes** (`internal/api/whatsapp.go:42`, `internal/api/email.go:35`). No Meta or SES provider exists in code. They cannot reach a user until those providers are written.
+- **RCS has five code gaps:**
+  1. One account per carrier.
+  2. No per-account TPS limiter.
+  3. A carrier 429 becomes a refund.
+  4. nginx limits carrier webhooks to 30 req/s.
+  5. Every webhook makes its own ClickHouse lookup.
+
+  See `rcs-findings.md`.
+- **"One large campaign failed":** it did not fail in any test. Every message settled. It ran 4–5× slower than ten campaigns together, because a campaign page waited on each operator bind in turn and on a 100 ms writer tick. Ten campaigns overlapped those waits.
+
+### 11.2 Fixes made (uncommitted)
+
+| Change | Files |
+|---|---|
+| A page goes to every bind at once | `internal/connector/smpp.go`, test in `smpp_test.go` (fails on old code at 913 ms, passes at 310 ms) |
+| The writer flushes once a page is waiting (1,000 rows) and takes everything already queued | `internal/api/campaigns.go`, `internal/store/message_writer.go` |
+| Late SMPP answers are queued off the bind's read loop and looked up in batches (one ClickHouse query per 500) | `internal/api/connections.go`, `internal/api/server.go`, `internal/sending/drain.go` |
+| Redis pool 128 instead of 20 (3,900 requests stood waiting for a connection) | `internal/store/redis.go` |
+| RCS gateways share one keep-alive HTTPS client | `internal/connector/rcs_http.go`, test (old default: 62 of 64 requests opened a new connection) |
+| The reconciler keeps expiring until a batch comes back short (it was capped at ~55 msg/s, so holds stayed forever) | `cmd/control-api/main.go` |
+
+`make test` on the server passes for every code package. The `docs/explainer` tests fail there
+only because the run uploads binaries without the lesson files; they pass locally.
+
+### 11.3 A/B on a fresh stack each time (`runs/ab/`)
+
+| Test | Committed code | With the fixes |
+|---|---|---|
+| One campaign, 200k | 2,406 msg/s | **10,736 msg/s** |
+| Ten campaigns, 1M | 12,917 msg/s | **18,694 msg/s** |
+| API at 6,000/s, reached the operator | 44,375 / 240,000 | **156,798 / 240,000** |
+| API at 7,500/s, reached the operator | 68,664 / 240,000 | 77,712 / 240,000 |
+
+The API numbers move with machine load: committed code was clean at 6,000/s an hour earlier, on
+the same machine, while another session was busy. The direction is consistent, and the
+`acquire conn timeout` errors went from 7,885 to 0. The API is still not clean at 6,000–7,500/s
+on 2 vCPU. Each request costs an HTTP round trip, 3–4 Redis calls and a journal entry. What fixes
+that is a bulk endpoint (many recipients per request, as Infobip does) and answering 429 when
+the queue is deep.
+
+### 11.4 Decisions
+
+- **Rust: no.** **Kafka: not on one box; yes when the binds move to more than one machine.**
+  Both the advisor council and the architecture study (`../architecture-study/`) agree.
+- **Storage:** see `STORAGE-DESIGN.md`. Writing under 1 GB a day is impossible. Permanent growth
+  under 1 GB a day is possible with a hot window followed by counts only.
+
+### 11.5 Next, in order
+
+1. **RCS per-account TPS limiter**, and a 429 or throttle requeued with backoff instead of refunded. The retry must re-check the send window, DND and validity.
+2. **Bulk send endpoint**, plus load shedding (429) on the API.
+3. **Storage changes 1–3** (`STORAGE-DESIGN.md` §4): purge `idempotency_keys`, keep only failed `webhook_events`, stop logging successful sends.
+4. **Webhook pipeline**: queue, batch, per-endpoint concurrency.
+5. **Real WhatsApp (Meta) and Email (SES) providers**, and at least one real SMPP and one RCS account on the live server.

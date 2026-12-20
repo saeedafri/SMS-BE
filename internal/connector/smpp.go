@@ -954,13 +954,32 @@ func (r *SMPPRouter) Submit(ctx context.Context, submissions []Submission) ([]Re
 		}
 	}
 
-	receipts := refused
+	// Every bind at once. One after another, a campaign page paid one operator
+	// round trip per bind: 8 binds x 30 ms = 240 ms a page, which held a single
+	// campaign to ~3,400 msg/s whatever the binds or window (throughput study,
+	// 20 Dec 2026). Each bind already honours its own TPS and window.
+	type outcome struct {
+		got []Receipt
+		err error
+	}
+	outcomes := make(chan outcome, len(grouped))
 	for carrier, batch := range grouped {
-		got, err := carrier.Submit(ctx, batch)
-		if err != nil {
-			return nil, err
+		go func() {
+			got, err := carrier.Submit(ctx, batch)
+			outcomes <- outcome{got, err}
+		}()
+	}
+	receipts := refused
+	var firstErr error
+	for range grouped {
+		o := <-outcomes
+		if o.err != nil && firstErr == nil {
+			firstErr = o.err
 		}
-		receipts = append(receipts, got...)
+		receipts = append(receipts, o.got...)
+	}
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	return receipts, nil
 }

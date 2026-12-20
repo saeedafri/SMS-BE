@@ -1,0 +1,702 @@
+table	name	type	compression_codec	data_compressed_bytes	data_uncompressed_bytes
+a_tuned_message_events	tenant_id	UUID	CODEC(ZSTD(3))	26125	47357696
+a_tuned_message_events	message_id	UUID	CODEC(ZSTD(3))	15015882	47357696
+a_tuned_message_events	from_state	LowCardinality(String)	CODEC(ZSTD(3))	87172	2965681
+a_tuned_message_events	to_state	LowCardinality(String)	CODEC(ZSTD(3))	217561	2965719
+a_tuned_message_events	error_code	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	179846	2965781
+a_tuned_message_events	detail	LowCardinality(String)	CODEC(ZSTD(3))	2588	2965665
+a_tuned_message_events	occurred_at	DateTime64(3)	CODEC(Delta(8), ZSTD(3))	9193693	23678848
+a_tuned_message_events	campaign_id	Nullable(UUID)	CODEC(ZSTD(3))	2338189	50317552
+a_tuned_messages	tenant_id	UUID	CODEC(ZSTD(3))	11460	16000000
+a_tuned_messages	id	UUID	CODEC(ZSTD(3))	16004549	16000000
+a_tuned_messages	campaign_id	Nullable(UUID)	CODEC(ZSTD(3))	346799	17000000
+a_tuned_messages	campaign_name	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_tuned_messages	journey_id	Nullable(UUID)	CODEC(ZSTD(3))	6499	17000000
+a_tuned_messages	journey_name	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_tuned_messages	conversation_id	Nullable(UUID)	CODEC(ZSTD(3))	6499	17000000
+a_tuned_messages	channel	LowCardinality(String)	CODEC(ZSTD(3))	987	1001989
+a_tuned_messages	country	LowCardinality(String)	CODEC(ZSTD(3))	986	1001988
+a_tuned_messages	sender_header	LowCardinality(String)	CODEC(ZSTD(3))	103345	1143925
+a_tuned_messages	template_id	Nullable(UUID)	CODEC(ZSTD(3))	344364	17000000
+a_tuned_messages	msisdn	String	CODEC(ZSTD(3))	5570714	14000000
+a_tuned_messages	email	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_tuned_messages	status	LowCardinality(String)	CODEC(ZSTD(3))	148993	1002031
+a_tuned_messages	delivered_channel	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	127217	1001990
+a_tuned_messages	error_code	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	168608	1002109
+a_tuned_messages	error_class	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	161462	1002039
+a_tuned_messages	fraud_flag	LowCardinality(String)	CODEC(ZSTD(3))	988	1001990
+a_tuned_messages	segments	UInt8	CODEC(T64, ZSTD(3))	1110	1000000
+a_tuned_messages	cost_minor	Int64	CODEC(T64, ZSTD(3))	91937	8000000
+a_tuned_messages	currency	LowCardinality(String)	CODEC(ZSTD(3))	987	1001989
+a_tuned_messages	route_id	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	394134	1002208
+a_tuned_messages	carrier_ref	Nullable(String)	CODEC(ZSTD(3))	10184128	19343715
+a_tuned_messages	created_at	DateTime64(3)	CODEC(DoubleDelta, ZSTD(3))	2763696	8000000
+a_tuned_messages	sent_at	Nullable(DateTime64(3))	CODEC(Delta(8), ZSTD(3))	2721914	9000000
+a_tuned_messages	delivered_at	Nullable(DateTime64(3))	CODEC(Delta(8), ZSTD(3))	3012295	9000000
+a_tuned_messages	updated_at	DateTime64(3)	CODEC(Delta(8), ZSTD(3))	2890658	8000000
+a_tuned_messages	version	UInt64	CODEC(T64, ZSTD(3))	41029	8000000
+a_tuned_messages	carrier	LowCardinality(String)	CODEC(ZSTD(3))	250122	1002005
+a_tuned_messages	sent_by_kind	LowCardinality(String)	CODEC(ZSTD(3))	60898	1001993
+a_tuned_messages	sent_by_id	Nullable(UUID)	CODEC(ZSTD(3))	183070	17000000
+a_tuned_messages	read_at	Nullable(DateTime64(3))	CODEC(Delta(8), ZSTD(3))	8774	9000000
+a_tuned_messages	rendered_text	Nullable(String)	CODEC(ZSTD(3))	18966581	119035389
+a_tuned_messages	otp	Bool	CODEC(ZSTD(3))	15069	44785
+a_tuned_messages	dlr_stat	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	146616	1002010
+a_tuned_messages	dlr_err	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	163402	1002014
+a_tuned_messages	dlr_submitted_at	Nullable(DateTime64(3))	CODEC(Delta(8), ZSTD(3))	477207	9000000
+a_tuned_messages	dlr_done_at	Nullable(DateTime64(3))	CODEC(Delta(8), ZSTD(3))	594866	9000000
+a_tuned_messages	dlr_received_at	Nullable(DateTime64(3))	CODEC(Delta(8), ZSTD(3))	3008877	9000000
+a_tuned_messages	dlr_raw	Nullable(String)	CODEC(ZSTD(3))	20644809	129649496
+a_tuned_messages	simulated	Bool	CODEC(ZSTD(3))	64	1107
+a_tuned_messages	fallback_reason	LowCardinality(String)	CODEC(ZSTD(3))	959	1001985
+a_tuned_messages	provider_billing	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_z1_message_events	tenant_id	UUID	CODEC(ZSTD(1))	26125	47357696
+a_z1_message_events	message_id	UUID	CODEC(ZSTD(1))	15015882	47357696
+a_z1_message_events	from_state	LowCardinality(String)	CODEC(ZSTD(1))	86773	2965681
+a_z1_message_events	to_state	LowCardinality(String)	CODEC(ZSTD(1))	218522	2965719
+a_z1_message_events	error_code	Nullable(String)	CODEC(ZSTD(1))	462649	7802580
+a_z1_message_events	detail	String	CODEC(ZSTD(1))	62	3258
+a_z1_message_events	occurred_at	DateTime64(3)	CODEC(ZSTD(1))	8832316	23678848
+a_z1_message_events	campaign_id	Nullable(UUID)	CODEC(ZSTD(1))	2356145	50317552
+a_z1_messages	tenant_id	UUID	CODEC(ZSTD(1))	11459	16000000
+a_z1_messages	id	UUID	CODEC(ZSTD(1))	16004549	16000000
+a_z1_messages	campaign_id	Nullable(UUID)	CODEC(ZSTD(1))	346965	17000000
+a_z1_messages	campaign_name	Nullable(String)	CODEC(ZSTD(1))	1442	2000000
+a_z1_messages	journey_id	Nullable(UUID)	CODEC(ZSTD(1))	6499	17000000
+a_z1_messages	journey_name	Nullable(String)	CODEC(ZSTD(1))	1442	2000000
+a_z1_messages	conversation_id	Nullable(UUID)	CODEC(ZSTD(1))	6499	17000000
+a_z1_messages	channel	LowCardinality(String)	CODEC(ZSTD(1))	994	1001989
+a_z1_messages	country	LowCardinality(String)	CODEC(ZSTD(1))	993	1001988
+a_z1_messages	sender_header	String	CODEC(ZSTD(1))	194317	7000000
+a_z1_messages	template_id	Nullable(UUID)	CODEC(ZSTD(1))	344313	17000000
+a_z1_messages	msisdn	String	CODEC(ZSTD(1))	5175776	14000000
+a_z1_messages	email	Nullable(String)	CODEC(ZSTD(1))	1442	2000000
+a_z1_messages	status	LowCardinality(String)	CODEC(ZSTD(1))	151883	1002031
+a_z1_messages	delivered_channel	Nullable(String)	CODEC(ZSTD(1))	129967	5000000
+a_z1_messages	error_code	Nullable(String)	CODEC(ZSTD(1))	365076	3161978
+a_z1_messages	error_class	Nullable(String)	CODEC(ZSTD(1))	345988	2807280
+a_z1_messages	fraud_flag	LowCardinality(String)	CODEC(ZSTD(1))	995	1001990
+a_z1_messages	segments	UInt8	CODEC(ZSTD(1))	721	1000000
+a_z1_messages	cost_minor	Int64	CODEC(ZSTD(1))	406474	8000000
+a_z1_messages	currency	LowCardinality(String)	CODEC(ZSTD(1))	994	1001989
+a_z1_messages	route_id	Nullable(String)	CODEC(ZSTD(1))	1255410	37280180
+a_z1_messages	carrier_ref	Nullable(String)	CODEC(ZSTD(1))	9285340	19343715
+a_z1_messages	created_at	DateTime64(3)	CODEC(ZSTD(1))	2293740	8000000
+a_z1_messages	sent_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	2486334	9000000
+a_z1_messages	delivered_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	2662251	9000000
+a_z1_messages	updated_at	DateTime64(3)	CODEC(ZSTD(1))	2545215	8000000
+a_z1_messages	version	UInt64	CODEC(ZSTD(1))	382200	8000000
+a_z1_messages	carrier	LowCardinality(String)	CODEC(ZSTD(1))	254942	1002005
+a_z1_messages	sent_by_kind	LowCardinality(String)	CODEC(ZSTD(1))	61009	1001993
+a_z1_messages	sent_by_id	Nullable(UUID)	CODEC(ZSTD(1))	183083	17000000
+a_z1_messages	read_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	6212	9000000
+a_z1_messages	rendered_text	Nullable(String)	CODEC(ZSTD(1))	18071122	119035389
+a_z1_messages	otp	Bool	CODEC(ZSTD(1))	14893	44784
+a_z1_messages	dlr_stat	LowCardinality(Nullable(String))	CODEC(ZSTD(1))	149679	1002010
+a_z1_messages	dlr_err	Nullable(String)	CODEC(ZSTD(1))	309593	4940015
+a_z1_messages	dlr_submitted_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	672960	9000000
+a_z1_messages	dlr_done_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	810365	9000000
+a_z1_messages	dlr_received_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	2682433	9000000
+a_z1_messages	dlr_raw	Nullable(String)	CODEC(ZSTD(1))	19849977	129649496
+a_z1_messages	simulated	Bool	CODEC(ZSTD(1))	70	1107
+a_z1_messages	fallback_reason	LowCardinality(String)	CODEC(ZSTD(1))	1740	1001985
+a_z1_messages	provider_billing	Nullable(String)	CODEC(ZSTD(1))	1442	2000000
+a_z3_message_events	tenant_id	UUID	CODEC(ZSTD(3))	26125	47357696
+a_z3_message_events	message_id	UUID	CODEC(ZSTD(3))	15015882	47357696
+a_z3_message_events	from_state	LowCardinality(String)	CODEC(ZSTD(3))	87172	2965681
+a_z3_message_events	to_state	LowCardinality(String)	CODEC(ZSTD(3))	217561	2965719
+a_z3_message_events	error_code	Nullable(String)	CODEC(ZSTD(3))	461016	7802580
+a_z3_message_events	detail	String	CODEC(ZSTD(3))	57	3258
+a_z3_message_events	occurred_at	DateTime64(3)	CODEC(ZSTD(3))	9364740	23678848
+a_z3_message_events	campaign_id	Nullable(UUID)	CODEC(ZSTD(3))	2338189	50317552
+a_z3_messages	tenant_id	UUID	CODEC(ZSTD(3))	11459	16000000
+a_z3_messages	id	UUID	CODEC(ZSTD(3))	16004549	16000000
+a_z3_messages	campaign_id	Nullable(UUID)	CODEC(ZSTD(3))	346802	17000000
+a_z3_messages	campaign_name	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_z3_messages	journey_id	Nullable(UUID)	CODEC(ZSTD(3))	6500	17000000
+a_z3_messages	journey_name	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_z3_messages	conversation_id	Nullable(UUID)	CODEC(ZSTD(3))	6500	17000000
+a_z3_messages	channel	LowCardinality(String)	CODEC(ZSTD(3))	987	1001989
+a_z3_messages	country	LowCardinality(String)	CODEC(ZSTD(3))	986	1001988
+a_z3_messages	sender_header	String	CODEC(ZSTD(3))	178282	7000000
+a_z3_messages	template_id	Nullable(UUID)	CODEC(ZSTD(3))	344366	17000000
+a_z3_messages	msisdn	String	CODEC(ZSTD(3))	5570653	14000000
+a_z3_messages	email	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_z3_messages	status	LowCardinality(String)	CODEC(ZSTD(3))	148987	1002031
+a_z3_messages	delivered_channel	Nullable(String)	CODEC(ZSTD(3))	128511	5000000
+a_z3_messages	error_code	Nullable(String)	CODEC(ZSTD(3))	358717	3161978
+a_z3_messages	error_class	Nullable(String)	CODEC(ZSTD(3))	340594	2807280
+a_z3_messages	fraud_flag	LowCardinality(String)	CODEC(ZSTD(3))	988	1001990
+a_z3_messages	segments	UInt8	CODEC(ZSTD(3))	721	1000000
+a_z3_messages	cost_minor	Int64	CODEC(ZSTD(3))	67099	8000000
+a_z3_messages	currency	LowCardinality(String)	CODEC(ZSTD(3))	987	1001989
+a_z3_messages	route_id	Nullable(String)	CODEC(ZSTD(3))	1255752	37280180
+a_z3_messages	carrier_ref	Nullable(String)	CODEC(ZSTD(3))	10178418	19343715
+a_z3_messages	created_at	DateTime64(3)	CODEC(ZSTD(3))	2309995	8000000
+a_z3_messages	sent_at	Nullable(DateTime64(3))	CODEC(ZSTD(3))	2510022	9000000
+a_z3_messages	delivered_at	Nullable(DateTime64(3))	CODEC(ZSTD(3))	2704017	9000000
+a_z3_messages	updated_at	DateTime64(3)	CODEC(ZSTD(3))	2581362	8000000
+a_z3_messages	version	UInt64	CODEC(ZSTD(3))	47080	8000000
+a_z3_messages	carrier	LowCardinality(String)	CODEC(ZSTD(3))	250134	1002005
+a_z3_messages	sent_by_kind	LowCardinality(String)	CODEC(ZSTD(3))	60868	1001993
+a_z3_messages	sent_by_id	Nullable(UUID)	CODEC(ZSTD(3))	183072	17000000
+a_z3_messages	read_at	Nullable(DateTime64(3))	CODEC(ZSTD(3))	6170	9000000
+a_z3_messages	rendered_text	Nullable(String)	CODEC(ZSTD(3))	18963506	119035389
+a_z3_messages	otp	Bool	CODEC(ZSTD(3))	15070	44785
+a_z3_messages	dlr_stat	LowCardinality(Nullable(String))	CODEC(ZSTD(3))	146605	1002010
+a_z3_messages	dlr_err	Nullable(String)	CODEC(ZSTD(3))	311230	4940015
+a_z3_messages	dlr_submitted_at	Nullable(DateTime64(3))	CODEC(ZSTD(3))	617897	9000000
+a_z3_messages	dlr_done_at	Nullable(DateTime64(3))	CODEC(ZSTD(3))	758893	9000000
+a_z3_messages	dlr_received_at	Nullable(DateTime64(3))	CODEC(ZSTD(3))	2680928	9000000
+a_z3_messages	dlr_raw	Nullable(String)	CODEC(ZSTD(3))	20642237	129649496
+a_z3_messages	simulated	Bool	CODEC(ZSTD(3))	68	1107
+a_z3_messages	fallback_reason	LowCardinality(String)	CODEC(ZSTD(3))	960	1001985
+a_z3_messages	provider_billing	Nullable(String)	CODEC(ZSTD(3))	1442	2000000
+a_z6_message_events	tenant_id	UUID	CODEC(ZSTD(6))	26125	47357696
+a_z6_message_events	message_id	UUID	CODEC(ZSTD(6))	15017006	47357696
+a_z6_message_events	from_state	LowCardinality(String)	CODEC(ZSTD(6))	75132	2965681
+a_z6_message_events	to_state	LowCardinality(String)	CODEC(ZSTD(6))	185224	2965719
+a_z6_message_events	error_code	Nullable(String)	CODEC(ZSTD(6))	396872	7802580
+a_z6_message_events	detail	String	CODEC(ZSTD(6))	57	3258
+a_z6_message_events	occurred_at	DateTime64(3)	CODEC(ZSTD(6))	9013191	23678848
+a_z6_message_events	campaign_id	Nullable(UUID)	CODEC(ZSTD(6))	1843196	50317552
+a_z6_messages	tenant_id	UUID	CODEC(ZSTD(6))	11460	16000000
+a_z6_messages	id	UUID	CODEC(ZSTD(6))	16004549	16000000
+a_z6_messages	campaign_id	Nullable(UUID)	CODEC(ZSTD(6))	294992	17000000
+a_z6_messages	campaign_name	Nullable(String)	CODEC(ZSTD(6))	1412	2000000
+a_z6_messages	journey_id	Nullable(UUID)	CODEC(ZSTD(6))	6362	17000000
+a_z6_messages	journey_name	Nullable(String)	CODEC(ZSTD(6))	1412	2000000
+a_z6_messages	conversation_id	Nullable(UUID)	CODEC(ZSTD(6))	6362	17000000
+a_z6_messages	channel	LowCardinality(String)	CODEC(ZSTD(6))	980	1001989
+a_z6_messages	country	LowCardinality(String)	CODEC(ZSTD(6))	979	1001988
+a_z6_messages	sender_header	String	CODEC(ZSTD(6))	150502	7000000
+a_z6_messages	template_id	Nullable(UUID)	CODEC(ZSTD(6))	305117	17000000
+a_z6_messages	msisdn	String	CODEC(ZSTD(6))	5924519	14000000
+a_z6_messages	email	Nullable(String)	CODEC(ZSTD(6))	1412	2000000
+a_z6_messages	status	LowCardinality(String)	CODEC(ZSTD(6))	136287	1002031
+a_z6_messages	delivered_channel	Nullable(String)	CODEC(ZSTD(6))	112658	5000000
+a_z6_messages	error_code	Nullable(String)	CODEC(ZSTD(6))	315974	3161978
+a_z6_messages	error_class	Nullable(String)	CODEC(ZSTD(6))	299063	2807280
+a_z6_messages	fraud_flag	LowCardinality(String)	CODEC(ZSTD(6))	981	1001990
+a_z6_messages	segments	UInt8	CODEC(ZSTD(6))	706	1000000
+a_z6_messages	cost_minor	Int64	CODEC(ZSTD(6))	70786	8000000
+a_z6_messages	currency	LowCardinality(String)	CODEC(ZSTD(6))	980	1001989
+a_z6_messages	route_id	Nullable(String)	CODEC(ZSTD(6))	1056887	37280180
+a_z6_messages	carrier_ref	Nullable(String)	CODEC(ZSTD(6))	9554974	19343715
+a_z6_messages	created_at	DateTime64(3)	CODEC(ZSTD(6))	2281326	8000000
+a_z6_messages	sent_at	Nullable(DateTime64(3))	CODEC(ZSTD(6))	2398643	9000000
+a_z6_messages	delivered_at	Nullable(DateTime64(3))	CODEC(ZSTD(6))	2580447	9000000
+a_z6_messages	updated_at	DateTime64(3)	CODEC(ZSTD(6))	2472674	8000000
+a_z6_messages	version	UInt64	CODEC(ZSTD(6))	64681	8000000
+a_z6_messages	carrier	LowCardinality(String)	CODEC(ZSTD(6))	244837	1002005
+a_z6_messages	sent_by_kind	LowCardinality(String)	CODEC(ZSTD(6))	53956	1001993
+a_z6_messages	sent_by_id	Nullable(UUID)	CODEC(ZSTD(6))	162686	17000000
+a_z6_messages	read_at	Nullable(DateTime64(3))	CODEC(ZSTD(6))	6076	9000000
+a_z6_messages	rendered_text	Nullable(String)	CODEC(ZSTD(6))	17863028	119035389
+a_z6_messages	otp	Bool	CODEC(ZSTD(6))	15465	44785
+a_z6_messages	dlr_stat	LowCardinality(Nullable(String))	CODEC(ZSTD(6))	133180	1002010
+a_z6_messages	dlr_err	Nullable(String)	CODEC(ZSTD(6))	260526	4940015
+a_z6_messages	dlr_submitted_at	Nullable(DateTime64(3))	CODEC(ZSTD(6))	594145	9000000
+a_z6_messages	dlr_done_at	Nullable(DateTime64(3))	CODEC(ZSTD(6))	725462	9000000
+a_z6_messages	dlr_received_at	Nullable(DateTime64(3))	CODEC(ZSTD(6))	2556029	9000000
+a_z6_messages	dlr_raw	Nullable(String)	CODEC(ZSTD(6))	18753500	129649496
+a_z6_messages	simulated	Bool	CODEC(ZSTD(6))	64	1107
+a_z6_messages	fallback_reason	LowCardinality(String)	CODEC(ZSTD(6))	945	1001985
+a_z6_messages	provider_billing	Nullable(String)	CODEC(ZSTD(6))	1412	2000000
+big_outcome	campaign_id	UInt32	CODEC(ZSTD(3))	2918	4000000
+big_outcome	seq	UInt32	CODEC(Delta(4), ZSTD(3))	4463	4000000
+big_outcome	status_z3	UInt8	CODEC(ZSTD(3))	147840	1000000
+big_outcome	status_z19	UInt8	CODEC(ZSTD(19))	102303	1000000
+big_outcome	status_t64	UInt8	CODEC(T64, ZSTD(19))	186042	1000000
+big_outcome	err_z19	UInt16	CODEC(ZSTD(19))	175242	2000000
+big_outcome	sent_off_ms	UInt32	CODEC(Delta(4), ZSTD(3))	1640034	4000000
+big_outcome	sent_off_s	UInt32	CODEC(Delta(4), ZSTD(19))	91108	4000000
+big_outcome	dlr_after_ms	UInt32	CODEC(T64, ZSTD(3))	2005751	4000000
+big_outcome	dlr_after_s	UInt32	CODEC(T64, ZSTD(19))	567580	4000000
+big_outcome	dlr_after_min16	UInt16	CODEC(ZSTD(19))	19163	62787
+big_outcome	dlr_after_min8	UInt8	CODEC(ZSTD(19))	19161	42723
+d_e2_message_events	tenant_id	UInt32	CODEC(ZSTD(1))	9455	11920020
+d_e2_message_events	message_id	UInt64	CODEC(T64, ZSTD(1))	4380544	23840040
+d_e2_message_events	from_state	Enum8(\'\' = 0, \'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	45824	2980005
+d_e2_message_events	to_state	Enum8(\'\' = 0, \'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	210590	2980005
+d_e2_message_events	error_code	LowCardinality(String)	CODEC(ZSTD(1))	218427	2985969
+d_e2_message_events	at_ms	UInt32	CODEC(T64, ZSTD(1))	4104131	11920020
+d_e2_message_events	campaign_id	UInt32	CODEC(ZSTD(1))	201738	11920020
+d_g1_messages	tenant_id	UInt32	CODEC(ZSTD(1))	3748	4000000
+d_g1_messages	id	UInt64	CODEC(T64, ZSTD(1))	2438869	8000000
+d_g1_messages	created_at	DateTime64(3)		0	0
+d_g1_messages	campaign_id	UInt32	CODEC(ZSTD(1))	166339	4000000
+d_g1_messages	template_id	UInt32	CODEC(ZSTD(1))	250772	4000000
+d_g1_messages	sent_by_id	UInt32	CODEC(ZSTD(1))	80348	4000000
+d_g1_messages	sender_header	LowCardinality(String)	CODEC(ZSTD(1))	103625	1080123
+d_g1_messages	msisdn	UInt64	CODEC(T64, ZSTD(1))	4258990	8000000
+d_g1_messages	channel	Enum8(\'SMS\' = 1, \'RCS\' = 2, \'WHATSAPP\' = 3, \'EMAIL\' = 4, \'VOICE\' = 5)	CODEC(ZSTD(1))	719	1000000
+d_g1_messages	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	150888	1000000
+d_g1_messages	error_code	LowCardinality(String)	CODEC(ZSTD(1))	171728	1003948
+d_g1_messages	dlr_err	LowCardinality(String)	CODEC(ZSTD(1))	166843	1003853
+d_g1_messages	carrier	UInt8	CODEC(ZSTD(1))	253800	1000000
+d_g1_messages	route	UInt16	CODEC(ZSTD(1))	472273	2000000
+d_g1_messages	carrier_ref	UInt64	CODEC(ZSTD(1))	8004272	8000000
+d_g1_messages	carrier_ref_s	String	CODEC(ZSTD(1))	415	2142
+d_g1_messages	sent_ms	UInt32	CODEC(T64, ZSTD(1))	1129453	4000000
+d_g1_messages	settled_ms	UInt32	CODEC(T64, ZSTD(1))	2008946	4000000
+d_g1_messages	dlr_ms	UInt32	CODEC(T64, ZSTD(1))	1504453	4000000
+d_g1_messages	segments	UInt8	CODEC(ZSTD(1))	719	1000000
+d_g1_messages	cost_minor	UInt32	CODEC(T64, ZSTD(1))	92707	4000000
+d_g1_messages	flags	UInt8	CODEC(ZSTD(1))	15278	45794
+d_g1_messages	vars	Array(String)	CODEC(ZSTD(1))	17109211	44709308
+d_g1_messages	version	UInt8	CODEC(ZSTD(1))	40666	1000000
+d_g2_messages	tenant_id	UInt32	CODEC(ZSTD(1))	3792	4000000
+d_g2_messages	id	UInt64	CODEC(T64, ZSTD(1))	2439232	8000000
+d_g2_messages	campaign_id	UInt32	CODEC(ZSTD(1))	166437	4000000
+d_g2_messages	template_id	UInt32	CODEC(ZSTD(1))	250855	4000000
+d_g2_messages	msisdn	UInt64	CODEC(T64, ZSTD(1))	4258979	8000000
+d_g2_messages	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	150888	1000000
+d_g2_messages	error_code	LowCardinality(String)	CODEC(ZSTD(1))	170875	1002108
+d_g2_messages	carrier	UInt8	CODEC(ZSTD(1))	253800	1000000
+d_g2_messages	settled_s	UInt32	CODEC(T64, ZSTD(1))	605132	4000000
+d_g2_messages	segments	UInt8	CODEC(ZSTD(1))	719	1000000
+d_g2_messages	cost_minor	UInt32	CODEC(T64, ZSTD(1))	92816	4000000
+d_g2_messages	version	UInt8	CODEC(ZSTD(1))	40666	1000000
+d_message_events	tenant_id	UUID		208231	47359056
+d_message_events	message_id	UUID		19497415	47359056
+d_message_events	from_state	LowCardinality(String)		265617	2965766
+d_message_events	to_state	LowCardinality(String)		508256	2965804
+d_message_events	error_code	Nullable(String)		1111478	7802831
+d_message_events	detail	String		58	3258
+d_message_events	occurred_at	DateTime64(3)		11976147	23679528
+d_message_events	campaign_id	Nullable(UUID)		5263003	50318997
+d_messages	tenant_id	UUID		73044	16000000
+d_messages	id	UUID		16065946	16000000
+d_messages	campaign_id	Nullable(UUID)		694530	17000000
+d_messages	campaign_name	Nullable(String)		8964	2000000
+d_messages	journey_id	Nullable(UUID)		71535	17000000
+d_messages	journey_name	Nullable(String)		8964	2000000
+d_messages	conversation_id	Nullable(UUID)		71535	17000000
+d_messages	channel	LowCardinality(String)		6011	1003941
+d_messages	country	LowCardinality(String)		6013	1003940
+d_messages	sender_header	String		772989	7000000
+d_messages	template_id	Nullable(UUID)		833754	17000000
+d_messages	msisdn	String		10261801	14000000
+d_messages	email	Nullable(String)		8964	2000000
+d_messages	status	LowCardinality(String)		302633	1003983
+d_messages	delivered_channel	Nullable(String)		336703	5000000
+d_messages	error_code	Nullable(String)		772607	3161978
+d_messages	error_class	Nullable(String)		750064	2807280
+d_messages	fraud_flag	LowCardinality(String)		6012	1003942
+d_messages	segments	UInt8		4482	1000000
+d_messages	cost_minor	Int64		201777	8000000
+d_messages	currency	LowCardinality(String)		6011	1003941
+d_messages	route_id	Nullable(String)		3302876	37280180
+d_messages	carrier_ref	Nullable(String)		18291301	19343715
+d_messages	created_at	DateTime64(3)		3398953	8000000
+d_messages	sent_at	Nullable(DateTime64(3))		3993397	9000000
+d_messages	delivered_at	Nullable(DateTime64(3))		4340452	9000000
+d_messages	updated_at	DateTime64(3)		4032117	8000000
+d_messages	version	UInt64		159534	8000000
+d_messages	carrier	LowCardinality(String)		535276	1003957
+d_messages	sent_by_kind	LowCardinality(String)		139726	1003945
+d_messages	sent_by_id	Nullable(UUID)		382287	17000000
+d_messages	read_at	Nullable(DateTime64(3))		39986	9000000
+d_messages	rendered_text	Nullable(String)		29416983	119035389
+d_messages	otp	Bool		21638	45864
+d_messages	dlr_stat	LowCardinality(Nullable(String))		301571	1003962
+d_messages	dlr_err	Nullable(String)		653324	4940015
+d_messages	dlr_submitted_at	Nullable(DateTime64(3))		319142	9000000
+d_messages	dlr_done_at	Nullable(DateTime64(3))		334196	9000000
+d_messages	dlr_received_at	Nullable(DateTime64(3))		4169398	9000000
+d_messages	dlr_raw	Nullable(String)		34105447	129649496
+d_messages	simulated	Bool		803	2205
+d_messages	fallback_reason	LowCardinality(String)		5883	1003937
+d_messages	provider_billing	Nullable(String)		8964	2000000
+e2_message_events	tenant_id	UInt32	CODEC(ZSTD(1))	9455	11920020
+e2_message_events	message_id	UInt64	CODEC(T64, ZSTD(1))	7479675	23840040
+e2_message_events	from_state	Enum8(\'\' = 0, \'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	46108	2980005
+e2_message_events	to_state	Enum8(\'\' = 0, \'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	210491	2980005
+e2_message_events	error_code	LowCardinality(String)	CODEC(ZSTD(1))	218973	2985969
+e2_message_events	at_ms	UInt32	CODEC(T64, ZSTD(1))	4104358	11920020
+e2_message_events	campaign_id	UInt32	CODEC(ZSTD(1))	203954	11920020
+err_dict	code	UInt16		0	0
+err_dict	ec	String		0	0
+err_dict	de	String		0	0
+f2_refs_rocks_lean	key	String		0	0
+f2_refs_rocks_lean	tenant_id	UInt32		0	0
+f2_refs_rocks_lean	message_id	UInt64		0	0
+f3_refs_rocks_hash	key	UInt64		0	0
+f3_refs_rocks_hash	tenant_id	UInt32		0	0
+f3_refs_rocks_hash	message_id	UInt64		0	0
+f4_refs_mt	carrier	LowCardinality(String)	CODEC(ZSTD(1))	980	981962
+f4_refs_mt	ref	String	CODEC(ZSTD(1))	7739542	18323720
+f4_refs_mt	tenant_id	UInt32	CODEC(ZSTD(1))	1267338	3920020
+f4_refs_mt	message_id	UInt64	CODEC(ZSTD(1))	5352550	7840040
+f4_refs_mt	created_at	DateTime	CODEC(ZSTD(1))	2817059	3920020
+f5_refs_mt_hash	ref_hash	UInt64	CODEC(Delta(8), ZSTD(1))	6588710	7840040
+f5_refs_mt_hash	tenant_id	UInt32	CODEC(ZSTD(1))	1267183	3920020
+f5_refs_mt_hash	message_id	UInt64	CODEC(ZSTD(1))	5353686	7840040
+g1_messages	tenant_id	UInt32	CODEC(ZSTD(1))	3748	4000000
+g1_messages	id	UInt64	CODEC(T64, ZSTD(1))	3292924	8000000
+g1_messages	created_at	DateTime64(3)		0	0
+g1_messages	campaign_id	UInt32	CODEC(ZSTD(1))	166136	4000000
+g1_messages	template_id	UInt32	CODEC(ZSTD(1))	250687	4000000
+g1_messages	sent_by_id	UInt32	CODEC(ZSTD(1))	80338	4000000
+g1_messages	sender_header	LowCardinality(String)	CODEC(ZSTD(1))	103738	1080200
+g1_messages	msisdn	UInt64	CODEC(T64, ZSTD(1))	4259178	8000000
+g1_messages	channel	Enum8(\'SMS\' = 1, \'RCS\' = 2, \'WHATSAPP\' = 3, \'EMAIL\' = 4, \'VOICE\' = 5)	CODEC(ZSTD(1))	719	1000000
+g1_messages	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	150866	1000000
+g1_messages	error_code	LowCardinality(String)	CODEC(ZSTD(1))	171771	1004012
+g1_messages	dlr_err	LowCardinality(String)	CODEC(ZSTD(1))	166795	1003917
+g1_messages	carrier	UInt8	CODEC(ZSTD(1))	253608	1000000
+g1_messages	route	UInt16	CODEC(ZSTD(1))	472282	2000000
+g1_messages	carrier_ref	UInt64	CODEC(ZSTD(1))	8004272	8000000
+g1_messages	carrier_ref_s	String	CODEC(ZSTD(1))	420	2178
+g1_messages	sent_ms	UInt32	CODEC(T64, ZSTD(1))	1129453	4000000
+g1_messages	settled_ms	UInt32	CODEC(T64, ZSTD(1))	2009319	4000000
+g1_messages	dlr_ms	UInt32	CODEC(T64, ZSTD(1))	1504453	4000000
+g1_messages	segments	UInt8	CODEC(ZSTD(1))	719	1000000
+g1_messages	cost_minor	UInt32	CODEC(T64, ZSTD(1))	92802	4000000
+g1_messages	flags	UInt8	CODEC(ZSTD(1))	15280	45832
+g1_messages	vars	Array(String)	CODEC(ZSTD(1))	17109303	44709308
+g1_messages	version	UInt8	CODEC(ZSTD(1))	40701	1000000
+g2_messages	tenant_id	UInt32	CODEC(ZSTD(1))	3792	4000000
+g2_messages	id	UInt64	CODEC(T64, ZSTD(1))	3293190	8000000
+g2_messages	campaign_id	UInt32	CODEC(ZSTD(1))	166236	4000000
+g2_messages	template_id	UInt32	CODEC(ZSTD(1))	250791	4000000
+g2_messages	msisdn	UInt64	CODEC(T64, ZSTD(1))	4258979	8000000
+g2_messages	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	150866	1000000
+g2_messages	error_code	LowCardinality(String)	CODEC(ZSTD(1))	170857	1002108
+g2_messages	carrier	UInt8	CODEC(ZSTD(1))	253608	1000000
+g2_messages	settled_s	UInt32	CODEC(T64, ZSTD(1))	605125	4000000
+g2_messages	segments	UInt8	CODEC(ZSTD(1))	719	1000000
+g2_messages	cost_minor	UInt32	CODEC(T64, ZSTD(1))	92913	4000000
+g2_messages	version	UInt8	CODEC(ZSTD(1))	40701	1000000
+i2_rollup_hourly_campaign	tenant_id	UInt32		0	0
+i2_rollup_hourly_campaign	hour	DateTime		0	0
+i2_rollup_hourly_campaign	campaign_id	UInt32		0	0
+i2_rollup_hourly_campaign	carrier	UInt8		0	0
+i2_rollup_hourly_campaign	status	LowCardinality(String)		0	0
+i2_rollup_hourly_campaign	error_code	LowCardinality(String)		0	0
+i2_rollup_hourly_campaign	message_count	UInt64		0	0
+i2_rollup_hourly_campaign	segment_count	UInt64		0	0
+i2_rollup_hourly_campaign	cost_minor	Int64		0	0
+i_rollup_hourly	tenant_id	UUID		0	0
+i_rollup_hourly	hour	DateTime		0	0
+i_rollup_hourly	channel	LowCardinality(String)		0	0
+i_rollup_hourly	country	LowCardinality(String)		0	0
+i_rollup_hourly	status	LowCardinality(String)		0	0
+i_rollup_hourly	message_count	UInt64		0	0
+i_rollup_hourly	segment_count	UInt64		0	0
+i_rollup_hourly	cost_minor	Int64		0	0
+i_rollup_hourly	currency	LowCardinality(String)		0	0
+ids	n	UInt32		4017256	4000000
+ids	snow	UInt64		6682193	8000000
+ids_d	n	UInt32		4017256	4000000
+ids_d	snow	UInt64		6436041	8000000
+ins_g1_messages	tenant_id	UInt32	CODEC(ZSTD(1))	3792	4000000
+ins_g1_messages	id	UInt64	CODEC(T64, ZSTD(1))	3293190	8000000
+ins_g1_messages	created_at	DateTime64(3)		0	0
+ins_g1_messages	campaign_id	UInt32	CODEC(ZSTD(1))	166236	4000000
+ins_g1_messages	template_id	UInt32	CODEC(ZSTD(1))	250791	4000000
+ins_g1_messages	sent_by_id	UInt32	CODEC(ZSTD(1))	80431	4000000
+ins_g1_messages	sender_header	LowCardinality(String)	CODEC(ZSTD(1))	102250	1078405
+ins_g1_messages	msisdn	UInt64	CODEC(T64, ZSTD(1))	4258979	8000000
+ins_g1_messages	channel	Enum8(\'SMS\' = 1, \'RCS\' = 2, \'WHATSAPP\' = 3, \'EMAIL\' = 4, \'VOICE\' = 5)	CODEC(ZSTD(1))	719	1000000
+ins_g1_messages	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(1))	150866	1000000
+ins_g1_messages	error_code	LowCardinality(String)	CODEC(ZSTD(1))	170861	1002124
+ins_g1_messages	dlr_err	LowCardinality(String)	CODEC(ZSTD(1))	165765	1002029
+ins_g1_messages	carrier	UInt8	CODEC(ZSTD(1))	253608	1000000
+ins_g1_messages	route	UInt16	CODEC(ZSTD(1))	472282	2000000
+ins_g1_messages	carrier_ref	UInt64	CODEC(ZSTD(1))	8004305	8000000
+ins_g1_messages	carrier_ref_s	String	CODEC(ZSTD(1))	66	1116
+ins_g1_messages	sent_ms	UInt32	CODEC(T64, ZSTD(1))	1129526	4000000
+ins_g1_messages	settled_ms	UInt32	CODEC(T64, ZSTD(1))	2009454	4000000
+ins_g1_messages	dlr_ms	UInt32	CODEC(T64, ZSTD(1))	1504526	4000000
+ins_g1_messages	segments	UInt8	CODEC(ZSTD(1))	719	1000000
+ins_g1_messages	cost_minor	UInt32	CODEC(T64, ZSTD(1))	92913	4000000
+ins_g1_messages	flags	UInt8	CODEC(ZSTD(1))	14881	44784
+ins_g1_messages	vars	Array(String)	CODEC(ZSTD(1))	17111542	44709308
+ins_g1_messages	version	UInt8	CODEC(ZSTD(1))	40701	1000000
+ins_message_events	tenant_id	UUID		208223	47357696
+ins_message_events	message_id	UUID		19497292	47357696
+ins_message_events	from_state	LowCardinality(String)		265781	2965681
+ins_message_events	to_state	LowCardinality(String)		508592	2965719
+ins_message_events	error_code	Nullable(String)		1111373	7802580
+ins_message_events	detail	String		58	3258
+ins_message_events	occurred_at	DateTime64(3)		14886946	23678848
+ins_message_events	campaign_id	Nullable(UUID)		5263454	50317552
+ins_messages	tenant_id	UUID		73045	16000000
+ins_messages	id	UUID		16065943	16000000
+ins_messages	campaign_id	Nullable(UUID)		695086	17000000
+ins_messages	campaign_name	Nullable(String)		8964	2000000
+ins_messages	journey_id	Nullable(UUID)		71532	17000000
+ins_messages	journey_name	Nullable(String)		8964	2000000
+ins_messages	conversation_id	Nullable(UUID)		71532	17000000
+ins_messages	channel	LowCardinality(String)		4796	1001989
+ins_messages	country	LowCardinality(String)		4798	1001988
+ins_messages	sender_header	String		775149	7000000
+ins_messages	template_id	Nullable(UUID)		834136	17000000
+ins_messages	msisdn	String		10262567	14000000
+ins_messages	email	Nullable(String)		8964	2000000
+ins_messages	status	LowCardinality(String)		301467	1002031
+ins_messages	delivered_channel	Nullable(String)		336428	5000000
+ins_messages	error_code	Nullable(String)		772202	3161978
+ins_messages	error_class	Nullable(String)		749478	2807280
+ins_messages	fraud_flag	LowCardinality(String)		4797	1001990
+ins_messages	segments	UInt8		4482	1000000
+ins_messages	cost_minor	Int64		202051	8000000
+ins_messages	currency	LowCardinality(String)		4796	1001989
+ins_messages	route_id	Nullable(String)		3301597	37280180
+ins_messages	carrier_ref	Nullable(String)		18291013	19343715
+ins_messages	created_at	DateTime64(3)		5044718	8000000
+ins_messages	sent_at	Nullable(DateTime64(3))		5104394	9000000
+ins_messages	delivered_at	Nullable(DateTime64(3))		5382569	9000000
+ins_messages	updated_at	DateTime64(3)		5064412	8000000
+ins_messages	version	UInt64		159827	8000000
+ins_messages	carrier	LowCardinality(String)		534289	1002005
+ins_messages	sent_by_kind	LowCardinality(String)		138683	1001993
+ins_messages	sent_by_id	Nullable(UUID)		382392	17000000
+ins_messages	read_at	Nullable(DateTime64(3))		40090	9000000
+ins_messages	rendered_text	Nullable(String)		29418333	119035389
+ins_messages	otp	Bool		21231	44786
+ins_messages	dlr_stat	LowCardinality(Nullable(String))		300601	1002010
+ins_messages	dlr_err	Nullable(String)		654020	4940015
+ins_messages	dlr_submitted_at	Nullable(DateTime64(3))		1207395	9000000
+ins_messages	dlr_done_at	Nullable(DateTime64(3))		1458764	9000000
+ins_messages	dlr_received_at	Nullable(DateTime64(3))		5123721	9000000
+ins_messages	dlr_raw	Nullable(String)		34104900	129649496
+ins_messages	simulated	Bool		64	1107
+ins_messages	fallback_reason	LowCardinality(String)		4778	1001985
+ins_messages	provider_billing	Nullable(String)		8964	2000000
+j_outcome	campaign_id	UInt32	CODEC(ZSTD(3))	8779	3400048
+j_outcome	seq	UInt32	CODEC(Delta(4), ZSTD(3))	14777	3400048
+j_outcome	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(3))	125721	850012
+j_outcome	err	UInt16	CODEC(ZSTD(3))	185550	1700024
+j_outcome	sent_off_ms	UInt32	CODEC(Delta(4), ZSTD(3))	1873948	3400048
+j_outcome	sent_off_ms_dd	UInt32	CODEC(DoubleDelta, ZSTD(3))	2305023	3400048
+j_outcome	sent_off_ms_t64	UInt32	CODEC(T64, ZSTD(3))	1874394	3400048
+j_outcome	sent_off_ms_z9	UInt32	CODEC(Delta(4), ZSTD(9))	1885505	3400048
+j_outcome	dlr_after_ms	UInt32	CODEC(T64, ZSTD(3))	1704610	3400048
+j_outcome	dlr_after_ms_z9	UInt32	CODEC(T64, ZSTD(9))	1681138	3400048
+j_outcome	dlr_after_ms_z	UInt32	CODEC(ZSTD(3))	1932332	3400048
+j_outcome	recv_after_ms	UInt32	CODEC(T64, ZSTD(3))	1278868	3400048
+j_outcome	carrier	UInt8	CODEC(ZSTD(3))	211332	850012
+j_outcome	segments	UInt8	CODEC(ZSTD(3))	585	850012
+j_outcome	sent_off_s	UInt32	CODEC(Delta(4), ZSTD(3))	653744	3400048
+j_outcome	dlr_after_s	UInt32	CODEC(T64, ZSTD(3))	545527	3400048
+j_outcome	sent_off_min	UInt16	CODEC(Delta(2), ZSTD(3))	105279	1700024
+j_outcome	dlr_after_min	UInt16	CODEC(T64, ZSTD(3))	16338	53280
+j_outcome	status_err	UInt16	CODEC(ZSTD(3))	205621	1700024
+jd_outcome	campaign_id	UInt32	CODEC(ZSTD(3))	8779	3400048
+jd_outcome	seq	UInt32	CODEC(Delta(4), ZSTD(3))	14777	3400048
+jd_outcome	status	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7, \'read\' = 8)	CODEC(ZSTD(3))	125742	850012
+jd_outcome	err	UInt16	CODEC(ZSTD(3))	185775	1700024
+jd_outcome	sent_off_ms	UInt32	CODEC(Delta(4), ZSTD(3))	1396069	3400048
+jd_outcome	sent_off_ms_dd	UInt32	CODEC(DoubleDelta, ZSTD(3))	1408350	3400048
+jd_outcome	sent_off_ms_t64	UInt32	CODEC(T64, ZSTD(3))	1148826	3400048
+jd_outcome	sent_off_ms_z9	UInt32	CODEC(Delta(4), ZSTD(9))	1330449	3400048
+jd_outcome	dlr_after_ms	UInt32	CODEC(T64, ZSTD(3))	1704542	3400048
+jd_outcome	dlr_after_ms_z9	UInt32	CODEC(T64, ZSTD(9))	1681341	3400048
+jd_outcome	dlr_after_ms_z	UInt32	CODEC(ZSTD(3))	1932694	3400048
+jd_outcome	recv_after_ms	UInt32	CODEC(T64, ZSTD(3))	1278868	3400048
+jd_outcome	carrier	UInt8	CODEC(ZSTD(3))	211230	850012
+jd_outcome	segments	UInt8	CODEC(ZSTD(3))	585	850012
+jd_outcome	sent_off_s	UInt32	CODEC(Delta(4), ZSTD(3))	118881	3400048
+jd_outcome	dlr_after_s	UInt32	CODEC(T64, ZSTD(3))	545510	3400048
+jd_outcome	sent_off_min	UInt16	CODEC(Delta(2), ZSTD(3))	581	44749
+jd_outcome	dlr_after_min	UInt16	CODEC(T64, ZSTD(3))	16355	53279
+jd_outcome	status_err	UInt16	CODEC(ZSTD(3))	205794	1700024
+l1_snapshot	campaign_id	UInt32	CODEC(ZSTD(3))	8779	3400048
+l1_snapshot	msisdn	UInt64	CODEC(Delta(8), ZSTD(3))	3174447	6800096
+l1_snapshot	msisdn_t64	UInt64	CODEC(T64, ZSTD(3))	3126933	6800096
+l1_snapshot	msisdn_dd	UInt64	CODEC(DoubleDelta, ZSTD(3))	3655049	6800096
+l1_snapshot	vars	Array(String)	CODEC(ZSTD(3))	14217111	37830408
+l2_snapshot_big	list_id	UInt32	CODEC(ZSTD(3))	2913	4000000
+l2_snapshot_big	msisdn	UInt64	CODEC(Delta(8), ZSTD(3))	2354368	8000000
+l2_snapshot_big	msisdn_t64	UInt64	CODEC(T64, ZSTD(3))	2228116	8000000
+l2_snapshot_big	msisdn_dd	UInt64	CODEC(DoubleDelta, ZSTD(3))	2873698	8000000
+m_api	tenant_id	UInt16	CODEC(ZSTD(3))	878	299976
+m_api	created_ms	UInt64	CODEC(Delta(8), ZSTD(3))	453373	1199904
+m_api	msisdn	UInt64	CODEC(T64, ZSTD(3))	638955	1199904
+m_api	template_id	UInt32	CODEC(ZSTD(3))	79125	599952
+m_api	vars	Array(String)	CODEC(ZSTD(3))	2674917	6878900
+m_api	vars_z9	Array(String)	CODEC(ZSTD(9))	2594125	6878900
+m_api	status_err	UInt16	CODEC(ZSTD(3))	36408	299976
+m_api	sent_after_ms	UInt32	CODEC(T64, ZSTD(3))	169498	599952
+m_api	dlr_after_ms	UInt32	CODEC(T64, ZSTD(3))	301208	599952
+m_api	dlr_after_s	UInt32	CODEC(T64, ZSTD(3))	96675	599952
+m_api	is_otp	UInt8	CODEC(ZSTD(3))	17191	149988
+message_events	tenant_id	UUID		208223	47357696
+message_events	message_id	UUID		19497292	47357696
+message_events	from_state	LowCardinality(String)		265781	2965681
+message_events	to_state	LowCardinality(String)		508592	2965719
+message_events	error_code	Nullable(String)		1111373	7802580
+message_events	detail	String		58	3258
+message_events	occurred_at	DateTime64(3)		14886946	23678848
+message_events	campaign_id	Nullable(UUID)		5263454	50317552
+message_refs	key	String		0	0
+message_refs	tenant_id	UUID		0	0
+message_refs	message_id	UUID		0	0
+message_refs	created_at	DateTime64(3)		0	0
+messages	tenant_id	UUID		73044	16000000
+messages	id	UUID		16065946	16000000
+messages	campaign_id	Nullable(UUID)		694796	17000000
+messages	campaign_name	Nullable(String)		8964	2000000
+messages	journey_id	Nullable(UUID)		71533	17000000
+messages	journey_name	Nullable(String)		8964	2000000
+messages	conversation_id	Nullable(UUID)		71533	17000000
+messages	channel	LowCardinality(String)		6017	1003941
+messages	country	LowCardinality(String)		6019	1003940
+messages	sender_header	String		775144	7000000
+messages	template_id	Nullable(UUID)		834156	17000000
+messages	msisdn	String		10261879	14000000
+messages	email	Nullable(String)		8964	2000000
+messages	status	LowCardinality(String)		302700	1003983
+messages	delivered_channel	Nullable(String)		334452	5000000
+messages	error_code	Nullable(String)		770270	3161978
+messages	error_class	Nullable(String)		747559	2807280
+messages	fraud_flag	LowCardinality(String)		6018	1003942
+messages	segments	UInt8		4482	1000000
+messages	cost_minor	Int64		201889	8000000
+messages	currency	LowCardinality(String)		6017	1003941
+messages	route_id	Nullable(String)		3301490	37280180
+messages	carrier_ref	Nullable(String)		18289667	19343715
+messages	created_at	DateTime64(3)		5045115	8000000
+messages	sent_at	Nullable(DateTime64(3))		5104637	9000000
+messages	delivered_at	Nullable(DateTime64(3))		5381165	9000000
+messages	updated_at	DateTime64(3)		5064932	8000000
+messages	version	UInt64		159639	8000000
+messages	carrier	LowCardinality(String)		535607	1003957
+messages	sent_by_kind	LowCardinality(String)		139849	1003945
+messages	sent_by_id	Nullable(UUID)		382062	17000000
+messages	read_at	Nullable(DateTime64(3))		39952	9000000
+messages	rendered_text	Nullable(String)		29417740	119035389
+messages	otp	Bool		21715	45863
+messages	dlr_stat	LowCardinality(Nullable(String))		301773	1003962
+messages	dlr_err	Nullable(String)		653896	4940015
+messages	dlr_submitted_at	Nullable(DateTime64(3))		1203387	9000000
+messages	dlr_done_at	Nullable(DateTime64(3))		1455374	9000000
+messages	dlr_received_at	Nullable(DateTime64(3))		5124053	9000000
+messages	dlr_raw	Nullable(String)		34104646	129649496
+messages	simulated	Bool		788	2205
+messages	fallback_reason	LowCardinality(String)		5897	1003937
+messages	provider_billing	Nullable(String)		8964	2000000
+n_refs	campaign_id	UInt32	CODEC(ZSTD(3))	9138	3920020
+n_refs	seq	UInt32	CODEC(Delta(4), ZSTD(3))	15333	3920020
+n_refs	rand_hex_str	String	CODEC(ZSTD(3))	9504862	16652263
+n_refs	rand_u64	UInt64	CODEC(ZSTD(3))	7844240	7840040
+n_refs	seqbind_str	String	CODEC(ZSTD(3))	3411216	13352486
+n_refs	seqbind_u64	UInt64	CODEC(ZSTD(3))	2291957	7840040
+n_refs	seqbind_delta	UInt64	CODEC(Delta(8), ZSTD(3))	2347923	7840040
+n_refs	seqbind_dd	UInt64	CODEC(DoubleDelta, ZSTD(3))	3430690	7840040
+n_refs	seqbind_t64	UInt64	CODEC(T64, ZSTD(3))	4569125	7840040
+n_refs_time	bind	UInt8	CODEC(ZSTD(3))	703	980005
+n_refs_time	seqbind_u64	UInt64	CODEC(ZSTD(3))	1002621	7840040
+n_refs_time	seqbind_delta	UInt64	CODEC(Delta(8), ZSTD(3))	9258	7840040
+n_refs_time	message_id	UInt64	CODEC(Delta(8), ZSTD(3))	2928830	7840040
+o_bitmap_big	campaign_id	UInt32		42	40
+o_bitmap_big	status	UInt8		36	10
+o_bitmap_big	seqs	AggregateFunction(groupBitmap, UInt32)	CODEC(ZSTD(3))	282308	332056
+o_bitmap_small	campaign_id	UInt32		9770	38900
+o_bitmap_small	status	UInt8		1368	9725
+o_bitmap_small	seqs	AggregateFunction(groupBitmap, UInt32)	CODEC(ZSTD(3))	320050	646163
+p_small	campaign_id	UInt32	CODEC(ZSTD(3))	8779	3400048
+p_small	seq	UInt32	CODEC(Delta(4), ZSTD(3))	14777	3400048
+p_small	status_z19	UInt8	CODEC(ZSTD(19))	86986	850012
+p_small	status_t64	UInt8	CODEC(T64, ZSTD(19))	157826	850012
+p_small	err_z19	UInt16	CODEC(ZSTD(19))	148292	1700024
+p_small	dlr_after_min16	UInt16	CODEC(ZSTD(19))	16289	53280
+p_small	dlr_after_min8	UInt8	CODEC(ZSTD(19))	16287	36255
+q_err_big	campaign_id	UInt32	CODEC(ZSTD(19))	332	400456
+q_err_big	seq	UInt32	CODEC(Delta(4), ZSTD(19))	78000	400456
+q_err_big	err	UInt16	CODEC(ZSTD(19))	71869	200228
+q_err_small	campaign_id	UInt32	CODEC(ZSTD(19))	5017	340212
+q_err_small	seq	UInt32	CODEC(Delta(4), ZSTD(19))	70397	340212
+q_err_small	err	UInt16	CODEC(ZSTD(19))	60441	170106
+r_hist_big	campaign_id	UInt32	CODEC(ZSTD(3))	47	40
+r_hist_big	status	UInt8	CODEC(ZSTD(3))	44	10
+r_hist_big	minute	UInt16	CODEC(ZSTD(3))	54	20
+r_hist_big	messages	UInt32	CODEC(ZSTD(3))	74	40
+r_hist_sec_big	campaign_id	UInt32	CODEC(ZSTD(3))	50	716
+r_hist_sec_big	status	UInt8	CODEC(ZSTD(3))	56	179
+r_hist_sec_big	minute	UInt16	CODEC(ZSTD(3))	155	358
+r_hist_sec_big	messages	UInt32	CODEC(ZSTD(3))	431	716
+r_hist_sec_small	campaign_id	UInt32	CODEC(ZSTD(3))	3911	259864
+r_hist_sec_small	status	UInt8	CODEC(ZSTD(3))	5379	64966
+r_hist_sec_small	minute	UInt16	CODEC(ZSTD(3))	18053	129932
+r_hist_sec_small	messages	UInt32	CODEC(ZSTD(3))	57189	259864
+r_hist_small	campaign_id	UInt32	CODEC(ZSTD(3))	2272	38900
+r_hist_small	status	UInt8	CODEC(ZSTD(3))	611	9725
+r_hist_small	minute	UInt16	CODEC(ZSTD(3))	547	19450
+r_hist_small	messages	UInt32	CODEC(ZSTD(3))	10827	38900
+t_dict	tenant_id	UInt16	CODEC(ZSTD(3))	375	199668
+t_dict	msisdn	UInt64	CODEC(Delta(8), ZSTD(3))	343937	798672
+t_dict	idx	UInt32	CODEC(Delta(4), ZSTD(3))	819	399336
+t_msg	tenant_id	UInt16	CODEC(ZSTD(3))	1621	2000000
+t_msg	created_ms	UInt64	CODEC(Delta(8), ZSTD(3))	2358928	8000000
+t_msg	num_idx	UInt32	CODEC(ZSTD(3))	1872877	4000000
+t_msg	num_idx_t64	UInt32	CODEC(T64, ZSTD(3))	1379526	4000000
+t_msg	msisdn_t64	UInt64	CODEC(T64, ZSTD(3))	4258979	8000000
+t_sends	n	UInt32		4017256	4000000
+t_sends	tenant_id	UInt16		1490044	2000000
+t_sends	created_ms	UInt64		5390070	8000000
+t_sends	num	UInt32		3894071	4000000
+t_sends	msisdn	UInt64		5931404	8000000
+x_cols	tenant_u32	UInt32	CODEC(ZSTD(1))	3620	4000000
+x_cols	created_at	DateTime64(3)	CODEC(ZSTD(1))	2296943	8000000
+x_cols	created_at_dd	DateTime64(3)	CODEC(DoubleDelta, ZSTD(1))	2759859	8000000
+x_cols	created_at_s	DateTime	CODEC(ZSTD(1))	2136072	4000000
+x_cols	id_uuid4	UUID	CODEC(ZSTD(1))	16004551	16000000
+x_cols	id_uuid4_lz4	UUID		16065951	16000000
+x_cols	id_uuid7	UUID	CODEC(ZSTD(1))	14841187	16000000
+x_cols	id_uuid7_hi	UInt64	CODEC(Delta(8), ZSTD(1))	3975313	8000000
+x_cols	id_uuid7_lo	UInt64	CODEC(ZSTD(1))	8003975	8000000
+x_cols	id_snow	UInt64	CODEC(ZSTD(1))	3843795	8000000
+x_cols	id_snow_delta	UInt64	CODEC(Delta(8), ZSTD(1))	3309827	8000000
+x_cols	id_snow_dd	UInt64	CODEC(DoubleDelta, ZSTD(1))	4007192	8000000
+x_cols	id_snow_t64	UInt64	CODEC(T64, ZSTD(1))	3289737	8000000
+x_cols	tenant_uuid	UUID	CODEC(ZSTD(1))	11477	16000000
+x_cols	campaign_uuid	Nullable(UUID)	CODEC(ZSTD(1))	346334	17000000
+x_cols	campaign_u32	UInt32	CODEC(ZSTD(1))	166034	4000000
+x_cols	template_uuid	Nullable(UUID)	CODEC(ZSTD(1))	344013	17000000
+x_cols	template_u32	UInt32	CODEC(ZSTD(1))	250851	4000000
+x_cols	sent_by_uuid	Nullable(UUID)	CODEC(ZSTD(1))	182894	17000000
+x_cols	sent_by_u32	UInt32	CODEC(ZSTD(1))	80266	4000000
+x_cols	route_str	Nullable(String)	CODEC(ZSTD(1))	1255454	37280180
+x_cols	route_lc	LowCardinality(Nullable(String))	CODEC(ZSTD(1))	370731	1004112
+x_cols	route_u8	UInt8	CODEC(ZSTD(1))	366608	1000000
+x_cols	sender_str	String	CODEC(ZSTD(1))	194353	7000000
+x_cols	sender_lc	LowCardinality(String)	CODEC(ZSTD(1))	103521	1080230
+x_cols	msisdn_str_lz4	String		10264595	14000000
+x_cols	msisdn_str	String	CODEC(ZSTD(1))	5175319	14000000
+x_cols	msisdn_u64	UInt64	CODEC(ZSTD(1))	5106842	8000000
+x_cols	msisdn_u64_t64	UInt64	CODEC(T64, ZSTD(1))	4259355	8000000
+x_cols	msisdn_u64_z6	UInt64	CODEC(ZSTD(6))	4622507	8000000
+x_cols	text_lz4	Nullable(String)		29418467	119035389
+x_cols	text_z1	Nullable(String)	CODEC(ZSTD(1))	18075485	119035389
+x_cols	text_z6	Nullable(String)	CODEC(ZSTD(6))	17860349	119035389
+x_cols	tvars_arr	Array(String)	CODEC(ZSTD(1))	17186221	44856623
+x_cols	tvars_joined	String	CODEC(ZSTD(1))	16196343	36856623
+x_cols	tvars_joined_z6	String	CODEC(ZSTD(6))	16251768	36856623
+x_cols	dlr_raw_z1	Nullable(String)	CODEC(ZSTD(1))	19852801	129649496
+x_cols	dlr_raw_z6	Nullable(String)	CODEC(ZSTD(6))	18743901	129649496
+x_cols	carrier_ref_str	Nullable(String)	CODEC(ZSTD(1))	9285146	19343715
+x_cols	carrier_ref_u64	UInt64	CODEC(ZSTD(1))	8003975	8000000
+x_cols	carrier_u8	UInt8	CODEC(ZSTD(1))	253628	1000000
+x_cols	sent_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	2485236	9000000
+x_cols	delivered_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	2667469	9000000
+x_cols	dlr_received_at	Nullable(DateTime64(3))	CODEC(ZSTD(1))	2680666	9000000
+x_cols	updated_at	DateTime64(3)	CODEC(ZSTD(1))	2546810	8000000
+x_cols	sent_off_ms	UInt32	CODEC(ZSTD(1))	1530221	4000000
+x_cols	sent_off_ms_t64	UInt32	CODEC(T64, ZSTD(1))	1129378	4000000
+x_cols	final_off_ms	UInt32	CODEC(ZSTD(1))	2285138	4000000
+x_cols	final_off_ms_t64	UInt32	CODEC(T64, ZSTD(1))	2008821	4000000
+x_cols	final_off_s	UInt32	CODEC(T64, ZSTD(1))	612071	4000000
+x_cols	dlr_recv_off_ms	UInt32	CODEC(T64, ZSTD(1))	1504426	4000000
+x_cols	status_lc	LowCardinality(String)	CODEC(ZSTD(1))	153088	1003935
+x_cols	status_enum	Enum8(\'queued\' = 1, \'accepted\' = 2, \'delivered\' = 3, \'undelivered\' = 4, \'expired\' = 5, \'rejected\' = 6, \'failed\' = 7)	CODEC(ZSTD(1))	150654	1000000
+x_cols	error_code_str	Nullable(String)	CODEC(ZSTD(1))	365126	3161978
+x_cols	error_code_lc	LowCardinality(String)	CODEC(ZSTD(1))	171720	1004012
+x_cols	dlr_err_lc	LowCardinality(String)	CODEC(ZSTD(1))	166810	1003917
+x_cols	cost_i64	Int64	CODEC(ZSTD(1))	431348	8000000
+x_cols	cost_u16_t64	UInt16	CODEC(T64, ZSTD(1))	87195	2000000
+x_cols	version_u64	UInt64	CODEC(ZSTD(1))	381685	8000000
+x_cols	version_u8	UInt8	CODEC(ZSTD(1))	40591	1000000

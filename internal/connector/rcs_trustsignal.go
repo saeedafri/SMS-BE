@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // TrustsignalRCS is Trustsignal's RCS API, which Sigmo (sigmo.ai) resells
@@ -49,7 +48,7 @@ func (t *TrustsignalRCS) client() *http.Client {
 	if t.HTTP != nil {
 		return t.HTTP
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	return rcsHTTP
 }
 
 func (t *TrustsignalRCS) Health(context.Context) Health {

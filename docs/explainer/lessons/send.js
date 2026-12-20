@@ -4,11 +4,11 @@
 
    Floor layout (screen x grows with gx - gy, screen y with gx + gy):
 
-     back row    hotcache [2,3]                                 · lane "sends in flight"
-     main row    apiclient [1,10] → nginx [2,7] → handler [5,6] → send [6,3] → coalescer [9,2]
-     front row   pg [5,11]          redis [8,8] · lane "1 s window"     sendone [11,5]
+     back        hotcache [0,4.6] ⇠ handler;  pg [4.4,0.2];  sendone [8.8,0.2] · lane "sends in flight"
+     main row    apiclient [0,9] → nginx [4.4,9] → handler [4.4,4.6] → send [8.8,4.6] → coalescer [13.2,4.6]
+     front       redis [8.8,9] · lane "1 s window";  lane "retries" in front of the customer
 
-   The main row zig-zags (centres 3.2 tiles apart) so 2×2 blocks never touch; wires turn only
+   Nodes sit on a 4.4-tile lattice so no block, label or callout touches a neighbour; wires run
    along the floor axes. */
 RELAY.lesson({
   id: 'send-one', chapter: 'send', order: 1, title: 'Sending one message', minutes: 8, level: 'Beginner',
@@ -28,30 +28,30 @@ RELAY.lesson({
   scene: {
     label: 'POST /v1/messages inside the API',
     nodes: [
-      { id: 'apiclient', kind: 'server', at: [1, 10], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
-      { id: 'nginx', kind: 'block', at: [2, 7], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
-      { id: 'handler', kind: 'block', at: [5, 6], tone: 'blue', icon: 'cpu', label: 'SendMessage', sub: 'internal/api' },
-      { id: 'hotcache', kind: 'block', at: [2, 3], tone: 'green', icon: 'bolt', label: 'HotCache', sub: '2 s in memory', size: 1.6, height: 0.8 },
-      { id: 'pg', kind: 'db', at: [5, 11], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'replays, caps' },
-      { id: 'redis', kind: 'db', at: [8, 8], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'send rate' },
-      { id: 'send', kind: 'block', at: [6, 3], tone: 'blue', icon: 'send', label: 'Service.Send', sub: 'send pipeline' },
-      { id: 'coalescer', kind: 'block', at: [9, 2], tone: 'mint', icon: 'layers', label: 'Coalescer', sub: 'batches sends' },
-      { id: 'sendone', kind: 'block', at: [11, 5], tone: 'slate', icon: 'filter', label: 'sendOne', sub: 'no coalescer', size: 1.4, height: 0.8 },
+      { id: 'apiclient', kind: 'server', at: [0, 9], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
+      { id: 'nginx', kind: 'block', at: [4.4, 9], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
+      { id: 'handler', kind: 'block', at: [4.4, 4.6], tone: 'blue', icon: 'cpu', label: 'SendMessage', sub: 'internal/api' },
+      { id: 'hotcache', kind: 'block', at: [0, 4.6], tone: 'green', icon: 'bolt', label: 'HotCache', sub: '2 s cache', size: 1.6, height: 0.8 },
+      { id: 'pg', kind: 'db', at: [4.4, 0.2], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'replays, caps' },
+      { id: 'redis', kind: 'db', at: [8.8, 9], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'send rate' },
+      { id: 'send', kind: 'block', at: [8.8, 4.6], tone: 'blue', icon: 'send', label: 'Service.Send', sub: 'send pipeline' },
+      { id: 'coalescer', kind: 'block', at: [13.2, 4.6], tone: 'mint', icon: 'layers', label: 'Coalescer', sub: 'batches sends' },
+      { id: 'sendone', kind: 'block', at: [8.8, 0.2], tone: 'slate', icon: 'filter', label: 'sendOne', sub: 'no coalescer', size: 1.4, height: 0.8 },
     ],
     wires: [
-      { id: 'w-client-nginx', from: 'apiclient', to: 'nginx', via: [[2, 10]] },
-      { id: 'w-nginx-handler', from: 'nginx', to: 'handler', via: [[3.5, 7], [3.5, 6]] },
-      { id: 'w-handler-hotcache', from: 'handler', to: 'hotcache', via: [[5, 4.5], [2, 4.5]], dash: true },
+      { id: 'w-client-nginx', from: 'apiclient', to: 'nginx', via: [] },
+      { id: 'w-nginx-handler', from: 'nginx', to: 'handler', via: [] },
+      { id: 'w-handler-hotcache', from: 'handler', to: 'hotcache', via: [], dash: true },
       { id: 'w-handler-pg', from: 'handler', to: 'pg', via: [] },
-      { id: 'w-handler-redis', from: 'handler', to: 'redis', via: [[8, 6]], dash: true },
-      { id: 'w-handler-send', from: 'handler', to: 'send', via: [[6, 6]] },
-      { id: 'w-send-coalescer', from: 'send', to: 'coalescer', via: [[6, 2]] },
-      { id: 'w-send-sendone', from: 'send', to: 'sendone', via: [[7.5, 3], [7.5, 5]], dash: true },
+      { id: 'w-handler-redis', from: 'handler', to: 'redis', via: [[6.6, 4.6], [6.6, 9]], dash: true },
+      { id: 'w-handler-send', from: 'handler', to: 'send', via: [] },
+      { id: 'w-send-coalescer', from: 'send', to: 'coalescer', via: [] },
+      { id: 'w-send-sendone', from: 'send', to: 'sendone', via: [], dash: true },
     ],
     lanes: [
-      { id: 'retries', from: [0.4, 6.4], to: [0.4, 9.2], label: 'retries after a timeout' },
-      { id: 'window', from: [9.8, 6.6], to: [9.8, 9.6], label: '1 s window, first send' },
-      { id: 'inflight', from: [7.4, 0.5], to: [10.6, 0.5], label: 'sends in flight' },
+      { id: 'retries', from: [-1, 11.6], to: [2.6, 11.6], label: 'retries after a timeout' },
+      { id: 'window', from: [11.2, 7.4], to: [11.2, 10.6], label: '1 s window, first send' },
+      { id: 'inflight', from: [10.8, 1.4], to: [13.4, 1.4], label: 'sends in flight' },
     ],
   },
 
@@ -136,7 +136,7 @@ RELAY.lesson({
       flows: [{ path: ['handler', 'redis'], kind: 'ok', n: 2 }],
       pills: [
         { at: 'redis', text: 'relay:sendrate:…', icon: 'gauge' },
-        { at: [9.8, 8.1, 0.2], text: '25,000/s live · 20 test', icon: 'clock', small: true },
+        { at: [10.75, 6.75, 0], text: '25,000/s live · 20 test', icon: 'clock', small: true },
       ],
       changed: [
         { sign: '+', text: 'One Redis counter per tenant and environment' },
@@ -259,14 +259,14 @@ RELAY.lesson({
   ],
 });
 
-/* Lesson 2, "Batching sends". The scene is a staircase on a 3-tile lattice, read left to right:
+/* Lesson 2, "Batching sends". The scene is a staircase on a 4.5-tile lattice, read left to right:
 
-     callers [1,10] → Service.Send [4,10] → shard queue [4,7] → planMixedBatch [7,7]
-       → send gate [7,4] → wallet hold [10,4] → Postgres [10,1]
+     callers [-0.5,13] → Service.Send [4,13] → shard queue [4,8.5] → planMixedBatch [8.5,8.5]
+       → send gate [8.5,4] → wallet hold [13,4] → Postgres [13,-0.5]
 
-   with the other seven shards in front of Service.Send [7,10], the hot cache in front of the
-   planner [10,7], tenant state behind the gate [7,1] (read from Postgres), and the shard's
-   queue as a lane behind it. */
+   with the other seven shards in front of Service.Send [8.5,13], the hot cache in front of the
+   planner [13,8.5], tenant state behind the gate [8.5,-0.5] (read from Postgres), and the
+   shard's queue as a lane leading into it from the left. */
 RELAY.lesson({
   id: 'batching-sends', chapter: 'send', order: 2, title: 'Batching sends', minutes: 8, level: 'Intermediate',
   summary: 'How the Coalescer turns many unrelated API sends into one batch per tenant without adding a timer or a delay.',
@@ -285,16 +285,16 @@ RELAY.lesson({
   scene: {
     label: 'The Coalescer: shards, planning, gate and hold',
     nodes: [
-      { id: 'callers', kind: 'crowd', at: [1, 10], size: [2.6, 2], count: 10, tone: 'slate', label: 'Many callers', sub: 'concurrent sends' },
-      { id: 'send', kind: 'block', at: [4, 10], tone: 'blue', icon: 'send', label: 'Service.Send', sub: 'send pipeline' },
-      { id: 'shard', kind: 'block', at: [4, 7], tone: 'mint', icon: 'layers', label: 'Shard queue', sub: '1 of 8, 4,096 deep' },
-      { id: 'shards', kind: 'block', at: [7, 10], tone: 'mint', icon: 'cpu', label: 'Other shards', sub: '7 more workers', size: 1.6, height: 0.9 },
-      { id: 'plan', kind: 'block', at: [7, 7], tone: 'blue', icon: 'list', label: 'planMixedBatch', sub: 'each message' },
-      { id: 'hotcache', kind: 'block', at: [10, 7], tone: 'green', icon: 'bolt', label: 'HotCache', sub: '2 s in memory', size: 1.6, height: 0.8 },
-      { id: 'gate', kind: 'block', at: [7, 4], tone: 'blue', icon: 'filter', label: 'Send gate', sub: 'messaging.Check' },
-      { id: 'tenants', kind: 'block', at: [7, 1], tone: 'violet', icon: 'users', label: 'Tenant state', sub: 'once per tenant', size: 1.6, height: 0.8 },
-      { id: 'hold', kind: 'block', at: [10, 4], tone: 'mint', icon: 'wallet', label: 'Wallet hold', sub: 'one per tenant' },
-      { id: 'pg', kind: 'db', at: [10, 1], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'wallet rows' },
+      { id: 'callers', kind: 'crowd', at: [-0.5, 13], size: [2.6, 2], count: 10, tone: 'slate', label: 'Many callers', sub: 'concurrent sends' },
+      { id: 'send', kind: 'block', at: [4, 13], tone: 'blue', icon: 'send', label: 'Service.Send', sub: 'send pipeline' },
+      { id: 'shard', kind: 'block', at: [4, 8.5], tone: 'mint', icon: 'layers', label: 'Shard queue', sub: '1 of 8' },
+      { id: 'shards', kind: 'block', at: [8.5, 13], tone: 'mint', icon: 'cpu', label: 'Other shards', sub: '7 more', size: 1.6, height: 0.9 },
+      { id: 'plan', kind: 'block', at: [8.5, 8.5], tone: 'blue', icon: 'list', label: 'planMixedBatch', sub: 'each message' },
+      { id: 'hotcache', kind: 'block', at: [13, 8.5], tone: 'green', icon: 'bolt', label: 'HotCache', sub: '2 s cache', size: 1.6, height: 0.8 },
+      { id: 'gate', kind: 'block', at: [8.5, 4], tone: 'blue', icon: 'filter', label: 'Send gate', sub: 'messaging.Check' },
+      { id: 'tenants', kind: 'block', at: [8.5, -0.5], tone: 'violet', icon: 'users', label: 'Tenant state', sub: 'per tenant', size: 1.6, height: 0.8 },
+      { id: 'hold', kind: 'block', at: [13, 4], tone: 'mint', icon: 'wallet', label: 'Wallet hold', sub: 'one per tenant' },
+      { id: 'pg', kind: 'db', at: [13, -0.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'wallet rows' },
     ],
     wires: [
       { id: 'w-callers-send', from: 'callers', to: 'send', via: [] },
@@ -309,7 +309,7 @@ RELAY.lesson({
       { id: 'w-hold-pg', from: 'hold', to: 'pg', via: [] },
     ],
     lanes: [
-      { id: 'queue', from: [2.5, 5.4], to: [5.5, 5.4], label: 'shard queue, 4,096 deep' },
+      { id: 'queue', from: [-0.7, 8.5], to: [1.75, 8.5], label: 'shard queue, 4,096 deep' },
     ],
   },
 
@@ -506,11 +506,13 @@ RELAY.lesson({
 
 /* Lesson 3, "The send gate". The checks run as a ring, clockwise, in the order the code runs them:
 
-     back row    one message [1,7] → pre-gate [1,4] → who may send [4,4] → content [4,1] → carrier side [7,1]
-     turn        recipient [7,4] (DND register beside it [10,4])
-     front row   links and money [7,7] → frequency cap [7,10] (Redis in front [10,10]) → wallet hold [4,10]
+     back row    one message [-0.5,8.5] → pre-gate [-0.5,4] → who may send [4,4] → content [4,-0.5]
+                 → carrier side [8.5,-0.5]
+     turn        recipient [8.5,4] (DND register beside it [13,4])
+     front row   links and money [8.5,8.5] → frequency cap [8.5,13] (Redis in front [13,13])
+                 → wallet hold [4,13]
 
-   The promotional window is a lane inside the ring, beside the recipient check. A refusal is a
+   Centres sit 4.5 tiles apart. The promotional window is a lane inside the ring. A refusal is a
    red packet that stops at the check that refused it. */
 RELAY.lesson({
   id: 'send-gate', chapter: 'send', order: 3, title: 'The send gate', minutes: 9, level: 'Intermediate',
@@ -531,17 +533,17 @@ RELAY.lesson({
   scene: {
     label: 'The send gate, check by check',
     nodes: [
-      { id: 'msg', kind: 'block', at: [1, 7], tone: 'slate', icon: 'message', label: 'One message', sub: 'inside a batch', size: 1.6, height: 0.8 },
-      { id: 'pre', kind: 'block', at: [1, 4], tone: 'blue', icon: 'search', label: 'Pre-gate', sub: 'sender, rate' },
+      { id: 'msg', kind: 'block', at: [-0.5, 8.5], tone: 'slate', icon: 'message', label: 'One message', sub: 'in a batch', size: 1.6, height: 0.8 },
+      { id: 'pre', kind: 'block', at: [-0.5, 4], tone: 'blue', icon: 'search', label: 'Pre-gate', sub: 'sender, rate' },
       { id: 'g1', kind: 'block', at: [4, 4], tone: 'blue', icon: 'shield', label: 'Who may send', sub: 'tenant, DLT' },
-      { id: 'g3', kind: 'block', at: [4, 1], tone: 'blue', icon: 'list', label: 'Content', sub: 'template' },
-      { id: 'g4', kind: 'block', at: [7, 1], tone: 'blue', icon: 'antenna', label: 'Carrier side', sub: 'carrier, RCS' },
-      { id: 'g5', kind: 'block', at: [7, 4], tone: 'blue', icon: 'user', label: 'Recipient', sub: 'window, DND' },
-      { id: 'dnd', kind: 'block', at: [10, 4], tone: 'slate', icon: 'ban', label: 'DND register', sub: 'NCPR lookup', size: 1.6, height: 0.9 },
-      { id: 'g6', kind: 'block', at: [7, 7], tone: 'blue', icon: 'link', label: 'Links, money', sub: 'URL, balance' },
-      { id: 'fcap', kind: 'block', at: [7, 10], tone: 'mint', icon: 'clock', label: 'Frequency cap', sub: 'after the gate' },
-      { id: 'redis', kind: 'db', at: [10, 10], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'handset counts' },
-      { id: 'hold', kind: 'block', at: [4, 10], tone: 'mint', icon: 'wallet', label: 'Wallet hold', sub: 'next lesson' },
+      { id: 'g3', kind: 'block', at: [4, -0.5], tone: 'blue', icon: 'list', label: 'Content', sub: 'template' },
+      { id: 'g4', kind: 'block', at: [8.5, -0.5], tone: 'blue', icon: 'antenna', label: 'Carrier side', sub: 'carrier, RCS' },
+      { id: 'g5', kind: 'block', at: [8.5, 4], tone: 'blue', icon: 'user', label: 'Recipient', sub: 'window, DND' },
+      { id: 'dnd', kind: 'block', at: [13, 4], tone: 'slate', icon: 'ban', label: 'DND register', sub: 'NCPR lookup', size: 1.6, height: 0.9 },
+      { id: 'g6', kind: 'block', at: [8.5, 8.5], tone: 'blue', icon: 'link', label: 'Links, money', sub: 'URL, balance' },
+      { id: 'fcap', kind: 'block', at: [8.5, 13], tone: 'mint', icon: 'clock', label: 'Frequency cap', sub: 'after the gate' },
+      { id: 'redis', kind: 'db', at: [13, 13], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'handset counts' },
+      { id: 'hold', kind: 'block', at: [4, 13], tone: 'mint', icon: 'wallet', label: 'Wallet hold', sub: 'next lesson' },
     ],
     wires: [
       { id: 'w-msg-pre', from: 'msg', to: 'pre', via: [] },
@@ -556,7 +558,7 @@ RELAY.lesson({
       { id: 'w-fcap-hold', from: 'fcap', to: 'hold', via: [] },
     ],
     lanes: [
-      { id: 'window', from: [5.5, 5.6], to: [5.5, 8.6], label: '10:00–21:00 IST' },
+      { id: 'window', from: [4, 6.5], to: [4, 10.3], label: '10:00–21:00 IST' },
     ],
   },
 
@@ -775,11 +777,12 @@ RELAY.lesson({
 /* Lesson 4, "Holding the money". Pricing along the back, the money row through the middle,
    the endings in front:
 
-     back     segments [1,4] → price [4,4] ← rate lookup [4,1] ⇢ rate tables [7,1]
-     middle   gated batch [1,7] → hold [4,7] → wallet_ledger [7,7] → wallet_balances [7,4]
-     front    delivered [1,10] ← outcome [4,10] → refund [7,10] → wallet_ledger
+     back     segments [0,4.3] → price [5,4.3] ← rate lookup [5,0] ⇢ rate tables [10,0]
+     middle   gated batch [0,8.6] → hold [5,8.6] → wallet_ledger [10,8.6] → wallet_balances [10,4.3]
+     front    delivered [0,12.9] ← outcome [5,12.9] → refund [10,12.9] → wallet_ledger
 
-   Money packets (squares) are ledger rows; the append-only history is a lane beside the ledger. */
+   Columns are 5 tiles apart and rows 4.3, so labels and callouts never touch. Money packets
+   (squares) are ledger rows; the append-only history is a lane beside the ledger. */
 RELAY.lesson({
   id: 'holding-money', chapter: 'send', order: 4, title: 'Holding the money', minutes: 9, level: 'Intermediate',
   summary: 'How a message is priced, how one hold per wallet is taken, and why the ledger can never charge or refund twice.',
@@ -799,17 +802,17 @@ RELAY.lesson({
   scene: {
     label: 'Pricing, the hold and the ledger',
     nodes: [
-      { id: 'seg', kind: 'block', at: [1, 4], tone: 'blue', icon: 'message', label: 'Segments', sub: 'GSM-7 or UCS-2', size: 1.8, height: 0.9 },
-      { id: 'price', kind: 'block', at: [4, 4], tone: 'blue', icon: 'coin', label: 'Price', sub: 'segments × rate' },
-      { id: 'rate', kind: 'block', at: [4, 1], tone: 'blue', icon: 'search', label: 'Rate lookup', sub: 'override wins', size: 1.8, height: 0.9 },
-      { id: 'rates', kind: 'db', at: [7, 1], tone: 'violet', icon: 'database', label: 'Rate tables', sub: 'overrides, card' },
-      { id: 'batch', kind: 'block', at: [1, 7], tone: 'mint', icon: 'layers', label: 'Gated batch', sub: 'totals per wallet', size: 1.8, height: 0.9 },
-      { id: 'hold', kind: 'block', at: [4, 7], tone: 'mint', icon: 'wallet', label: 'Hold', sub: 'one charge row' },
-      { id: 'ledger', kind: 'db', at: [7, 7], tone: 'violet', icon: 'receipt', label: 'wallet_ledger', sub: 'append-only' },
-      { id: 'balances', kind: 'db', at: [7, 4], tone: 'violet', icon: 'lock', label: 'Balances', sub: 'row locked' },
-      { id: 'outcome', kind: 'block', at: [4, 10], tone: 'slate', icon: 'route', label: 'Outcome', sub: 'how it ended' },
-      { id: 'keep', kind: 'phone', at: [1, 10], tone: 'mint', label: 'Delivered', sub: 'hold kept' },
-      { id: 'refund', kind: 'block', at: [7, 10], tone: 'green', icon: 'refresh', label: 'Refund', sub: 'credit row' },
+      { id: 'seg', kind: 'block', at: [0, 4.3], tone: 'blue', icon: 'message', label: 'Segments', sub: 'GSM-7 or UCS-2', size: 1.8, height: 0.9 },
+      { id: 'price', kind: 'block', at: [5, 4.3], tone: 'blue', icon: 'coin', label: 'Price', sub: 'segments × rate' },
+      { id: 'rate', kind: 'block', at: [5, 0], tone: 'blue', icon: 'search', label: 'Rate lookup', sub: 'override wins', size: 1.8, height: 0.9 },
+      { id: 'rates', kind: 'db', at: [10, 0], tone: 'violet', icon: 'database', label: 'Rate tables', sub: 'overrides, card' },
+      { id: 'batch', kind: 'block', at: [0, 8.6], tone: 'mint', icon: 'layers', label: 'Gated batch', sub: 'totals per wallet', size: 1.8, height: 0.9 },
+      { id: 'hold', kind: 'block', at: [5, 8.6], tone: 'mint', icon: 'wallet', label: 'Hold', sub: 'one charge row' },
+      { id: 'ledger', kind: 'db', at: [10, 8.6], tone: 'violet', icon: 'receipt', label: 'wallet_ledger', sub: 'append-only' },
+      { id: 'balances', kind: 'db', at: [10, 4.3], tone: 'violet', icon: 'lock', label: 'Balances', sub: 'row locked' },
+      { id: 'outcome', kind: 'block', at: [5, 12.9], tone: 'slate', icon: 'route', label: 'Outcome', sub: 'how it ended' },
+      { id: 'keep', kind: 'phone', at: [0, 12.9], tone: 'mint', label: 'Delivered', sub: 'hold kept' },
+      { id: 'refund', kind: 'block', at: [10, 12.9], tone: 'green', icon: 'refresh', label: 'Refund', sub: 'credit row' },
     ],
     wires: [
       { id: 'w-seg-price', from: 'seg', to: 'price', via: [] },
@@ -825,7 +828,7 @@ RELAY.lesson({
       { id: 'w-refund-ledger', from: 'refund', to: 'ledger', via: [] },
     ],
     lanes: [
-      { id: 'history', from: [9.4, 5.6], to: [9.4, 8.6], label: 'append-only history' },
+      { id: 'history', from: [13.25, 6.67], to: [13.25, 10.54], label: 'append-only history' },
     ],
   },
 
@@ -989,7 +992,7 @@ RELAY.lesson({
         { path: ['outcome', 'refund', 'ledger'], kind: 'money', n: 1, delay: 0.6 },
       ],
       pills: [
-        { at: 'keep', text: 'delivered: no new row', icon: 'check', tone: 'green' },
+        { at: [1, 10.9, 0], text: 'delivered: no new row', icon: 'check', tone: 'green' },
         { at: 'refund', text: 'every other ending', icon: 'refresh' },
       ],
       changed: [
@@ -1029,7 +1032,6 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'ledger', text: 'the ledger is the truth', icon: 'receipt' },
-        { at: 'keep', text: 'charged only if arrived', icon: 'check', tone: 'green' },
       ],
       changed: [
         { sign: '~', text: 'Segments × rate, held in one locked row' },
@@ -1046,9 +1048,11 @@ RELAY.lesson({
    (journal on disk, hold in Postgres, answer). Right: what finishBatch does afterwards, with
    ClickHouse and the carrier side by side.
 
-     back     routes [1,1] ⇢ connector [4,1] → carrier [7,1]
-              send journal [1,4] → finishBatch [4,4] → ClickHouse [7,4] ⇠ reconciler [10,4]
-     front    gated batch [1,7] → Postgres [4,7];   callers [1,10]
+     back     routes [3,2] ⇢ connector [7,2] → carrier [11,2]
+              send journal [3,6] → finishBatch [7,6] → ClickHouse [11,6] ⇠ reconciler [11,10]
+     front    callers [-0.5,10] ← gated batch [3,10] → Postgres [7,10]
+
+   A 4-tile lattice, so blocks, labels and callouts never touch.
 
    Lanes: the journal's entries, the 256 batches that may sit between answered and finished, and
    the 48-hour validity window the reconciler enforces. */
@@ -1070,16 +1074,16 @@ RELAY.lesson({
   scene: {
     label: 'The send journal and the background finish',
     nodes: [
-      { id: 'routes', kind: 'db', at: [1, 1], tone: 'violet', icon: 'route', label: 'Routes', sub: 'SelectRoute' },
-      { id: 'connector', kind: 'block', at: [4, 1], tone: 'blue', icon: 'plug', label: 'Connector', sub: 'Submit per channel' },
-      { id: 'carrier', kind: 'tower', at: [7, 1], tone: 'orange', icon: 'antenna', label: 'Carrier', sub: 'operator SMSC' },
-      { id: 'journal', kind: 'disk', at: [1, 4], tone: 'sand', icon: 'disk', label: 'Send journal', sub: 'fsync before answer' },
-      { id: 'finish', kind: 'block', at: [4, 4], tone: 'blue', icon: 'cpu', label: 'finishBatch', sub: 'in the background' },
-      { id: 'ch', kind: 'db', at: [7, 4], tone: 'orange', icon: 'layers', label: 'ClickHouse', sub: 'queued, then settled' },
-      { id: 'reconciler', kind: 'block', at: [10, 4], tone: 'slate', icon: 'clock', label: 'Reconciler', sub: 'expires the unknown', size: 1.8, height: 0.9 },
-      { id: 'batch', kind: 'block', at: [1, 7], tone: 'mint', icon: 'layers', label: 'Gated batch', sub: 'from the Coalescer' },
-      { id: 'pg', kind: 'db', at: [4, 7], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'holds, refunds' },
-      { id: 'callers', kind: 'crowd', at: [1, 10], size: [2.6, 2], count: 9, tone: 'slate', label: 'Callers', sub: '202 queued' },
+      { id: 'routes', kind: 'db', at: [3, 2], tone: 'violet', icon: 'route', label: 'Routes', sub: 'SelectRoute' },
+      { id: 'connector', kind: 'block', at: [7, 2], tone: 'blue', icon: 'plug', label: 'Connector', sub: 'Submit' },
+      { id: 'carrier', kind: 'tower', at: [11, 2], tone: 'orange', icon: 'antenna', label: 'Carrier', sub: 'operator SMSC' },
+      { id: 'journal', kind: 'disk', at: [3, 6], tone: 'sand', icon: 'disk', label: 'Send journal', sub: 'fsync first' },
+      { id: 'finish', kind: 'block', at: [7, 6], tone: 'blue', icon: 'cpu', label: 'finishBatch', sub: 'background' },
+      { id: 'ch', kind: 'db', at: [11, 6], tone: 'orange', icon: 'layers', label: 'ClickHouse', sub: 'message rows' },
+      { id: 'reconciler', kind: 'block', at: [11, 10], tone: 'slate', icon: 'clock', label: 'Reconciler', sub: 'expires', size: 1.8, height: 0.9 },
+      { id: 'batch', kind: 'block', at: [3, 10], tone: 'mint', icon: 'layers', label: 'Gated batch', sub: 'from Coalescer' },
+      { id: 'pg', kind: 'db', at: [7, 10], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'holds, refunds' },
+      { id: 'callers', kind: 'crowd', at: [-0.5, 10], size: [2.6, 2], count: 9, tone: 'slate', label: 'Callers', sub: '202 queued' },
     ],
     wires: [
       { id: 'w-batch-journal', from: 'batch', to: 'journal', via: [] },
@@ -1094,9 +1098,9 @@ RELAY.lesson({
       { id: 'w-reconciler-ch', from: 'reconciler', to: 'ch', via: [], dash: true },
     ],
     lanes: [
-      { id: 'entries', from: [0.2, 2.5], to: [3.5, 2.5], label: '4 entries per batch' },
-      { id: 'slots', from: [3.2, 9.6], to: [6.2, 9.6], label: '256 batch slots' },
-      { id: 'window', from: [7.2, 6.4], to: [10.8, 6.4], label: '48 h validity window' },
+      { id: 'entries', from: [-1, 5], to: [-1, 8], label: '4 entries per batch' },
+      { id: 'slots', from: [1.4, 12.4], to: [4.8, 12.4], label: '256 batch slots' },
+      { id: 'window', from: [13.4, 8.2], to: [13.4, 11.8], label: '48 h validity window' },
     ],
   },
 

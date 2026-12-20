@@ -1,0 +1,6 @@
+file	rows	bytes	B_per_msg
+baseline_messages_zstd.parquet	1000000	99005783	99.00
+baseline_messages_lz4.parquet	1000000	148765934	148.76
+g1_lean_zstd.parquet	1000000	41400994	41.40
+g1_lean_snappy.parquet	1000000	57370157	57.37
+g2_leanmin_zstd.parquet	1000000	9744902	9.74

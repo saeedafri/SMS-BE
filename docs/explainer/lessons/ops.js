@@ -6,9 +6,10 @@
 {
 /* ---------------------------------------------------------------- Operator console
 
-   back      approvals lane [0.6…3.8, 4.2]          audit [9.5,1] · lane "append-only, one year"
-   console   operator [1.5,10] → nginx [2,7] → allow [5,6] → ophandlers [6,3] → oppool [9,5.5]
-   server    shell [4.5,10.5] → cli [7.5,10] ───────────────────────────→ pg [10.5,8.5] ← oppool */
+   Three screen rows, read left to right (blocks 4 apart, wires dip between them):
+   top       lanes "approval queue", "append-only, one year" · audit [3,1] above the handlers
+   console   operator [0,11] → nginx [2.5,8.5] → allow [4.5,6.5] → ophandlers [6.5,4.5] → oppool [8.5,2.5] → pg [10.5,0.5]
+   server    shell [10,8] → cli [12,6] ⇢ pg */
 RELAY.lesson({
   id: 'operator-console', chapter: 'ops', order: 1, title: 'The operator console', minutes: 7, level: 'Intermediate',
   summary: 'What platform staff control, how the console is separated from customers, and why some powers exist only as a command on the server.',
@@ -27,29 +28,29 @@ RELAY.lesson({
   scene: {
     label: 'Operator console and CLI',
     nodes: [
-      { id: 'operator', kind: 'crowd', at: [1.5, 10], tone: 'slate', count: 4, label: 'Operators', sub: 'platform staff' },
-      { id: 'nginx', kind: 'block', at: [2, 7], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
-      { id: 'allow', kind: 'block', at: [5, 6], tone: 'blue', icon: 'filter', label: 'IP allowlist', sub: 'OPERATOR_IP_…' },
-      { id: 'ophandlers', kind: 'block', at: [6, 3], tone: 'blue', icon: 'settings', label: 'Operator\nhandlers', sub: '/v1/operator/*' },
-      { id: 'audit', kind: 'db', at: [9.5, 1], tone: 'violet', icon: 'list', label: 'Audit log', sub: 'append-only' },
-      { id: 'oppool', kind: 'block', at: [9, 5.5], tone: 'violet', icon: 'layers', label: 'Operator pool', sub: 'app.operator=on' },
-      { id: 'pg', kind: 'db', at: [10.5, 8.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'every tenant' },
-      { id: 'shell', kind: 'server', at: [4.5, 10.5], tone: 'slate', icon: 'lock', label: 'Server\nshell', sub: 'SSH, root' },
-      { id: 'cli', kind: 'block', at: [7.5, 10], tone: 'slate', icon: 'code', label: 'operator-admin', sub: 'server CLI' },
+      { id: 'operator', kind: 'crowd', at: [0, 11], tone: 'slate', count: 4, label: 'Operators', sub: 'platform staff' },
+      { id: 'nginx', kind: 'block', at: [2.5, 8.5], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
+      { id: 'allow', kind: 'block', at: [4.5, 6.5], tone: 'blue', icon: 'filter', label: 'IP allowlist', sub: 'OPERATOR_IP_…' },
+      { id: 'ophandlers', kind: 'block', at: [6.5, 4.5], tone: 'blue', icon: 'settings', label: 'Operator\nhandlers', sub: '/v1/operator/*' },
+      { id: 'audit', kind: 'db', at: [3, 1], tone: 'violet', icon: 'list', label: 'Audit log', sub: 'append-only' },
+      { id: 'oppool', kind: 'block', at: [8.5, 2.5], tone: 'violet', icon: 'layers', label: 'Operator pool', sub: 'app.operator=on' },
+      { id: 'pg', kind: 'db', at: [10.5, 0.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'every tenant' },
+      { id: 'shell', kind: 'server', at: [10, 8], tone: 'slate', icon: 'lock', label: 'Server\nshell', sub: 'SSH, root' },
+      { id: 'cli', kind: 'block', at: [12, 6], tone: 'slate', icon: 'code', label: 'operator-admin', sub: 'server CLI' },
     ],
     wires: [
-      { id: 'w-op-nginx', from: 'operator', to: 'nginx', via: [[2, 10]] },
-      { id: 'w-nginx-allow', from: 'nginx', to: 'allow', via: [[3.5, 7], [3.5, 6]] },
-      { id: 'w-allow-handlers', from: 'allow', to: 'ophandlers', via: [[6, 6]] },
-      { id: 'w-handlers-audit', from: 'ophandlers', to: 'audit', via: [[6, 1]] },
-      { id: 'w-handlers-pool', from: 'ophandlers', to: 'oppool', via: [[9, 3]] },
-      { id: 'w-pool-pg', from: 'oppool', to: 'pg', via: [[10.5, 5.5]] },
-      { id: 'w-shell-cli', from: 'shell', to: 'cli', via: [[4.5, 10]] },
-      { id: 'w-cli-pg', from: 'cli', to: 'pg', via: [[10.5, 10]], dash: true },
+      { id: 'w-op-nginx', from: 'operator', to: 'nginx', via: [[2.5, 11]] },
+      { id: 'w-nginx-allow', from: 'nginx', to: 'allow', via: [[4.5, 8.5]] },
+      { id: 'w-allow-handlers', from: 'allow', to: 'ophandlers', via: [[6.5, 6.5]] },
+      { id: 'w-handlers-audit', from: 'ophandlers', to: 'audit' },
+      { id: 'w-handlers-pool', from: 'ophandlers', to: 'oppool', via: [[8.5, 4.5]] },
+      { id: 'w-pool-pg', from: 'oppool', to: 'pg', via: [[10.5, 2.5]] },
+      { id: 'w-shell-cli', from: 'shell', to: 'cli', via: [[10, 6]] },
+      { id: 'w-cli-pg', from: 'cli', to: 'pg', dash: true },
     ],
     lanes: [
-      { id: 'approvals', from: [0.6, 4.2], to: [3.8, 4.2], label: 'approval queue' },
-      { id: 'kept', from: [11, 0.6], to: [11, 4], label: 'append-only, one year' },
+      { id: 'approvals', from: [-1.5, 5.5], to: [-1.5, 2.5], label: 'approval queue' },
+      { id: 'kept', from: [0.5, 3.5], to: [0.5, 0.5], label: 'append-only, one year' },
     ],
   },
 
@@ -117,7 +118,7 @@ RELAY.lesson({
       flows: [{ path: ['ophandlers', 'oppool', 'pg'], kind: 'ok', n: 3 }],
       pills: [
         { at: 'ophandlers', text: 'approvals, routes, rates', icon: 'list' },
-        { at: 'pg', text: 'connections, tenants', icon: 'plug' },
+        { at: [8, -1.5, 0], text: 'connections, tenants', icon: 'plug' },
         { at: 'oppool', text: 'grey: ALLOW_GREY_ROUTES', icon: 'route', small: true },
       ],
       changed: [
@@ -137,7 +138,7 @@ RELAY.lesson({
       pills: [
         { at: 'ophandlers', text: 'requireOperatorAdmin', icon: 'shield' },
         { at: 'operator', text: 'plain operator: 403', icon: 'ban', warn: true },
-        { at: 'pg', text: 'credit, impersonation', icon: 'coin', small: true },
+        { at: [8.25, -1.75, 0], text: 'credit, impersonation', icon: 'coin', small: true },
       ],
       changed: [
         { sign: '+', text: 'Role operator or admin on every account' },
@@ -154,7 +155,7 @@ RELAY.lesson({
       flows: [{ path: ['ophandlers', 'audit'], kind: 'ok', n: 3 }],
       pills: [
         { at: 'audit', text: 'trigger rejects UPDATE', icon: 'ban', warn: true },
-        { at: [11, 2.3, 0.3], text: 'older: purged hourly', icon: 'clock', small: true },
+        { at: [-1.25, 1, 0], text: 'older: purged hourly', icon: 'clock', small: true },
         { at: 'ophandlers', text: 'names the operator', icon: 'user' },
       ],
       changed: [
@@ -196,7 +197,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'cli', text: 'reference already used', icon: 'x', warn: true },
-        { at: 'pg', text: 'unique invoice reference', icon: 'receipt' },
+        { at: [8, -1.5, 0], text: 'unique invoice reference', icon: 'receipt' },
         { at: 'shell', text: 'shows tax, due date', icon: 'check', small: true },
       ],
       changed: [
@@ -217,7 +218,7 @@ RELAY.lesson({
         { path: ['shell', 'cli', 'pg'], kind: 'money', n: 1 },
       ],
       pills: [
-        { at: 'ophandlers', text: 'every change audited', icon: 'list' },
+        { at: [5.75, 0.5, 0], text: 'every change audited', icon: 'list' },
         { at: 'allow', text: '404 off the list', icon: 'ban', small: true },
         { at: 'cli', text: 'server command only', icon: 'code' },
       ],
@@ -233,15 +234,13 @@ RELAY.lesson({
 
 /* ---------------------------------------------------------------- Boot and shutdown
 
-   The start-up order is a U of blocks around the floor, lit one by one:
-
-     back-left edge   config [1,10] → logs [1,7] → Postgres [1,4] → Redis [1,1]
-     back-right edge  → ClickHouse [4,1] → api.Server [7,1] → Settlement [10,1]
-     front, inward    → Send + campaigns [10,4] → BootSMPP [10,7] → Recover [7,7]
-                      → BootRCS + loops [4,7] → ListenAndServe [4,4]
-
-   Shutdown wires (dashed): listener → sends [gy 4, across the empty slot 7,4] and
-   binds → settlement (around the front-right edge, gx 11). */
+   The start-up order is a zigzag between two screen rows, read left to right:
+     top row     config [-1.5,9.5]  Postgres [0.5,7.5]  ClickHouse [2.5,5.5]  Settlement [4.5,3.5]
+                 BootSMPP [6.5,1.5]  BootRCS+loops [8.5,-0.5]
+     bottom row  Logger [2.5,11.5]  Redis [4.5,9.5]  api.Server [6.5,7.5]  Send+campaigns [8.5,5.5]
+                 Recover+resume [10.5,3.5]  ListenAndServe [12.5,1.5]
+   Shutdown wires (dashed): listener → sends under the bottom row; binds → settlement over the gap
+   between them. Lanes sit under the bottom row and appear only in the steps about them. */
 const BOOT_ALL = ['config', 'logs', 'pgb', 'redisb', 'chb', 'server', 'settle', 'workers', 'smppb', 'recover', 'loops', 'listen'];
 RELAY.lesson({
   id: 'boot-shutdown', chapter: 'ops', order: 2, title: 'Boot and shutdown order', minutes: 9, level: 'Advanced',
@@ -262,18 +261,18 @@ RELAY.lesson({
   scene: {
     label: 'control-api start-up, in order',
     nodes: [
-      { id: 'config', kind: 'block', at: [1, 10], size: 1.6, tone: 'slate', icon: 'settings', label: 'config.Load', sub: 'bad config stops' },
-      { id: 'logs', kind: 'block', at: [1, 7], size: 1.6, tone: 'sand', icon: 'list', label: 'Logger', sub: 'stdout + server_log' },
-      { id: 'pgb', kind: 'db', at: [1, 4], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'retry 5 × 500 ms' },
-      { id: 'redisb', kind: 'db', at: [1, 1], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'warn if down' },
-      { id: 'chb', kind: 'db', at: [4, 1], tone: 'orange', icon: 'layers', label: 'ClickHouse', sub: 'self-healing' },
-      { id: 'server', kind: 'block', at: [7, 1], size: 1.6, tone: 'blue', icon: 'cpu', label: 'api.Server', sub: 'allowlists, Box' },
-      { id: 'settle', kind: 'block', at: [10, 1], size: 1.6, tone: 'mint', icon: 'receipt', label: 'Settlement', sub: 'writer, settler' },
-      { id: 'workers', kind: 'block', at: [10, 4], size: 1.6, tone: 'blue', icon: 'send', label: 'Send +\ncampaigns', sub: 'journal, runner' },
-      { id: 'smppb', kind: 'block', at: [10, 7], size: 1.6, tone: 'orange', icon: 'antenna', label: 'BootSMPP', sub: 'sync, 30 s max' },
-      { id: 'recover', kind: 'block', at: [7, 7], size: 1.6, tone: 'green', icon: 'refresh', label: 'Recover +\nresume', sub: 'sends, campaigns' },
-      { id: 'loops', kind: 'block', at: [4, 7], size: 1.6, tone: 'slate', icon: 'clock', label: 'BootRCS +\nloops', sub: 'after recovery' },
-      { id: 'listen', kind: 'block', at: [4, 4], size: 1.6, tone: 'blue', icon: 'globe', label: 'ListenAndServe', sub: ':8080' },
+      { id: 'config', kind: 'block', at: [-1.5, 9.5], size: 1.6, height: 0.9, tone: 'slate', icon: 'settings', label: 'config.Load', sub: 'bad config stops' },
+      { id: 'logs', kind: 'block', at: [2.5, 11.5], size: 1.6, height: 0.9, tone: 'sand', icon: 'list', label: 'Logger', sub: 'stdout + server_log' },
+      { id: 'pgb', kind: 'db', at: [0.5, 7.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'retry 5 × 500 ms' },
+      { id: 'redisb', kind: 'db', at: [4.5, 9.5], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'warn if down' },
+      { id: 'chb', kind: 'db', at: [2.5, 5.5], tone: 'orange', icon: 'layers', label: 'ClickHouse', sub: 'self-healing' },
+      { id: 'server', kind: 'block', at: [6.5, 7.5], size: 1.6, height: 0.9, tone: 'blue', icon: 'cpu', label: 'api.Server', sub: 'allowlists, Box' },
+      { id: 'settle', kind: 'block', at: [4.5, 3.5], size: 1.6, height: 0.9, tone: 'mint', icon: 'receipt', label: 'Settlement', sub: 'writer, settler' },
+      { id: 'workers', kind: 'block', at: [8.5, 5.5], size: 1.6, height: 0.9, tone: 'blue', icon: 'send', label: 'Send+campaigns', sub: 'journal, runner' },
+      { id: 'smppb', kind: 'block', at: [6.5, 1.5], size: 1.6, height: 0.9, tone: 'orange', icon: 'antenna', label: 'BootSMPP', sub: 'sync, 30 s max' },
+      { id: 'recover', kind: 'block', at: [10.5, 3.5], size: 1.6, height: 0.9, tone: 'green', icon: 'refresh', label: 'Recover+resume', sub: 'sends, campaigns' },
+      { id: 'loops', kind: 'block', at: [8.5, -0.5], size: 1.6, height: 0.9, tone: 'slate', icon: 'clock', label: 'BootRCS+loops', sub: 'after recovery' },
+      { id: 'listen', kind: 'block', at: [12.5, 1.5], size: 1.6, height: 0.9, tone: 'blue', icon: 'globe', label: 'ListenAndServe', sub: ':8080' },
     ],
     wires: [
       { id: 'b1', from: 'config', to: 'logs' },
@@ -287,26 +286,26 @@ RELAY.lesson({
       { id: 'b9', from: 'smppb', to: 'recover' },
       { id: 'b10', from: 'recover', to: 'loops' },
       { id: 'b11', from: 'loops', to: 'listen' },
-      { id: 'w-stop', from: 'listen', to: 'workers', dash: true },
-      { id: 'w-drain', from: 'smppb', to: 'settle', via: [[11, 7], [11, 1]], dash: true },
+      { id: 'w-stop', from: 'listen', to: 'workers', via: [[12.5, 3.5], [10.5, 5.5]], dash: true },
+      { id: 'w-drain', from: 'smppb', to: 'settle', via: [[4.5, 1.5]], dash: true },
     ],
     lanes: [
-      { id: 'boot1', from: [2.5, 10], to: [2.5, 3.2], label: 'settings, logs, stores' },
-      { id: 'boot2', from: [3.2, 2.5], to: [8.8, 2.5], label: 'then the pipeline' },
-      { id: 'stoplane', from: [3.4, 10], to: [10.6, 10], label: 'SIGTERM: in reverse' },
+      { id: 'boot1', from: [6, 13.5], to: [9, 10.5], label: 'settings, logs, stores' },
+      { id: 'boot2', from: [9.25, 10.25], to: [13, 6.5], label: 'then the pipeline' },
+      { id: 'stoplane', from: [6, 13.5], to: [11.5, 8], label: 'SIGTERM: in reverse' },
     ],
   },
 
   steps: [
     { title: 'Order is load-bearing', short: 'The problem', tag: 'Problem',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: [...BOOT_ALL],
       focus: ['config', 'smppb', 'listen', 'settle'],
       stats: { phase: 'off', traffic: 'none', sms: '–' },
       flows: [{ path: ['smppb', 'settle'], kind: 'dlr', n: 1, once: true, label: 'too early' }],
       pills: [
         { at: 'settle', text: 'receipt: nowhere to go', icon: 'receipt', warn: true },
-        { at: 'smppb', text: 'sandbox SMS, charged', icon: 'coin', warn: true },
-        { at: 'config', text: 'run: one fixed order', icon: 'list' },
+        { at: [5, -1, 0], text: 'sandbox SMS, charged', icon: 'coin', warn: true },
+        { at: [-3, 6.5, 0], text: 'run: one fixed order', icon: 'list' },
       ],
       changed: [
         { sign: '+', text: 'One process, many parts that depend on each other' },
@@ -317,7 +316,7 @@ RELAY.lesson({
       refs: ['cmd/control-api/main.go::run'] },
 
     { title: 'Settings first, and fail fast', short: 'Config', tag: 'How it works',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: ['config', 'logs', 'boot1'],
       focus: ['config', 'logs', 'boot1'], hot: ['config'],
       stats: { phase: 'config' },
       flows: [{ path: ['config', 'logs'], kind: 'ok', n: 2 }],
@@ -337,7 +336,7 @@ RELAY.lesson({
       refs: ['internal/platform/config/config.go::Load', 'internal/platform/telemetry/logger.go::NewLogger', 'internal/store/server_log.go::NewServerLog'] },
 
     { title: 'Datastores, each with its own stance', short: 'Datastores', tag: 'How it works',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: ['config', 'logs', 'pgb', 'redisb', 'chb', 'server', 'boot1'],
       focus: ['pgb', 'redisb', 'chb', 'server'], hot: ['pgb'],
       stats: { phase: 'datastores' },
       flows: [{ path: ['logs', 'pgb', 'redisb', 'chb', 'server'], kind: 'ok', n: 1, once: true }],
@@ -357,7 +356,7 @@ RELAY.lesson({
       refs: ['internal/platform/resilience/resilience.go::Retry', 'internal/store/redis.go::OpenRedis', 'internal/store/clickhouse_pool.go::NewClickHousePool', 'internal/platform/secrets/secrets.go::NewBox'] },
 
     { title: 'Settlement before the binds', short: 'Settlement', tag: 'Key idea',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: ['config', 'logs', 'pgb', 'redisb', 'chb', 'server', 'settle', 'workers', 'boot2'],
       focus: ['server', 'settle', 'workers', 'boot2'], hot: ['settle'],
       stats: { phase: 'pipeline' },
       flows: [{ path: ['server', 'settle', 'workers'], kind: 'ok', n: 2 }],
@@ -376,7 +375,7 @@ RELAY.lesson({
       refs: ['internal/api/campaigns.go::Server.StartSendCoalescer', 'internal/api/campaigns.go::Server.StartSettlement', 'internal/api/campaign_runner.go::Server.StartCampaignRunner', 'internal/api/operator_password_check.go::WarnOnPublishedOperatorPassword'] },
 
     { title: 'Binds before traffic', short: 'BootSMPP', tag: 'Key idea',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: ['config', 'logs', 'pgb', 'redisb', 'chb', 'server', 'settle', 'workers', 'smppb', 'listen'],
       focus: ['workers', 'smppb', 'listen'], hot: ['smppb'],
       stats: { phase: 'binds', sms: { v: 'live binds', tone: 'good' } },
       flows: [{ path: ['workers', 'smppb'], kind: 'msg', n: 2 }],
@@ -395,7 +394,7 @@ RELAY.lesson({
       refs: ['internal/api/connections.go::Server.BootSMPP', 'internal/api/connections.go::smppBootTimeout=30 * time.Second', 'internal/connector/smpp.go::SMPPRouter.FailClosed'] },
 
     { title: 'Finish what the last process started', short: 'Recovery', tag: 'How it works',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: [...BOOT_ALL],
       focus: ['smppb', 'recover', 'loops'], hot: ['recover'],
       stats: { phase: 'recovery' },
       flows: [{ path: ['smppb', 'recover'], kind: 'msg', n: 2 }],
@@ -414,13 +413,13 @@ RELAY.lesson({
       refs: ['internal/api/campaigns.go::Server.RecoverSends', 'internal/api/campaign_runner.go::Server.ResumeOrphanedCampaigns', 'internal/api/rcs_connections.go::Server.BootRCS'] },
 
     { title: 'Supervised loops, then listen', short: 'Loops', tag: 'How it works',
-      show: [...BOOT_ALL, 'boot1', 'boot2'],
+      show: [...BOOT_ALL],
       focus: ['recover', 'loops', 'listen'], hot: ['loops'],
       stats: { phase: 'serving', traffic: { v: 'accepted', tone: 'good' } },
       flows: [{ path: ['recover', 'loops', 'listen'], kind: 'ok', n: 2 }],
       pills: [
         { at: 'loops', text: 'ten supervised loops', icon: 'refresh' },
-        { at: 'listen', text: ':8080 listening', icon: 'globe', tone: 'green' },
+        { at: [14.5, 4, 0], text: ':8080 listening', icon: 'globe', tone: 'green' },
         { at: 'recover', text: 'panic → worker_panic', icon: 'alert', small: true },
       ],
       changed: [
@@ -433,12 +432,12 @@ RELAY.lesson({
       refs: ['internal/platform/resilience/resilience.go::Supervise', 'internal/api/connections.go::Server.ReloadSMPPBinds', 'internal/api/campaign_scheduler.go::Server.LaunchDueCampaigns'] },
 
     { title: 'Shutdown runs in reverse', short: 'Shutdown', tag: 'How it works',
-      show: [...BOOT_ALL, 'boot1', 'boot2', 'stoplane'],
+      show: [...BOOT_ALL, 'stoplane'],
       focus: ['listen', 'workers', 'smppb', 'settle', 'stoplane'], hot: ['listen'],
       stats: { phase: 'stopping', traffic: 'refused', sms: 'draining' },
       flows: [{ path: ['listen', 'workers', 'smppb', 'settle'], kind: 'ok', n: 1, once: true }],
       pills: [
-        { at: 'listen', text: '15 s for requests', icon: 'clock' },
+        { at: [13.5, 3.25, 0], text: '15 s for requests', icon: 'clock' },
         { at: 'settle', text: 'drains last', icon: 'receipt' },
         { at: [7, 10, 0.2], text: 'docker: 60 s, not 10', icon: 'clock', small: true },
       ],
@@ -452,14 +451,14 @@ RELAY.lesson({
       refs: ['internal/api/campaigns.go::Server.StopSendJournal', 'internal/api/campaign_runner.go::Server.StopCampaignRunner', 'internal/api/campaigns.go::Server.StopSettlement', 'deploy/docker-compose.yml::stop_grace_period'] },
 
     { title: 'Killed mid-campaign', short: 'Hard kill', tag: 'Case',
-      show: [...BOOT_ALL, 'boot1', 'boot2', 'stoplane'],
+      show: [...BOOT_ALL, 'stoplane'],
       focus: ['settle', 'workers', 'smppb', 'recover'], hot: ['recover'],
       stats: { phase: { v: 'killed', tone: 'bad' }, traffic: 'none', sms: 'resumes on boot' },
       flows: [{ path: ['settle', 'workers', 'smppb', 'recover'], kind: 'fail', n: 1, once: true }],
       pills: [
         { at: 'recover', text: 'resumes from cursors', icon: 'refresh' },
         { at: 'settle', text: 'receipts replayed', icon: 'receipt' },
-        { at: 'workers', text: 'queued webhooks lost', icon: 'x', warn: true },
+        { at: [9, 7.25, 0], text: 'queued webhooks lost', icon: 'x', warn: true },
       ],
       changed: [
         { sign: '-', text: 'kill -9 skips the orderly stop' },
@@ -471,7 +470,7 @@ RELAY.lesson({
       refs: ['internal/sending/receipt_log.go::ReceiptLog', 'internal/sending/send_journal.go::SendJournal'] },
 
     { title: 'What to remember', short: 'Summary', tag: 'Insight',
-      show: [...BOOT_ALL, 'boot1', 'boot2', 'stoplane'],
+      show: [...BOOT_ALL, 'stoplane'],
       focus: [...BOOT_ALL], hot: ['listen'],
       stats: { phase: { v: 'serving', tone: 'good' }, traffic: 'accepted', sms: 'live binds' },
       flows: [{ path: ['config', 'logs', 'pgb', 'redisb', 'chb', 'server', 'settle', 'workers', 'smppb', 'recover', 'loops', 'listen'], kind: 'ok', n: 2 }],
@@ -492,11 +491,12 @@ RELAY.lesson({
 
 /* ---------------------------------------------------------------- Shipping a change
 
-     on the runner (back-left edge)  GitHub [1,10] → Verify [1,7] → Build [1,4] → Upload [1,1]
-     on the server (back-right edge) → Datastores [4,1] → pg_dump [7,1] → Migrate [10,1]
-     then inward                     → Swap [10,4] → Health check [7,4] → Public check [4,4]
-                                       Health → Roll back [7,7];  Swap → Nightly backup [10,7]
-     lanes: runner [gx 2.5], server [gy 2.5], 30 × 3 s polls [gy 5.5], nightly [gy 10] */
+   The pipeline is a zigzag between two screen rows, read left to right:
+     top row     GitHub [-0.5,8.5]  Build [1.5,6.5]  Datastores [3.5,4.5]  Migrate [5.5,2.5]
+                 Health check [7.5,0.5] ⇢ Roll back [9.5,-1.5]
+     bottom row  Verify [3.5,10.5]  Upload [5.5,8.5]  pg_dump [7.5,6.5]  Swap [9.5,4.5]  Public check [11.5,2.5]
+     below swap  Nightly backup [12.5,7.5]
+     lanes under the bottom row: runner, server, 30 × 3 s polls, nightly */
 const SHIP_ALL = ['github', 'verify', 'build', 'upload', 'stores', 'backup', 'migrate', 'swap', 'health', 'public', 'rollback', 'nightly'];
 RELAY.lesson({
   id: 'shipping', chapter: 'ops', order: 3, title: 'Shipping a change', minutes: 8, level: 'Intermediate',
@@ -517,18 +517,18 @@ RELAY.lesson({
   scene: {
     label: 'Deploy pipeline',
     nodes: [
-      { id: 'github', kind: 'block', at: [1, 10], tone: 'slate', icon: 'code', label: 'GitHub\nActions', sub: 'push to main' },
-      { id: 'verify', kind: 'block', at: [1, 7], tone: 'green', icon: 'shield', label: 'Verify', sub: 'vulns, vet, test' },
-      { id: 'build', kind: 'block', at: [1, 4], tone: 'blue', icon: 'cpu', label: 'Build', sub: 'linux/amd64 + SHA' },
-      { id: 'upload', kind: 'block', at: [1, 1], tone: 'sand', icon: 'send', label: 'Upload', sub: 'tar over SSH' },
-      { id: 'stores', kind: 'block', at: [4, 1], tone: 'violet', icon: 'database', label: 'Datastores', sub: 'compose --wait' },
-      { id: 'backup', kind: 'disk', at: [7, 1], tone: 'sand', icon: 'disk', label: 'pg_dump', sub: 'keep 14' },
-      { id: 'migrate', kind: 'block', at: [10, 1], tone: 'violet', icon: 'layers', label: 'Migrate', sub: 'goose, then CH' },
-      { id: 'swap', kind: 'block', at: [10, 4], tone: 'blue', icon: 'refresh', label: 'Swap image', sub: 'latest → prev' },
-      { id: 'health', kind: 'block', at: [7, 4], tone: 'green', icon: 'gauge', label: 'Health check', sub: '30 × 3 s, by SHA' },
-      { id: 'public', kind: 'block', at: [4, 4], tone: 'sand', icon: 'globe', label: 'Public check', sub: 'https, dev 403' },
-      { id: 'rollback', kind: 'block', at: [7, 7], tone: 'rose', icon: 'refresh', label: 'Roll back', sub: 'prev → latest' },
-      { id: 'nightly', kind: 'disk', at: [10, 7], tone: 'sand', icon: 'clock', label: 'Nightly\nbackup', sub: '02:30, keep 14' },
+      { id: 'github', kind: 'block', at: [-0.5, 8.5], size: 1.6, height: 0.9, tone: 'slate', icon: 'code', label: 'GitHub Actions', sub: 'push to main' },
+      { id: 'verify', kind: 'block', at: [3.5, 10.5], size: 1.6, height: 0.9, tone: 'green', icon: 'shield', label: 'Verify', sub: 'vulns, vet, test' },
+      { id: 'build', kind: 'block', at: [1.5, 6.5], size: 1.6, height: 0.9, tone: 'blue', icon: 'cpu', label: 'Build', sub: 'linux/amd64 + SHA' },
+      { id: 'upload', kind: 'block', at: [5.5, 8.5], size: 1.6, height: 0.9, tone: 'sand', icon: 'send', label: 'Upload', sub: 'tar over SSH' },
+      { id: 'stores', kind: 'block', at: [3.5, 4.5], size: 1.6, height: 0.9, tone: 'violet', icon: 'database', label: 'Datastores', sub: 'compose --wait' },
+      { id: 'backup', kind: 'disk', at: [7.5, 6.5], tone: 'sand', icon: 'disk', label: 'pg_dump', sub: 'keep 14' },
+      { id: 'migrate', kind: 'block', at: [5.5, 2.5], size: 1.6, height: 0.9, tone: 'violet', icon: 'layers', label: 'Migrate', sub: 'goose, then CH' },
+      { id: 'swap', kind: 'block', at: [9.5, 4.5], size: 1.6, height: 0.9, tone: 'blue', icon: 'refresh', label: 'Swap image', sub: 'latest → prev' },
+      { id: 'health', kind: 'block', at: [7.5, 0.5], size: 1.6, height: 0.9, tone: 'green', icon: 'gauge', label: 'Health check', sub: '30 × 3 s, by SHA' },
+      { id: 'public', kind: 'block', at: [11.5, 2.5], size: 1.6, height: 0.9, tone: 'sand', icon: 'globe', label: 'Public check', sub: 'https, dev 403' },
+      { id: 'rollback', kind: 'block', at: [9.5, -1.5], size: 1.6, height: 0.9, tone: 'rose', icon: 'refresh', label: 'Roll back', sub: 'prev → latest' },
+      { id: 'nightly', kind: 'disk', at: [12.5, 7.5], tone: 'sand', icon: 'clock', label: 'Nightly backup', sub: '02:30, keep 14' },
     ],
     wires: [
       { id: 's1', from: 'github', to: 'verify' },
@@ -540,14 +540,14 @@ RELAY.lesson({
       { id: 's7', from: 'migrate', to: 'swap' },
       { id: 's8', from: 'swap', to: 'health' },
       { id: 's9', from: 'health', to: 'public' },
-      { id: 's10', from: 'health', to: 'rollback', dash: true },
+      { id: 's10', from: 'health', to: 'rollback', via: [[7.5, -1.5]], dash: true },
       { id: 's11', from: 'swap', to: 'nightly', dash: true },
     ],
     lanes: [
-      { id: 'runner', from: [2.5, 10], to: [2.5, 3.2], label: 'on the GitHub runner' },
-      { id: 'onserver', from: [3.2, 2.5], to: [8.8, 2.5], label: 'on the server' },
-      { id: 'polls', from: [7.6, 5.5], to: [9.6, 5.5], label: '30 × 3 s' },
-      { id: 'nightlane', from: [3.4, 10], to: [10.6, 10], label: 'nightly 02:30, keep 14' },
+      { id: 'runner', from: [5, 13.5], to: [8.25, 10.25], label: 'on the GitHub runner' },
+      { id: 'onserver', from: [8.75, 9.75], to: [10.75, 7.75], label: 'on the server' },
+      { id: 'polls', from: [12.25, 5.25], to: [13.5, 4], label: '30 × 3 s' },
+      { id: 'nightlane', from: [9.25, 12.25], to: [12.5, 9], label: 'nightly 02:30, keep 14' },
     ],
   },
 
@@ -577,7 +577,7 @@ RELAY.lesson({
       pills: [
         { at: 'verify', text: 'any failure stops', icon: 'x', warn: true },
         { at: 'github', text: 'one deploy at a time', icon: 'clock' },
-        { at: [2.5, 5, 0.2], text: 'drift test: refs exist', icon: 'code', small: true },
+        { at: [1.5, 6, 0], text: 'drift test: refs exist', icon: 'code', small: true },
       ],
       changed: [
         { sign: '+', text: 'govulncheck, then vet, test and build' },
@@ -615,7 +615,7 @@ RELAY.lesson({
       flows: [{ path: ['upload', 'stores', 'backup'], kind: 'ok', n: 2 }],
       pills: [
         { at: 'stores', text: 'no .env: stop', icon: 'lock', warn: true },
-        { at: 'backup', text: 'newest 14 kept', icon: 'disk' },
+        { at: [6.25, 4, 0], text: 'newest 14 kept', icon: 'disk' },
         { at: 'upload', text: 'secrets never leave', icon: 'shield', small: true },
       ],
       changed: [
@@ -635,7 +635,7 @@ RELAY.lesson({
       pills: [
         { at: 'migrate', text: 'as sms_migrator', icon: 'key' },
         { at: 'swap', text: 'old API still serving', icon: 'check' },
-        { at: 'backup', text: 'fails: old API untouched', icon: 'shield', small: true },
+        { at: [7, 9, 0], text: 'fails: old API untouched', icon: 'shield', small: true },
       ],
       changed: [
         { sign: '+', text: 'goose, then clickhouse_migrate.py' },
@@ -655,7 +655,7 @@ RELAY.lesson({
       pills: [
         { at: 'swap', text: 'stop, then boot: gap', icon: 'clock', warn: true },
         { at: 'health', text: 'commit = pushed SHA', icon: 'check' },
-        { at: [8.6, 5.5, 0.2], text: 'up but old: no', icon: 'x', small: true },
+        { at: [9.5, 6.25, 0], text: 'up but old: no', icon: 'x', small: true },
       ],
       changed: [
         { sign: '+', text: 'Running image tagged prev, new one built' },
@@ -676,7 +676,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'health', text: 'no ok after 90 s', icon: 'x', warn: true },
-        { at: 'rollback', text: 'prev → latest, restart', icon: 'refresh' },
+        { at: [10, 0.25, 0], text: 'prev → latest, restart', icon: 'refresh' },
         { at: 'migrate', text: 'migrations stay applied', icon: 'alert', small: true },
       ],
       changed: [
@@ -714,7 +714,7 @@ RELAY.lesson({
       pills: [
         { at: 'nightly', text: 'dumps, tables, media', icon: 'disk' },
         { at: [7, 10, 0.2], text: 'up to 10 min delay', icon: 'clock', small: true },
-        { at: 'swap', text: 'off-box: needs rclone', icon: 'alert', warn: true },
+        { at: [13, 5, 1], text: 'off-box: needs rclone', icon: 'alert', warn: true },
       ],
       changed: [
         { sign: '+', text: 'systemd timer, 02:30, catches up' },
@@ -732,8 +732,8 @@ RELAY.lesson({
       flows: [{ path: ['github', 'verify', 'build', 'upload', 'stores', 'backup', 'migrate', 'swap', 'health', 'public'], kind: 'msg', n: 2 }],
       pills: [
         { at: 'health', text: 'proved by commit', icon: 'check', tone: 'green' },
-        { at: 'rollback', text: 'old image put back', icon: 'refresh' },
-        { at: 'swap', text: 'short outage per swap', icon: 'clock', small: true },
+        { at: [4.75, -3, 0], text: 'old image put back', icon: 'refresh' },
+        { at: [11.75, 4.25, 0], text: 'short outage per swap', icon: 'clock', small: true },
       ],
       changed: [
         { sign: '~', text: 'Failure before the swap: old API serves' },
@@ -747,12 +747,12 @@ RELAY.lesson({
 
 /* ---------------------------------------------------------------- Logs, health and incidents
 
-     request   Request [1,10] → nginx [1,7] → API [4,7]
-     logs      API → ServerLog [4,4] → ClickHouse [7,4];  ServerLog → Spill [4,1] ⇢ ClickHouse
-               lane "docker stdout, raw values" [gx 2.5] beside them
-     health    API → /healthz [4,10] ← Deploy, monitor [7,10]
-     metrics   API → Metrics [7,7] → Incidents [10,7] · lane "ring of 100"
-               Supervised loops [10,4] → Metrics;  loops → Postgres [10,1] · lane "kept one year" */
+   Three screen rows, read left to right:
+     top       Deploy, monitor [-1.5,5.5] → /healthz [0,4] ← API;  Spill [2,2] ⇢ ClickHouse · lane "kept one year"
+     request   Request [-0.5,11.5] → nginx [1.5,9.5] → API [3.5,7.5] → ServerLog [5.5,5.5] → ClickHouse [7.5,3.5]
+               · lane "docker stdout, raw values"
+     metrics   Postgres [4.5,13.5] ← loops [6.5,11.5] → Metrics [8.5,9.5] → Incidents [10.5,7.5] · lane "ring of 100"
+               API → Metrics */
 const LOG_ALL = ['customer', 'nginx', 'api', 'serverlog', 'spill', 'ch', 'healthz', 'probe', 'metrics', 'incidents', 'loops', 'pg'];
 RELAY.lesson({
   id: 'logs-health', chapter: 'ops', order: 4, title: 'Logs, health and incidents', minutes: 7, level: 'Intermediate',
@@ -772,37 +772,37 @@ RELAY.lesson({
   scene: {
     label: 'Logs, health and metrics',
     nodes: [
-      { id: 'customer', kind: 'crowd', at: [1, 10], size: [2.6, 2], count: 6, tone: 'mint', label: 'Request', sub: 'dashboard or API' },
-      { id: 'nginx', kind: 'block', at: [1, 7], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'path, no query' },
-      { id: 'api', kind: 'block', at: [4, 7], tone: 'blue', icon: 'cpu', label: 'API', sub: 'JSON slog' },
-      { id: 'serverlog', kind: 'block', at: [4, 4], tone: 'green', icon: 'list', label: 'ServerLog', sub: 'queue 50,000' },
-      { id: 'spill', kind: 'disk', at: [4, 1], tone: 'sand', icon: 'disk', label: 'Spill folder', sub: 'when ClickHouse fails' },
-      { id: 'ch', kind: 'db', at: [7, 4], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'server_log, 1 year' },
-      { id: 'healthz', kind: 'block', at: [4, 10], tone: 'mint', icon: 'gauge', label: '/healthz', sub: 'postgres, redis' },
-      { id: 'probe', kind: 'server', at: [7, 10], tone: 'slate', icon: 'eye', label: 'Deploy,\nmonitor', sub: 'want status ok' },
-      { id: 'metrics', kind: 'block', at: [7, 7], tone: 'blue', icon: 'chart', label: 'Metrics', sub: 'in-process' },
-      { id: 'incidents', kind: 'block', at: [10, 7], tone: 'rose', icon: 'alert', label: 'Incidents', sub: '5xx, slow, panic' },
-      { id: 'loops', kind: 'block', at: [10, 4], tone: 'slate', icon: 'refresh', label: 'Supervised\nloops', sub: 'panics recovered' },
-      { id: 'pg', kind: 'db', at: [10, 1], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'access logs, 1 year' },
+      { id: 'customer', kind: 'crowd', at: [-0.5, 11.5], size: [2.6, 2], count: 6, tone: 'mint', label: 'Request', sub: 'dashboard or API' },
+      { id: 'nginx', kind: 'block', at: [1.5, 9.5], size: 1.6, height: 0.9, tone: 'sand', icon: 'shield', label: 'nginx', sub: 'path, no query' },
+      { id: 'api', kind: 'block', at: [3.5, 7.5], tone: 'blue', icon: 'cpu', label: 'API', sub: 'JSON slog' },
+      { id: 'serverlog', kind: 'block', at: [5.5, 5.5], size: 1.6, height: 0.9, tone: 'green', icon: 'list', label: 'ServerLog', sub: 'queue 50,000' },
+      { id: 'spill', kind: 'disk', at: [2, 2], tone: 'sand', icon: 'disk', label: 'Spill folder', sub: 'when ClickHouse fails' },
+      { id: 'ch', kind: 'db', at: [7.5, 3.5], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'server_log, 1 year' },
+      { id: 'healthz', kind: 'block', at: [0, 4], size: 1.6, height: 0.9, tone: 'mint', icon: 'gauge', label: '/healthz', sub: 'postgres, redis' },
+      { id: 'probe', kind: 'server', at: [-1.5, 6], tone: 'slate', icon: 'eye', label: 'Deploy,\nmonitor', sub: 'want status ok' },
+      { id: 'metrics', kind: 'block', at: [8.5, 9.5], size: 1.6, height: 0.9, tone: 'blue', icon: 'chart', label: 'Metrics', sub: 'in-process' },
+      { id: 'incidents', kind: 'block', at: [10.5, 7.5], size: 1.6, height: 0.9, tone: 'rose', icon: 'alert', label: 'Incidents', sub: '5xx, slow, panic' },
+      { id: 'loops', kind: 'block', at: [6.5, 11.5], size: 1.6, height: 0.9, tone: 'slate', icon: 'refresh', label: 'Supervised\nloops', sub: 'panics recovered' },
+      { id: 'pg', kind: 'db', at: [4.5, 13.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'access logs, 1 year' },
     ],
     wires: [
-      { id: 'l-cust-nginx', from: 'customer', to: 'nginx' },
-      { id: 'l-nginx-api', from: 'nginx', to: 'api' },
-      { id: 'l-api-log', from: 'api', to: 'serverlog' },
-      { id: 'l-log-ch', from: 'serverlog', to: 'ch' },
+      { id: 'l-cust-nginx', from: 'customer', to: 'nginx', via: [[1.5, 11.5]] },
+      { id: 'l-nginx-api', from: 'nginx', to: 'api', via: [[3.5, 9.5]] },
+      { id: 'l-api-log', from: 'api', to: 'serverlog', via: [[5.5, 7.5]] },
+      { id: 'l-log-ch', from: 'serverlog', to: 'ch', via: [[7.5, 5.5]] },
       { id: 'l-log-spill', from: 'serverlog', to: 'spill' },
-      { id: 'l-spill-ch', from: 'spill', to: 'ch', via: [[7, 1]], dash: true },
+      { id: 'l-spill-ch', from: 'spill', to: 'ch', dash: true },
       { id: 'l-api-health', from: 'api', to: 'healthz' },
-      { id: 'l-probe-health', from: 'probe', to: 'healthz' },
-      { id: 'l-api-metrics', from: 'api', to: 'metrics' },
-      { id: 'l-metrics-inc', from: 'metrics', to: 'incidents' },
-      { id: 'l-loops-metrics', from: 'loops', to: 'metrics', via: [[10, 5.5], [7, 5.5]] },
-      { id: 'l-loops-pg', from: 'loops', to: 'pg' },
+      { id: 'l-probe-health', from: 'probe', to: 'healthz', via: [[0, 6]] },
+      { id: 'l-api-metrics', from: 'api', to: 'metrics', via: [[8.5, 7.5]] },
+      { id: 'l-metrics-inc', from: 'metrics', to: 'incidents', via: [[10.5, 9.5]] },
+      { id: 'l-loops-metrics', from: 'loops', to: 'metrics', via: [[8.5, 11.5]] },
+      { id: 'l-loops-pg', from: 'loops', to: 'pg', via: [[6.5, 13.5]] },
     ],
     lanes: [
-      { id: 'stdout', from: [2.5, 0.6], to: [2.5, 5.5], label: 'docker stdout, raw values' },
-      { id: 'year', from: [8.5, 0.6], to: [8.5, 4.8], label: 'kept one year' },
-      { id: 'ring', from: [8.6, 10], to: [11, 10], label: 'ring of 100' },
+      { id: 'stdout', from: [8.75, 2.25], to: [11.75, -0.75], label: 'docker stdout, raw values' },
+      { id: 'year', from: [3.25, 0.75], to: [5.5, -1.5], label: 'kept one year' },
+      { id: 'ring', from: [11.75, 6.25], to: [13.5, 4.5], label: 'ring of 100' },
     ],
   },
 
@@ -832,7 +832,7 @@ RELAY.lesson({
       pills: [
         { at: 'serverlog', text: 'queue 50,000 lines', icon: 'list' },
         { at: 'ch', text: 'batches of 10,000', icon: 'layers' },
-        { at: [2.5, 3, 0.2], text: 'full: stdout only', icon: 'alert', small: true },
+        { at: [9.5, 0, 0.5], text: 'full: stdout only', icon: 'alert', small: true },
       ],
       changed: [
         { sign: '+', text: 'slog JSON to stdout, docker keeps it' },
@@ -875,7 +875,7 @@ RELAY.lesson({
       pills: [
         { at: 'api', text: 'to=+******3210', icon: 'eye' },
         { at: 'serverlog', text: 'token → [redacted]', icon: 'lock' },
-        { at: 'nginx', text: 'path, no query string', icon: 'shield' },
+        { at: [-2.25, 8.75, 0], text: 'path, no query string', icon: 'shield' },
       ],
       changed: [
         { sign: '+', text: 'Named secret attributes stored [redacted]' },
@@ -915,7 +915,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'healthz', text: '{status, checks, commit}', icon: 'check' },
-        { at: 'api', text: 'PG or Redis down: 503', icon: 'x', warn: true },
+        { at: [4.75, 9, 0], text: 'PG or Redis down: 503', icon: 'x', warn: true },
         { at: 'probe', text: '/readyz: Postgres, 2 s', icon: 'clock', small: true },
       ],
       changed: [
@@ -935,7 +935,7 @@ RELAY.lesson({
       pills: [
         { at: 'metrics', text: 'slow ≥ 250 ms', icon: 'clock' },
         { at: 'incidents', text: 'lost on restart', icon: 'alert', warn: true },
-        { at: 'api', text: 'nginx blocks /metrics', icon: 'lock', small: true },
+        { at: [4.75, 9, 0], text: 'nginx blocks /metrics', icon: 'lock', small: true },
       ],
       changed: [
         { sign: '+', text: 'Route timings in-process, not Prometheus' },

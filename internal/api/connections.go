@@ -595,13 +595,10 @@ func (s *Server) ReloadSMPPBinds(ctx context.Context) error {
 				s.Logger.Error("delivery receipt not settled", "carrier_ref", report.CarrierRef, "error", err)
 			}
 		},
-		LateSubmit: func(late connector.LateSubmit) {
-			lateCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := s.sendingService(lateCtx).ApplyLateSubmit(lateCtx, late); err != nil && s.Logger != nil {
-				s.Logger.Error("late submit outcome not applied", "message", late.MessageID, "error", err)
-			}
-		},
+		// Queued, not applied here: this runs on the bind's read loop, and every
+		// submit_sm_resp behind it waits. Applied one by one in place, a burst of
+		// late answers made more answers late until the API path collapsed.
+		LateSubmit: s.queueLateSubmit,
 		// Off the read loop: filing a reply is several queries, and receipts
 		// queue behind whatever runs here.
 		Inbound: func(in connector.InboundSMS) { go s.receiveInboundSMS(in) },
@@ -683,4 +680,48 @@ func (s *Server) BootSMPP(ctx context.Context) string {
 	}
 	return fmt.Sprintf("smpp binds at boot: configured=%t bound=%d failed=%d",
 		s.SMPP.Configured(), bound, failed)
+}
+
+// lateSubmitQueue holds late submit outcomes until a batch applies them. Large
+// enough for several seconds of a full bind set's answers; when it is full the
+// read loop waits rather than drop one, since a dropped acceptance would later
+// be expired and refunded while the operator delivers it.
+const lateSubmitQueue = 65_536
+
+// Late outcomes are applied in batches of up to lateSubmitBatch, or whatever
+// has gathered after lateSubmitWait.
+const (
+	lateSubmitBatch = 500
+	lateSubmitWait  = 20 * time.Millisecond
+)
+
+func (s *Server) queueLateSubmit(late connector.LateSubmit) {
+	s.lateOnce.Do(func() {
+		s.lateSubmits = make(chan connector.LateSubmit, lateSubmitQueue)
+		go s.applyLateSubmits(s.lateSubmits)
+	})
+	s.lateSubmits <- late
+}
+
+func (s *Server) applyLateSubmits(queue <-chan connector.LateSubmit) {
+	for first := range queue {
+		batch := []connector.LateSubmit{first}
+		timer := time.NewTimer(lateSubmitWait)
+	gather:
+		for len(batch) < lateSubmitBatch {
+			select {
+			case late := <-queue:
+				batch = append(batch, late)
+			case <-timer.C:
+				break gather
+			}
+		}
+		timer.Stop()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := s.sendingService(ctx).ApplyLateSubmits(ctx, batch); err != nil && s.Logger != nil {
+			s.Logger.Error("late submit outcomes not applied", "outcomes", len(batch),
+				"first_message", batch[0].MessageID, "error", err)
+		}
+		cancel()
+	}
 }

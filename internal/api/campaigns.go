@@ -750,7 +750,12 @@ func (s *Server) StartSettlement(receiptLogDir string) {
 	writerCtx, stopWriter := context.WithCancel(context.Background())
 	settlerCtx, stopSettler := context.WithCancel(context.Background())
 	logCtx, stopLog := context.WithCancel(context.Background())
-	s.Writer = store.NewMessageWriter(s.clickhouse, 100*time.Millisecond, 50_000)
+	// A flush starts once a page's worth of rows waits (500 messages + their
+	// events), not only on the 100 ms tick. A campaign page waits on two writes
+	// (queued, then the operator's verdict) with two pages in flight, so the tick
+	// alone held one campaign near 3,400 msg/s (throughput study, 20 Dec 2026).
+	// Trickle traffic still gathers on the tick, so parts stay large.
+	s.Writer = store.NewMessageWriter(s.clickhouse, 100*time.Millisecond, 1_000)
 	writerDone := make(chan struct{})
 	go func() { s.Writer.Run(writerCtx); close(writerDone) }()
 	s.Settler = sending.NewSettler(func(ctx context.Context) (*sending.Service, error) {

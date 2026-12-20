@@ -6,13 +6,13 @@
 /* ------------------------------------------------------------------ */
 /* 1. Campaigns                                                        */
 /* ------------------------------------------------------------------ */
-/* Floor layout. The main row runs along screen y (gx + gy) = 12 with columns 4.5 apart in
-   screen x (gx - gy = -9 … 9); the back and front rows sit between those columns and far enough
-   back or forward that no block hides another's label.
-     back      sched [0.875,3.125]     audience crowd [3.125,0.875]     carrier [6.75,0]
-     main      dashboard [1.5,10.5] → api [3.75,8.25] → runner [6,6] → pages [8.25,3.75] → binds [10.5,1.5]
-     front     boot [5,11]     pg [7.75,9.25]     ch [10,7]     lane "2 in flight" beside the binds
-   The page sends holds and rows out of its front face side by side. */
+/* Floor layout. Three rows, each at one screen height, columns 5 tiles apart in screen x
+   (gx - gy = -12.5 … 12.5), so every block has clear floor around it for its callouts.
+     back  (gx+gy = 2)   sched [-0.25,2.25]   crowd [2.25,-0.25]
+     main  (gx+gy = 12)  dashboard → api → runner → pages → binds → carrier [13,-1]
+     front (gx+gy = 21)  boot [8,13]   pg [10.5,10.5]   ch [13,8]
+   Main-row wires bow behind the blocks; the page's hold and rows leave by one trunk on its right;
+   lane "2 in flight" lies in front of the binds-to-operator wire. */
 RELAY.lesson({
   id: 'campaigns', chapter: 'scale', order: 1, title: 'Campaigns', minutes: 10, level: 'Intermediate',
   summary: 'How a campaign to a whole list is estimated, scheduled and sent in pages, and how it stops, crashes and resumes.',
@@ -32,32 +32,32 @@ RELAY.lesson({
   scene: {
     label: 'Campaign fan-out',
     nodes: [
-      { id: 'browser', kind: 'block', at: [1.5, 10.5], tone: 'slate', icon: 'globe', label: 'Dashboard', sub: 'customer', size: 1.4, height: 0.8 },
-      { id: 'api', kind: 'block', at: [3.75, 8.25], tone: 'blue', icon: 'send', label: 'CreateCampaign', sub: 'estimate' },
-      { id: 'sched', kind: 'block', at: [0.875, 3.125], tone: 'blue', icon: 'clock', label: 'Scheduler', sub: 'every 30 s', size: 1.6, height: 0.9 },
-      { id: 'runner', kind: 'block', at: [6, 6], tone: 'blue', icon: 'cpu', label: 'Runner', sub: '32 slots' },
-      { id: 'boot', kind: 'block', at: [5, 11], tone: 'slate', icon: 'refresh', label: 'Resume', sub: 'boot, 15 min', size: 1.6, height: 0.8 },
-      { id: 'crowd', kind: 'crowd', at: [3.125, 0.875], tone: 'mint', label: 'Audience', sub: 'lakhs of contacts', count: 12 },
-      { id: 'pages', kind: 'block', at: [8.25, 3.75], tone: 'mint', icon: 'layers', label: 'Page of 500', sub: 'prepareBatch' },
-      { id: 'smpp', kind: 'block', at: [10.5, 1.5], tone: 'blue', icon: 'plug', label: 'SMPP binds', sub: 'operator TPS' },
-      { id: 'carrier', kind: 'tower', at: [6.75, 0], tone: 'orange', label: 'Operator', sub: 'SMSC' },
-      { id: 'pg', kind: 'db', at: [7.75, 9.25], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'holds, cursor' },
-      { id: 'ch', kind: 'db', at: [10, 7], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'queued rows' },
+      { id: 'browser', kind: 'block', at: [-0.25, 12.25], tone: 'slate', icon: 'globe', label: 'Dashboard', sub: 'customer', size: 1.4, height: 0.8 },
+      { id: 'api', kind: 'block', at: [2.25, 9.75], tone: 'blue', icon: 'send', label: 'CreateCampaign', sub: 'estimate' },
+      { id: 'sched', kind: 'block', at: [-0.25, 2.25], tone: 'blue', icon: 'clock', label: 'Scheduler', sub: 'every 30 s', size: 1.6, height: 0.9 },
+      { id: 'runner', kind: 'block', at: [4.75, 7.25], tone: 'blue', icon: 'cpu', label: 'Runner', sub: '32 slots' },
+      { id: 'boot', kind: 'block', at: [8, 13], tone: 'slate', icon: 'refresh', label: 'Resume', sub: 'boot, 15 min', size: 1.6, height: 0.8 },
+      { id: 'crowd', kind: 'crowd', at: [2.25, -0.25], tone: 'mint', label: 'Audience', sub: 'lakhs of contacts', count: 12 },
+      { id: 'pages', kind: 'block', at: [7.25, 4.75], tone: 'mint', icon: 'layers', label: 'Page of 500', sub: 'prepareBatch' },
+      { id: 'smpp', kind: 'block', at: [9.75, 2.25], tone: 'blue', icon: 'plug', label: 'SMPP binds', sub: 'operator TPS' },
+      { id: 'carrier', kind: 'tower', at: [13, -1], tone: 'orange', label: 'Operator', sub: 'SMSC' },
+      { id: 'pg', kind: 'db', at: [10.5, 10.5], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'holds, cursor' },
+      { id: 'ch', kind: 'db', at: [13, 8], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'queued rows' },
     ],
     wires: [
-      { id: 'w-browser-api', from: 'browser', to: 'api', via: [[1.5, 8.25]] },
-      { id: 'w-api-runner', from: 'api', to: 'runner', via: [[3.75, 6]] },
-      { id: 'w-sched-runner', from: 'sched', to: 'runner', via: [[6, 3.125]] },
-      { id: 'w-boot-runner', from: 'boot', to: 'runner', via: [[6, 11]], dash: true },
-      { id: 'w-runner-pages', from: 'runner', to: 'pages', via: [[7.1, 6], [7.1, 3.75]] },
-      { id: 'w-crowd-pages', from: 'crowd', to: 'pages', via: [[8.25, 0.875]] },
-      { id: 'w-pages-smpp', from: 'pages', to: 'smpp', via: [[10.5, 3.75]] },
-      { id: 'w-smpp-carrier', from: 'smpp', to: 'carrier', via: [[10.5, 0]] },
-      { id: 'w-pages-pg', from: 'pages', to: 'pg', via: [[8.25, 9.25]] },
-      { id: 'w-pages-ch', from: 'pages', to: 'ch', via: [[8.9, 3.75], [8.9, 7]] },
+      { id: 'w-browser-api', from: 'browser', to: 'api', via: [[-0.25, 9.75]] },
+      { id: 'w-api-runner', from: 'api', to: 'runner', via: [[2.25, 7.25]] },
+      { id: 'w-sched-runner', from: 'sched', to: 'runner', via: [[-0.25, 7.25]] },
+      { id: 'w-boot-runner', from: 'boot', to: 'runner', via: [[8, 7.25]], dash: true },
+      { id: 'w-runner-pages', from: 'runner', to: 'pages', via: [[4.75, 4.75]] },
+      { id: 'w-crowd-pages', from: 'crowd', to: 'pages', via: [[7.25, -0.25]] },
+      { id: 'w-pages-smpp', from: 'pages', to: 'smpp', via: [[7.25, 2.25]] },
+      { id: 'w-smpp-carrier', from: 'smpp', to: 'carrier', via: [[13, 2.25]] },
+      { id: 'w-pages-pg', from: 'pages', to: 'pg', via: [[10.5, 4.75]] },
+      { id: 'w-pages-ch', from: 'pages', to: 'ch', via: [[13, 4.75]] },
     ],
     lanes: [
-      { id: 'inflight', from: [10.9, 2.8], to: [10.9, 5.6], label: '2 in flight' },
+      { id: 'inflight', from: [11, 3.05], to: [13.3, 3.05], label: '2 in flight' },
     ],
   },
 
@@ -150,8 +150,8 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'crowd', text: '500 after the cursor', icon: 'list' },
-        { at: 'pages', text: 'same gate per recipient', icon: 'filter' },
-        { at: [6.59, 8.18], text: 'hold, no rows: stuck', icon: 'wallet', warn: true },
+        { at: [4.84, 2.36], text: 'same gate per recipient', icon: 'filter' },
+        { at: [12.01, 11.55], text: 'hold, no rows: stuck', icon: 'wallet', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Contacts read 500 after the cursor' },
@@ -172,8 +172,8 @@ RELAY.lesson({
         { path: ['pages', 'pg'], kind: 'ok', n: 1, delay: 1, label: 'cursor' },
       ],
       pills: [
-        { at: [6.59, 8.18], text: 'cursor saved early', icon: 'clock' },
-        { at: [8.84, 5.93], text: 'crash: refunded at 48 h', icon: 'coin', warn: true },
+        { at: [12.01, 11.55], text: 'cursor saved early', icon: 'clock' },
+        { at: [14.51, 9.05], text: 'crash: refunded at 48 h', icon: 'coin', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Next page prepared while one is out' },
@@ -194,8 +194,8 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'runner', text: 'checked between pages', icon: 'filter' },
-        { at: [6.59, 8.18], text: 'cursor saved', icon: 'check' },
-        { at: [9.54, 0.04, 1.35], text: '≤ 2 pages still go', icon: 'send', warn: true },
+        { at: [12.01, 11.55], text: 'cursor saved', icon: 'check' },
+        { at: [8.84, -1, 0.16], text: '≤ 2 pages still go', icon: 'send', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Status read before every page' },
@@ -216,8 +216,8 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'boot', text: 'up to 1,000 per query', icon: 'refresh' },
-        { at: [8.84, 5.93], text: 'since SendStartedAt', icon: 'search' },
-        { at: 'pages', text: 'may pay twice for a page', icon: 'coin', warn: true },
+        { at: [14.51, 9.05], text: 'since SendStartedAt', icon: 'search' },
+        { at: [2.84, 4.36], text: 'may pay twice for a page', icon: 'coin', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Boot restarts campaigns left sending' },
@@ -238,7 +238,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'runner', text: '32 side by side', icon: 'cpu' },
-        { at: 'pages', text: 'one hold, then rows', icon: 'wallet' },
+        { at: [4.84, 2.36], text: 'one hold, then rows', icon: 'wallet' },
         { at: 'boot', text: 'nobody gets it twice', icon: 'check', tone: 'green' },
       ],
       changed: [
@@ -255,9 +255,9 @@ RELAY.lesson({
 /* 2. Journeys                                                         */
 /* ------------------------------------------------------------------ */
 /* Floor layout, the same lattice as campaigns:
-     back      trigger list crowd [1.5,3.5] · lane "send, send, wait" · carrier [6.75,0]
-     main      tick [1.5,10.5] → enrol [3.75,8.25] → claim [6,6] → step [8.25,3.75] → sendstep [10.5,1.5]
-     front     lane "5 min lease" · pg [7.875,10.125] · outcome [10.125,7.875]
+     back      trigger list crowd [-0.5,4.5] · lane "send, send, wait"
+     main      tick → enrol → claim → step → sendstep → carrier [13,-1]
+     front     lane "5 min lease" · pg [10.5,10.5] · outcome [13,8]
    The steps of a journey are a lane: a contact runs the sends in a row and stops at a wait. */
 RELAY.lesson({
   id: 'journeys', chapter: 'scale', order: 2, title: 'Journeys', minutes: 6, level: 'Intermediate',
@@ -278,30 +278,30 @@ RELAY.lesson({
   scene: {
     label: 'The journey engine',
     nodes: [
-      { id: 'tick', kind: 'block', at: [1.5, 10.5], tone: 'blue', icon: 'clock', label: 'RunJourneys', sub: 'every 30 s' },
-      { id: 'crowd', kind: 'crowd', at: [1.5, 3.5], tone: 'mint', label: 'Trigger list', sub: 'contacts join', count: 10 },
-      { id: 'enrol', kind: 'block', at: [3.75, 8.25], tone: 'blue', icon: 'users', label: 'EnrollJourney', sub: 'trigger list' },
-      { id: 'pg', kind: 'db', at: [7.875, 10.125], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'enrolments' },
-      { id: 'claim', kind: 'block', at: [6, 6], tone: 'mint', icon: 'lock', label: 'ClaimDue\nEnrollments', sub: '200 a page' },
-      { id: 'step', kind: 'block', at: [8.25, 3.75], tone: 'mint', icon: 'route', label: 'Next step', sub: 'wait or send' },
-      { id: 'sendstep', kind: 'block', at: [10.5, 1.5], tone: 'blue', icon: 'send', label: 'SendJourney\nStep', sub: 'one recipient' },
-      { id: 'carrier', kind: 'tower', at: [6.75, 0], tone: 'orange', label: 'Operator', sub: 'SMSC' },
-      { id: 'outcome', kind: 'block', at: [10.125, 7.875], tone: 'slate', icon: 'check', label: 'Outcome', sub: 'sent, held…', size: 1.6, height: 0.8 },
+      { id: 'tick', kind: 'block', at: [-0.25, 12.25], tone: 'blue', icon: 'clock', label: 'RunJourneys', sub: 'every 30 s' },
+      { id: 'crowd', kind: 'crowd', at: [-0.5, 4.5], tone: 'mint', label: 'Trigger list', sub: 'contacts join', count: 10 },
+      { id: 'enrol', kind: 'block', at: [2.25, 9.75], tone: 'blue', icon: 'users', label: 'EnrollJourney', sub: 'trigger list' },
+      { id: 'pg', kind: 'db', at: [10.5, 10.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'enrolments' },
+      { id: 'claim', kind: 'block', at: [4.75, 7.25], tone: 'mint', icon: 'lock', label: 'ClaimDue\nEnrollments', sub: '200 a page' },
+      { id: 'step', kind: 'block', at: [7.25, 4.75], tone: 'mint', icon: 'route', label: 'Next step', sub: 'wait or send' },
+      { id: 'sendstep', kind: 'block', at: [9.75, 2.25], tone: 'blue', icon: 'send', label: 'SendJourney\nStep', sub: 'one recipient' },
+      { id: 'carrier', kind: 'tower', at: [13, -1], tone: 'orange', label: 'Operator', sub: 'SMSC' },
+      { id: 'outcome', kind: 'block', at: [13, 8], tone: 'slate', icon: 'check', label: 'Outcome', sub: 'sent, held…', size: 1.6, height: 0.8 },
     ],
     wires: [
-      { id: 'w-tick-enrol', from: 'tick', to: 'enrol', via: [[1.5, 8.25]] },
-      { id: 'w-tick-pg', from: 'tick', to: 'pg', via: [[7.875, 10.5]] },
-      { id: 'w-crowd-enrol', from: 'crowd', to: 'enrol', via: [[3.75, 3.5]] },
-      { id: 'w-enrol-claim', from: 'enrol', to: 'claim', via: [[6, 8.25]] },
-      { id: 'w-claim-pg', from: 'claim', to: 'pg', via: [[7.875, 6]] },
-      { id: 'w-claim-step', from: 'claim', to: 'step', via: [[6, 3.75]] },
-      { id: 'w-step-sendstep', from: 'step', to: 'sendstep', via: [[8.25, 1.5]] },
-      { id: 'w-sendstep-carrier', from: 'sendstep', to: 'carrier', via: [[10.5, 0]] },
-      { id: 'w-sendstep-outcome', from: 'sendstep', to: 'outcome', via: [[10.5, 7.875]] },
+      { id: 'w-tick-enrol', from: 'tick', to: 'enrol', via: [[-0.25, 9.75]] },
+      { id: 'w-tick-pg', from: 'tick', to: 'pg', via: [[10.5, 12.25]] },
+      { id: 'w-crowd-enrol', from: 'crowd', to: 'enrol', via: [[2.25, 4.5]] },
+      { id: 'w-enrol-claim', from: 'enrol', to: 'claim', via: [[2.25, 7.25]] },
+      { id: 'w-claim-pg', from: 'claim', to: 'pg', via: [[10.5, 7.25]] },
+      { id: 'w-claim-step', from: 'claim', to: 'step', via: [[4.75, 4.75]] },
+      { id: 'w-step-sendstep', from: 'step', to: 'sendstep', via: [[7.25, 2.25]] },
+      { id: 'w-sendstep-carrier', from: 'sendstep', to: 'carrier', via: [[13, 2.25]] },
+      { id: 'w-sendstep-outcome', from: 'sendstep', to: 'outcome', via: [[13, 2.25]] },
     ],
     lanes: [
-      { id: 'steps', from: [2.9, 0.9], to: [5.8, 0.9], label: 'send, send, wait' },
-      { id: 'lease', from: [3.8, 10.9], to: [6.6, 10.9], label: '5 min lease' },
+      { id: 'steps', from: [3, 0.3], to: [6.4, 0.3], label: 'send, send, wait' },
+      { id: 'lease', from: [8, 8.6], to: [8, 11.4], label: '5 min lease' },
     ],
   },
 
@@ -312,7 +312,7 @@ RELAY.lesson({
       stats: { cycle: '?', lease: '?', step: '?', next: '?' },
       flows: [{ path: ['step', 'sendstep', 'carrier'], kind: 'msg', n: 1, once: true }],
       pills: [
-        { at: [4.35, 0.9, 0.25], text: 'welcome, wait 3 days', icon: 'hourglass' },
+        { at: [4.84, 2.36], text: 'welcome, wait 3 days', icon: 'hourglass' },
         { at: 'crowd', text: 'contacts keep joining', icon: 'users' },
       ],
       changed: [
@@ -328,7 +328,7 @@ RELAY.lesson({
       stats: { cycle: '30 s' },
       flows: [{ path: ['tick', 'pg'], kind: 'msg', n: 1 }],
       pills: [
-        { at: [0.01, 8.78, 0.95], text: 'supervised, every 30 s', icon: 'refresh' },
+        { at: [-1, 11.02, 1.41], text: 'supervised, every 30 s', icon: 'refresh' },
         { at: 'pg', text: 'active journeys only', icon: 'filter' },
       ],
       changed: [
@@ -347,9 +347,9 @@ RELAY.lesson({
         { path: ['tick', 'enrol', 'claim'], kind: 'ok', n: 2, delay: 0.6 },
       ],
       pills: [
-        { at: 'enrol', text: 'list entry: every cycle', icon: 'refresh' },
+        { at: [-0.5, 7.7], text: 'list entry: every cycle', icon: 'refresh' },
         { at: 'crowd', text: 'added later, picked up', icon: 'users' },
-        { at: [0.05, 8.96, 1.65], text: 'scheduled: swept once', icon: 'check' },
+        { at: [3.97, 10.63], text: 'scheduled: swept once', icon: 'check' },
       ],
       changed: [
         { sign: '+', text: 'EnrollJourney enrols the trigger list' },
@@ -389,8 +389,8 @@ RELAY.lesson({
         { path: ['step', 'claim'], kind: 'ok', n: 1, delay: 2.4, label: 'due again' },
       ],
       pills: [
-        { at: 'step', text: 'runs to the next wait', icon: 'route' },
-        { at: [4.35, 0.9, 0.25], text: 'unreadable: skipped', icon: 'x', warn: true },
+        { at: [4.84, 2.36], text: 'runs to the next wait', icon: 'route' },
+        { at: [8.9, 5.7], text: 'unreadable: skipped', icon: 'x', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Steps are JSON: a wait or a send' },
@@ -407,7 +407,7 @@ RELAY.lesson({
       stats: { step: 'send' },
       flows: [{ path: ['step', 'sendstep', 'carrier'], kind: 'msg', n: 2 }],
       pills: [
-        { at: [10.98, 3.94], text: 'same gate, hold, ceiling', icon: 'filter' },
+        { at: [11.25, 4.14], text: 'same gate, hold, ceiling', icon: 'filter' },
         { at: 'carrier', text: 'no fallback leg', icon: 'x', warn: true },
       ],
       changed: [
@@ -426,7 +426,7 @@ RELAY.lesson({
       flows: [{ path: ['sendstep', 'outcome'], kind: 'ok', n: 2 }],
       pills: [
         { at: 'outcome', text: 'held: again in 1 h', icon: 'hourglass' },
-        { at: [10.98, 3.94], text: 'other failure: 5 min', icon: 'refresh', warn: true },
+        { at: [7.93, -0.73], text: 'other failure: 5 min', icon: 'refresh', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Sent, suppressed, skipped or held' },
@@ -443,7 +443,7 @@ RELAY.lesson({
       stats: { next: { v: 'lease ends: 5 min', tone: 'bad' } },
       flows: [{ path: ['step', 'sendstep', 'carrier'], kind: 'msg', n: 2, once: true }],
       pills: [
-        { at: [10.98, 3.94], text: 'process dies here', icon: 'x', warn: true },
+        { at: [11.43, 3.95], text: 'process dies here', icon: 'x', warn: true },
         { at: 'pg', text: 'last wait still saved', icon: 'database' },
         { at: 'claim', text: 'sends repeat', icon: 'refresh', warn: true },
       ],
@@ -462,7 +462,7 @@ RELAY.lesson({
       flows: [{ path: ['tick', 'enrol', 'claim', 'step', 'sendstep', 'carrier'], kind: 'msg', n: 2 }],
       pills: [
         { at: 'claim', text: '200 at a time', icon: 'layers' },
-        { at: [10.98, 3.94], text: 'campaign pipeline', icon: 'send' },
+        { at: [11.43, 3.95], text: 'campaign pipeline', icon: 'send' },
       ],
       changed: [
         { sign: '~', text: 'Every 30 s: enrol, then claim who is due' },
@@ -477,11 +477,11 @@ RELAY.lesson({
 /* ------------------------------------------------------------------ */
 /* 3. Crash safety                                                     */
 /* ------------------------------------------------------------------ */
-/* Floor layout, the same lattice as campaigns. Sends run right along the middle row; settled
-   rows come back left along the back row into ClickHouse; money and cursors sit in front.
-     back      spill [0.125,6.875] · ch [0.875,3.125] · carrier [3.125,0.875] · writer [6.75,0]
-     middle    coalescer [1.5,10.5] → journal [3.75,8.25] → binds [6,6] → receipts [8.25,3.75] → settler [10.5,1.5]
-     front     campaigns [7.875,10.125] → pg [10.125,7.875]
+/* Floor layout, the same lattice as campaigns. Sends run right along the middle row and receipts
+   come back through it; settled rows go down the right into ClickHouse; money and cursors at the back.
+     back      carrier [-0.25,2.25] · campaigns [3,-1] → pg [7,-1]
+     middle    coalescer → journal → binds → receipts → settler [9.75,2.25]
+     front     spill [8,13] ⇢ ch [10.5,10.5] ← writer [13,8]
    The three disk logs (send journal, receipt log, log spill) are the sand-coloured plates. */
 RELAY.lesson({
   id: 'crash-safety', chapter: 'scale', order: 3, title: 'Crash safety', minutes: 10, level: 'Advanced',
@@ -501,29 +501,29 @@ RELAY.lesson({
   scene: {
     label: 'Disk logs and the order things start and stop',
     nodes: [
-      { id: 'coalescer', kind: 'block', at: [1.5, 10.5], tone: 'mint', icon: 'layers', label: 'Coalescer', sub: 'answers sends' },
-      { id: 'journal', kind: 'disk', at: [3.75, 8.25], tone: 'sand', icon: 'disk', label: 'Send journal', sub: '4 entries, fsync' },
-      { id: 'binds', kind: 'block', at: [6, 6], tone: 'blue', icon: 'plug', label: 'SMPP binds', sub: 'gosmpp' },
-      { id: 'carrier', kind: 'tower', at: [3.125, 0.875], tone: 'orange', label: 'Operator', sub: 'SMSC' },
-      { id: 'receipts', kind: 'disk', at: [8.25, 3.75], tone: 'sand', icon: 'receipt', label: 'Receipt log', sub: 'fsync, then ack' },
-      { id: 'settler', kind: 'block', at: [10.5, 1.5], tone: 'mint', icon: 'check', label: 'Settler', sub: 'idempotent' },
-      { id: 'writer', kind: 'block', at: [6.75, 0], tone: 'blue', icon: 'database', label: 'MessageWriter', sub: 'flush 100 ms' },
-      { id: 'ch', kind: 'db', at: [0.875, 3.125], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'rows, server_log' },
-      { id: 'spill', kind: 'disk', at: [0.125, 6.875], tone: 'sand', icon: 'disk', label: 'Log spill', sub: 'server_log on disk' },
-      { id: 'pg', kind: 'db', at: [10.125, 7.875], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'ledger, cursors' },
-      { id: 'campaigns', kind: 'block', at: [7.875, 10.125], tone: 'mint', icon: 'list', label: 'Campaigns', sub: 'cursor per page' },
+      { id: 'coalescer', kind: 'block', at: [-0.25, 12.25], tone: 'mint', icon: 'layers', label: 'Coalescer', sub: 'answers sends' },
+      { id: 'journal', kind: 'disk', at: [2.25, 9.75], tone: 'sand', icon: 'disk', label: 'Send journal', sub: '4 entries, fsync' },
+      { id: 'binds', kind: 'block', at: [4.75, 7.25], tone: 'blue', icon: 'plug', label: 'SMPP binds', sub: 'gosmpp' },
+      { id: 'carrier', kind: 'tower', at: [-0.25, 2.25], tone: 'orange', label: 'Operator', sub: 'SMSC' },
+      { id: 'receipts', kind: 'disk', at: [7.25, 4.75], tone: 'sand', icon: 'receipt', label: 'Receipt log', sub: 'fsync, then ack' },
+      { id: 'settler', kind: 'block', at: [9.75, 2.25], tone: 'mint', icon: 'check', label: 'Settler', sub: 'idempotent' },
+      { id: 'writer', kind: 'block', at: [13, 8], tone: 'blue', icon: 'database', label: 'MessageWriter', sub: 'flush 100 ms' },
+      { id: 'ch', kind: 'db', at: [10.5, 10.5], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'rows, server_log' },
+      { id: 'spill', kind: 'disk', at: [8, 13], tone: 'sand', icon: 'disk', label: 'Log spill', sub: 'server_log on disk' },
+      { id: 'pg', kind: 'db', at: [7, -1], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'ledger, cursors' },
+      { id: 'campaigns', kind: 'block', at: [3, -1], tone: 'mint', icon: 'list', label: 'Campaigns', sub: 'cursor per page' },
     ],
     wires: [
-      { id: 'w-coalescer-journal', from: 'coalescer', to: 'journal', via: [[1.5, 8.25]] },
-      { id: 'w-journal-binds', from: 'journal', to: 'binds', via: [[6, 8.25]] },
-      { id: 'w-binds-carrier', from: 'binds', to: 'carrier', via: [[3.125, 6]] },
-      { id: 'w-binds-receipts', from: 'binds', to: 'receipts', via: [[8.25, 6]] },
-      { id: 'w-receipts-settler', from: 'receipts', to: 'settler', via: [[8.25, 1.5]] },
-      { id: 'w-settler-writer', from: 'settler', to: 'writer', via: [[10.5, 0]] },
-      { id: 'w-writer-ch', from: 'writer', to: 'ch', via: [[0.875, 0]] },
-      { id: 'w-spill-ch', from: 'spill', to: 'ch', via: [[0.125, 3.125]], dash: true },
-      { id: 'w-settler-pg', from: 'settler', to: 'pg', via: [[10.5, 7.875]] },
-      { id: 'w-campaigns-pg', from: 'campaigns', to: 'pg', via: [[10.125, 10.125]] },
+      { id: 'w-coalescer-journal', from: 'coalescer', to: 'journal', via: [[-0.25, 9.75]] },
+      { id: 'w-journal-binds', from: 'journal', to: 'binds', via: [[2.25, 7.25]] },
+      { id: 'w-binds-carrier', from: 'binds', to: 'carrier', via: [[4.75, 2.25]] },
+      { id: 'w-binds-receipts', from: 'binds', to: 'receipts', via: [[7.25, 7.25]] },
+      { id: 'w-receipts-settler', from: 'receipts', to: 'settler', via: [[7.25, 2.25]] },
+      { id: 'w-settler-writer', from: 'settler', to: 'writer', via: [[13, 2.25]] },
+      { id: 'w-writer-ch', from: 'writer', to: 'ch', via: [[10.5, 8]] },
+      { id: 'w-spill-ch', from: 'spill', to: 'ch', via: [[10.5, 13]], dash: true },
+      { id: 'w-settler-pg', from: 'settler', to: 'pg', via: [[9.75, -1]] },
+      { id: 'w-campaigns-pg', from: 'campaigns', to: 'pg' },
     ],
     lanes: [
     ],
@@ -596,7 +596,7 @@ RELAY.lesson({
       flows: [{ path: ['carrier', 'binds', 'receipts', 'settler'], kind: 'dlr', n: 2 }],
       pills: [
         { at: 'receipts', text: 'SMPP receipts only', icon: 'receipt' },
-        { at: [9.34, 0.43], text: 'replay is idempotent', icon: 'refresh' },
+        { at: [10.81, 3.79], text: 'replay is idempotent', icon: 'refresh' },
         { at: 'carrier', text: 'raw text echoes OTPs', icon: 'eye', warn: true },
       ],
       changed: [
@@ -634,7 +634,7 @@ RELAY.lesson({
       focus: ['coalescer', 'writer', 'settler', 'receipts', 'journal', 'campaigns', 'binds'], hot: ['binds'],
       flows: [{ path: ['writer', 'settler', 'receipts', 'binds'], kind: 'ok', n: 1, once: true }],
       pills: [
-        { at: [9.34, 0.43], text: '2: settlement first', icon: 'check' },
+        { at: [10.86, 3.74], text: '2: settlement first', icon: 'check' },
         { at: 'binds', text: '4: SMPP, then listener', icon: 'plug' },
         { at: 'journal', text: '6: RCS boots too late', icon: 'x', warn: true },
       ],
@@ -652,7 +652,7 @@ RELAY.lesson({
       focus: ['coalescer', 'journal', 'campaigns', 'binds', 'settler', 'writer'], hot: ['coalescer'],
       flows: [{ path: ['journal', 'binds', 'carrier'], kind: 'msg', n: 2, once: true }],
       pills: [
-        { at: [0.18, 9.27], text: 'HTTP stops first, 15 s', icon: 'clock' },
+        { at: [-1, 11.5, 1.65], text: 'HTTP stops first, 15 s', icon: 'clock' },
         { at: 'campaigns', text: 'between pages, ≤ 20 s', icon: 'list' },
         { at: 'writer', text: 'settlement stops last', icon: 'check' },
       ],
@@ -671,7 +671,7 @@ RELAY.lesson({
       flows: [{ path: ['coalescer', 'journal', 'binds'], kind: 'msg', n: 3 }],
       pills: [
         { at: 'journal', text: 'killed here · efbc646', icon: 'x', warn: true },
-        { at: [9.34, 0.43], text: '41f56a0: 5 lakh settled', icon: 'check', tone: 'green' },
+        { at: [11.14, 3.93], text: '41f56a0: 5 lakh settled', icon: 'check', tone: 'green' },
         { at: 'receipts', text: 'before it: 60,577 lost', icon: 'receipt', small: true },
       ],
       changed: [
@@ -691,7 +691,7 @@ RELAY.lesson({
         { path: ['settler', 'writer', 'ch'], kind: 'ok', n: 1, once: true, delay: 1.2, label: 'then rows' },
       ],
       pills: [
-        { at: [9.34, 0.43], text: 'refund, then rows', icon: 'coin', warn: true },
+        { at: [10.95, 3.65], text: 'refund, then rows', icon: 'coin', warn: true },
         { at: 'campaigns', text: 'hold, then rows', icon: 'wallet', warn: true },
         { at: 'receipts', text: 'RCS events not on disk', icon: 'x', warn: true },
       ],
@@ -729,10 +729,10 @@ RELAY.lesson({
 /* 4. The numbers                                                      */
 /* ------------------------------------------------------------------ */
 /* Floor layout, the same lattice as campaigns. Sends run right along the middle row; receipts
-   come back left along the back row; campaigns and the wallet sit in front.
-     back      ch [0.875,3.125]  ← settler [3.125,0.875] ← carrier [6.75,0]
-     middle    apiclient [1.5,10.5] → nginx [3.75,8.25] → coalescer [6,6] → journal [8.25,3.75] → binds [10.5,1.5]
-     front     pg [7.875,10.125] ← campaigns [10.125,7.875]
+   come back left along the back edge; campaigns and the wallet sit in front.
+     back      ch [2,-1] ← settler [6,-1] ← carrier
+     middle    apiclient → nginx → coalescer → journal → binds → carrier [13,-1]
+     front     pg [10.5,10.5] ← campaigns [13,8]
    Each step's stat chips show the measured jump, and its commit id rides on a pill. */
 RELAY.lesson({
   id: 'the-numbers', chapter: 'scale', order: 4, title: 'The numbers', minutes: 8, level: 'Advanced',
@@ -753,28 +753,28 @@ RELAY.lesson({
   scene: {
     label: 'The hot path, as measured',
     nodes: [
-      { id: 'apiclient', kind: 'server', at: [1.5, 10.5], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
-      { id: 'nginx', kind: 'block', at: [3.75, 8.25], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
-      { id: 'coalescer', kind: 'block', at: [6, 6], tone: 'mint', icon: 'layers', label: 'Coalescer', sub: '8 shared workers' },
-      { id: 'journal', kind: 'disk', at: [8.25, 3.75], tone: 'sand', icon: 'disk', label: 'Send journal', sub: 'fsync, then answer' },
-      { id: 'binds', kind: 'block', at: [10.5, 1.5], tone: 'blue', icon: 'plug', label: 'SMPP binds', sub: 'ms token tick' },
-      { id: 'pg', kind: 'db', at: [7.875, 10.125], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'holds, 32 conns' },
-      { id: 'campaigns', kind: 'block', at: [10.125, 7.875], tone: 'mint', icon: 'list', label: 'Campaigns', sub: 'pages of 500' },
-      { id: 'carrier', kind: 'tower', at: [6.75, 0], tone: 'orange', label: 'Operator', sub: '30 ms in tests' },
-      { id: 'settler', kind: 'block', at: [3.125, 0.875], tone: 'mint', icon: 'receipt', label: 'Settler', sub: 'batched receipts' },
-      { id: 'ch', kind: 'db', at: [0.875, 3.125], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'one writer' },
+      { id: 'apiclient', kind: 'server', at: [-0.25, 12.25], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
+      { id: 'nginx', kind: 'block', at: [2.25, 9.75], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
+      { id: 'coalescer', kind: 'block', at: [4.75, 7.25], tone: 'mint', icon: 'layers', label: 'Coalescer', sub: '8 shared workers' },
+      { id: 'journal', kind: 'disk', at: [7.25, 4.75], tone: 'sand', icon: 'disk', label: 'Send journal', sub: 'fsync, then answer' },
+      { id: 'binds', kind: 'block', at: [9.75, 2.25], tone: 'blue', icon: 'plug', label: 'SMPP binds', sub: 'ms token tick' },
+      { id: 'pg', kind: 'db', at: [10.5, 10.5], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'holds, 32 conns' },
+      { id: 'campaigns', kind: 'block', at: [13, 8], tone: 'mint', icon: 'list', label: 'Campaigns', sub: 'pages of 500' },
+      { id: 'carrier', kind: 'tower', at: [13, -1], tone: 'orange', label: 'Operator', sub: '30 ms in tests' },
+      { id: 'settler', kind: 'block', at: [6, -1], tone: 'mint', icon: 'receipt', label: 'Settler', sub: 'batched receipts' },
+      { id: 'ch', kind: 'db', at: [2, -1], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'one writer' },
     ],
     wires: [
-      { id: 'w-client-nginx', from: 'apiclient', to: 'nginx', via: [[1.5, 8.25]] },
-      { id: 'w-nginx-coalescer', from: 'nginx', to: 'coalescer', via: [[3.75, 6]] },
-      { id: 'w-coalescer-journal', from: 'coalescer', to: 'journal', via: [[6, 3.75]] },
-      { id: 'w-journal-binds', from: 'journal', to: 'binds', via: [[8.25, 1.5]] },
-      { id: 'w-campaigns-binds', from: 'campaigns', to: 'binds', via: [[10.5, 7.875]] },
-      { id: 'w-binds-carrier', from: 'binds', to: 'carrier', via: [[10.5, 0]] },
-      { id: 'w-carrier-settler', from: 'carrier', to: 'settler', via: [[3.125, 0]] },
-      { id: 'w-settler-ch', from: 'settler', to: 'ch', via: [[0.875, 0.875]] },
-      { id: 'w-coalescer-pg', from: 'coalescer', to: 'pg', via: [[6, 10.125]] },
-      { id: 'w-campaigns-pg', from: 'campaigns', to: 'pg', via: [[10.125, 10.125]] },
+      { id: 'w-client-nginx', from: 'apiclient', to: 'nginx', via: [[-0.25, 9.75]] },
+      { id: 'w-nginx-coalescer', from: 'nginx', to: 'coalescer', via: [[2.25, 7.25]] },
+      { id: 'w-coalescer-journal', from: 'coalescer', to: 'journal', via: [[4.75, 4.75]] },
+      { id: 'w-journal-binds', from: 'journal', to: 'binds', via: [[7.25, 2.25]] },
+      { id: 'w-campaigns-binds', from: 'campaigns', to: 'binds', via: [[9.75, 8]] },
+      { id: 'w-binds-carrier', from: 'binds', to: 'carrier', via: [[13, 2.25]] },
+      { id: 'w-carrier-settler', from: 'carrier', to: 'settler' },
+      { id: 'w-settler-ch', from: 'settler', to: 'ch' },
+      { id: 'w-coalescer-pg', from: 'coalescer', to: 'pg', via: [[4.75, 10.5]] },
+      { id: 'w-campaigns-pg', from: 'campaigns', to: 'pg', via: [[13, 10.5]] },
     ],
     lanes: [
     ],
@@ -848,7 +848,7 @@ RELAY.lesson({
       flows: [{ path: ['campaigns', 'binds', 'carrier'], kind: 'msg', n: 5 }],
       pills: [
         { at: 'campaigns', text: 'cf4dac1', icon: 'code', tone: 'sand' },
-        { at: [9.38, 0.01, 1.25], text: '2 pages waiting', icon: 'layers' },
+        { at: [6.45, 1.06], text: '2 pages waiting', icon: 'layers' },
       ],
       changed: [
         { sign: '+', text: 'Next page prepared during a send' },
@@ -868,7 +868,7 @@ RELAY.lesson({
         { path: ['coalescer', 'nginx', 'apiclient'], kind: 'ok', n: 1, once: true, delay: 2.4 },
       ],
       pills: [
-        { at: 'apiclient', text: '434 ms → 2.8 ms', icon: 'clock', tone: 'green' },
+        { at: [-1, 10.92, 1.49], text: '434 ms → 2.8 ms', icon: 'clock', tone: 'green' },
         { at: 'journal', text: 'efbc646', icon: 'code', tone: 'sand' },
         { at: 'nginx', text: 'no per-address brake', icon: 'shield', small: true },
       ],
@@ -887,8 +887,8 @@ RELAY.lesson({
       stats: { rate: '4,811 → 8,057 msg/s', p50: '–', setup: '10,000 TPS bind', commit: 'efbc646' },
       flows: [{ path: ['binds', 'carrier'], kind: 'msg', n: 6 }],
       pills: [
-        { at: [9.02, 0.11], text: 'a ms of tokens a tick', icon: 'clock' },
-        { at: 'carrier', text: '2,000 TPS: 0 throttled', icon: 'check', tone: 'green' },
+        { at: [11.35, 3.88], text: 'a ms of tokens a tick', icon: 'clock' },
+        { at: [11.88, -1, 2.98], text: '2,000 TPS: 0 throttled', icon: 'check', tone: 'green' },
         { at: 'journal', text: 'efbc646', icon: 'code', tone: 'sand' },
       ],
       changed: [
@@ -926,7 +926,7 @@ RELAY.lesson({
       flows: [{ path: ['binds', 'carrier'], kind: 'msg', n: 3 }],
       pills: [
         { at: 'carrier', text: 'simulated in tests', icon: 'antenna', warn: true },
-        { at: [9.02, 0.11], text: 'TPS and window ÷ latency', icon: 'gauge' },
+        { at: [6.04, 1.47], text: 'TPS and window ÷ latency', icon: 'gauge' },
         { at: 'settler', text: '10 at 30 ms ≈ 333/s', icon: 'clock', small: true },
       ],
       changed: [

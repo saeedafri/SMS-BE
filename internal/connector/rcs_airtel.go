@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 // AirtelRCS is Airtel IQ's capability API.
@@ -51,7 +50,7 @@ func (a *AirtelRCS) client() *http.Client {
 	if a.HTTP != nil {
 		return a.HTTP
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	return rcsHTTP
 }
 
 // airtelEnvelope is the shape every Airtel response arrives in, success or not.

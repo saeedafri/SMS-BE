@@ -217,7 +217,20 @@ func run() error {
 				if server := liveServer.Load(); server != nil {
 					reconciler.Settler, reconciler.Writer = server.Settler, server.Writer
 				}
-				expired, err := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, 50_000)
+				// Batches until one comes back short. A single batch of 50,000
+				// every 15 minutes expires at most ~55 messages a second; at
+				// 100 crore a day the rest aged out of the 6 h lookback and kept
+				// their hold for good. The cap keeps one tick bounded (40 x
+				// 50,000 = 20 lakh, ~2,200/s over the interval).
+				const reconcileBatch, reconcileBatches = 50_000, 40
+				var expired int
+				for range reconcileBatches {
+					n, rerr := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, reconcileBatch)
+					expired += n
+					if err = rerr; err != nil || n < reconcileBatch || ctx.Err() != nil {
+						break
+					}
+				}
 				if err != nil {
 					clickhouse.Drop()
 				}

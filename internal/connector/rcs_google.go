@@ -66,7 +66,7 @@ func (g *GoogleRBM) client() *http.Client {
 	if g.HTTP != nil {
 		return g.HTTP
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	return rcsHTTP
 }
 
 func (g *GoogleRBM) configured() bool {

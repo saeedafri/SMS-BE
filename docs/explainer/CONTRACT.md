@@ -98,6 +98,7 @@ RELAY.lesson({
     pills: [{ at: nodeId | [gx,gy,gz], text, icon, tone, warn }],   // callouts floating above the scene
     stats: { statId: value | { v, tone: 'bad'|'good' } },
     changed: [{ sign: '+'|'~'|'-', text }],  // "What changed" list in the step panel
+    sources: [{ title, url, date }],         // outside evidence (regulators, vendors, filings), shown under "Sources"
   }],
 });
 ```

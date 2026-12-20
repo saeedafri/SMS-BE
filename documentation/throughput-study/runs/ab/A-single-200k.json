@@ -1,0 +1,224 @@
+{
+  "n": 200000,
+  "config": {
+    "batchSize": 500,
+    "binds": 8,
+    "dlrDelay": "2s",
+    "dlrFailPct": 5,
+    "maxTpsPerBind": 12500,
+    "operatorTps": 100000,
+    "respDelay": "30ms",
+    "smsc": "host.docker.internal:2775",
+    "tenants": 1,
+    "window": 100
+  },
+  "tenants": [
+    "be8c163a-d838-4e5b-b586-48108eff58c5"
+  ],
+  "seedSeconds": 7.248634,
+  "launchSeconds": 0.8142475,
+  "wallSeconds": 88.01090225,
+  "submitPerSecond": 2406.5917221114314,
+  "settlePerSecond": 2352.2846953230296,
+  "campaigns": [
+    {
+      "id": "f695a74c-5bd5-4480-a0c1-061456ec79ef",
+      "status": "sent",
+      "recipients": 200000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 190118,
+        "Failed": 9882,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "binds": 8,
+    "dlrAcks": 200000,
+    "dlrsResent": 62,
+    "dlrsSent": 200000,
+    "submits": 200000,
+    "throttled": 0,
+    "undelivered": 9882
+  },
+  "wallet": null,
+  "outcomes": {
+    "delivered": 190118,
+    "undelivered UNDELIV:001": 9882
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 45,
+      "cpuPeakPct": 39.68,
+      "cpuAvgPct": 17.496444444444446,
+      "memPeakMiB": 483.8,
+      "memAvgMiB": 258.20444444444445
+    },
+    "relay-local-clickhouse": {
+      "samples": 45,
+      "cpuPeakPct": 97.31,
+      "cpuAvgPct": 21.512888888888888,
+      "memPeakMiB": 752.8,
+      "memAvgMiB": 441.10666666666657
+    },
+    "relay-local-postgres": {
+      "samples": 45,
+      "cpuPeakPct": 93.15,
+      "cpuAvgPct": 5.406444444444446,
+      "memPeakMiB": 266.3,
+      "memAvgMiB": 147.7453333333333
+    },
+    "relay-local-redis": {
+      "samples": 45,
+      "cpuPeakPct": 3.89,
+      "cpuAvgPct": 0.6444444444444444,
+      "memPeakMiB": 4.695,
+      "memAvgMiB": 3.7229111111111095
+    }
+  },
+  "postgresActive": {
+    "CPU\t SELECT count(*) FROM contacts c WHERE ($1::uuid IS NULL OR EXISTS ( SELECT 1 FROM contact_list_memb": 1,
+    "CPU\tSELECT identity FROM suppressions WHERE identity = ANY($1)": 1,
+    "Timeout:VacuumDelay\tautovacuum: VACUUM public.contacts": 1
+  },
+  "slowClickHouse": [
+    {
+      "avgMs": 7.1,
+      "calls": "432",
+      "readRows": "0",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 3.1,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 5.6,
+      "calls": "395",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 2.2,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 4.7,
+      "calls": "432",
+      "readRows": "0",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 2,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 4.7,
+      "calls": "395",
+      "readRows": "0",
+      "sample": "INSERT INTO sms.message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 1.8,
+      "writtenRows": "200000"
+    },
+    {
+      "avgMs": 2.6,
+      "calls": "432",
+      "readRows": "600000",
+      "sample": "INSERT INTO sms.message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_i",
+      "seconds": 1.1,
+      "writtenRows": "1600000"
+    },
+    {
+      "avgMs": 2.6,
+      "calls": "432",
+      "readRows": "0",
+      "sample": "INSERT INTO sms.messages (tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel,",
+      "seconds": 1.1,
+      "writtenRows": "600000"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 4,
+      "merges": "83",
+      "newParts": "432",
+      "rowsInserted": "600000",
+      "rowsMerged": "2710823",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 2,
+      "merges": "85",
+      "newParts": "432",
+      "rowsInserted": "600000",
+      "rowsMerged": "10814791",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "8",
+      "newParts": "39",
+      "rowsInserted": "63",
+      "rowsMerged": "637",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "86",
+      "newParts": "432",
+      "rowsInserted": "1145",
+      "rowsMerged": "337",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "86",
+      "newParts": "432",
+      "rowsInserted": "1478",
+      "rowsMerged": "338",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 159710231,
+      "clickhouseBytes": {
+        "campaign_counts": 1231,
+        "message_events": 5289031,
+        "message_rollup_hourly": 5000,
+        "messages": 8300130,
+        "server_log": 7345
+      }
+    },
+    "seeded": {
+      "postgresBytes": 159095831,
+      "clickhouseBytes": {
+        "server_log": 8807
+      }
+    },
+    "start": {
+      "postgresBytes": 12409879,
+      "clickhouseBytes": {
+        "server_log": 8819
+      }
+    }
+  },
+  "apiErrors": {
+    "ERROR the operator console is reachable from any address AND has staff without a second factor. Set OPERATOR_IP_ALLOWLIST to your office or VPN range, or have those accounts enrol at /admin/security.": 1,
+    "WARN clickhouse connection dropped; will redial on next use": 1,
+    "WARN request refused or slow": 1
+  },
+  "errors": [
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused",
+    "GET /v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef: Get \"http://127.0.0.1:8080/v1/campaigns/f695a74c-5bd5-4480-a0c1-061456ec79ef\": dial tcp 127.0.0.1:8080: connect: connection refused"
+  ],
+  "dropped": true
+}

@@ -7,9 +7,11 @@
    Three ways in, one row each, running down-right along gx:
 
      dashboard  browser [1.2,1.5] → login [4.3,1.5] → session [7.6,1.5] → roles [10.9,1.5]
-                login ↓ totp [4.3,4.5] ↑ opauth (one TOTP check, two sign-ins) · lane "tenant token, 1 hour" at gy 5
-     operators  operator [1,7.5] → opauth [4.3,7.5] → imp [7.6,7.5] → pg [10.9,7.5]
-     API keys   apiclient [1,10.5] → keyauth [4.3,10.5] → scopes [7.6,10.5] */
+                login ↓ totp [5.5,4.8] ↑ opauth (one TOTP check, two sign-ins) · lane "tenant token, 1 hour" at gy 5.6
+     operators  operator [1,8.5] → opauth [4.3,8.5] → imp [7.6,8.5] → pg [10.9,8.5]
+     API keys   apiclient [3,12.6] → keyauth [6.3,12.6] → scopes [9.6,12.6]
+   Rows sit 7 tiles apart and the API row is shifted right, so no node stands straight below
+   another's hanging label; totp sits off the browser's column. */
 RELAY.lesson({
   id: 'accounts-keys', chapter: 'trust', order: 1, title: 'Accounts, sessions and API keys', minutes: 8, level: 'Intermediate',
   summary: 'How people, servers and platform staff prove who they are, and what each credential lets them reach.',
@@ -33,14 +35,14 @@ RELAY.lesson({
       { id: 'login', kind: 'block', at: [4.3, 1.5], tone: 'blue', icon: 'lock', label: 'Sign-in', sub: 'argon2id' },
       { id: 'session', kind: 'block', at: [7.6, 1.5], tone: 'blue', icon: 'key', label: 'Session token', sub: 'stored as SHA-256' },
       { id: 'roles', kind: 'block', at: [10.9, 1.5], tone: 'blue', icon: 'users', label: 'Tenant roles', sub: 'owner … viewer' },
-      { id: 'totp', kind: 'block', at: [4.3, 4.5], tone: 'green', icon: 'clock', label: 'TOTP', sub: '6 digits, 30 s', size: 1.6, height: 0.8 },
-      { id: 'operator', kind: 'crowd', at: [1, 7.5], tone: 'slate', count: 3, size: [2, 2], label: 'Operator', sub: 'platform staff' },
-      { id: 'opauth', kind: 'block', at: [4.3, 7.5], tone: 'slate', icon: 'lock', label: 'Operator\nsign-in', sub: 'own accounts' },
-      { id: 'imp', kind: 'block', at: [7.6, 7.5], tone: 'slate', icon: 'eye', label: 'Impersonation', sub: 'admins, 1 hour' },
-      { id: 'pg', kind: 'db', at: [10.9, 7.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'access_log' },
-      { id: 'apiclient', kind: 'server', at: [1, 10.5], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
-      { id: 'keyauth', kind: 'block', at: [4.3, 10.5], tone: 'blue', icon: 'key', label: 'API key check', sub: 'SHA-256 lookup' },
-      { id: 'scopes', kind: 'block', at: [7.6, 10.5], tone: 'blue', icon: 'list', label: 'Scope table', sub: 'keyRoutes' },
+      { id: 'totp', kind: 'block', at: [5.5, 4.8], tone: 'green', icon: 'clock', label: 'TOTP', sub: '6 digits, 30 s', size: 1.6, height: 0.8 },
+      { id: 'operator', kind: 'crowd', at: [1, 8.5], tone: 'slate', count: 3, size: [2, 2], label: 'Operator', sub: 'platform staff' },
+      { id: 'opauth', kind: 'block', at: [4.3, 8.5], tone: 'slate', icon: 'lock', label: 'Operator\nsign-in', sub: 'own accounts' },
+      { id: 'imp', kind: 'block', at: [7.6, 8.5], tone: 'slate', icon: 'eye', label: 'Impersonation', sub: 'admins, 1 hour' },
+      { id: 'pg', kind: 'db', at: [10.9, 8.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'access_log' },
+      { id: 'apiclient', kind: 'server', at: [3, 12.6], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
+      { id: 'keyauth', kind: 'block', at: [6.3, 12.6], tone: 'blue', icon: 'key', label: 'API key check', sub: 'SHA-256 lookup' },
+      { id: 'scopes', kind: 'block', at: [9.6, 12.6], tone: 'blue', icon: 'list', label: 'Scope table', sub: 'keyRoutes' },
     ],
     wires: [
       { id: 'w-browser-login', from: 'browser', to: 'login', via: [] },
@@ -55,7 +57,7 @@ RELAY.lesson({
       { id: 'w-keyauth-scopes', from: 'keyauth', to: 'scopes', via: [] },
     ],
     lanes: [
-      { id: 'imphour', from: [6.2, 5], to: [9.8, 5], label: 'tenant token, 1 hour' },
+      { id: 'imphour', from: [7.2, 5.6], to: [10.8, 5.6], label: 'tenant token, 1 hour' },
     ],
   },
 
@@ -163,7 +165,7 @@ RELAY.lesson({
       flows: [{ path: ['apiclient', 'keyauth'], kind: 'msg', n: 3 }],
       pills: [
         { at: 'keyauth', text: 'sk_live_… / sk_test_…', icon: 'key' },
-        { at: 'apiclient', text: 'test key on live: billed', icon: 'coin', warn: true },
+        { at: [5.1, 15.33, 0], text: 'test key on live: billed', icon: 'coin', warn: true },
       ],
       changed: [
         { sign: '+', text: 'sk_live_ or sk_test_ + 32 random bytes' },
@@ -194,7 +196,7 @@ RELAY.lesson({
       refs: ['internal/api/key_scopes.go::keyRoutes', 'internal/api/messages.go::sendScopeFor', 'internal/api/operator_allowlist.go::Server.keyNetworkAllowed'] },
 
     { title: 'Operators and impersonation', short: 'Impersonation', tag: 'How it works',
-      show: ['browser', 'login', 'session', 'roles', 'totp', 'operator', 'opauth', 'imp', 'pg', 'apiclient', 'keyauth', 'scopes', 'imphour'],
+      show: ['browser', 'login', 'session', 'roles', 'operator', 'opauth', 'imp', 'pg', 'apiclient', 'keyauth', 'scopes', 'imphour'],
       focus: ['operator', 'opauth', 'imp', 'pg', 'imphour'], hot: ['imp'],
       stats: { who: 'operator admin', reach: 'one tenant, 1 hour' },
       flows: [
@@ -202,9 +204,9 @@ RELAY.lesson({
         { path: ['imp', 'pg'], kind: 'ok', n: 2, delay: 0.8 },
       ],
       pills: [
-        { at: 'imp', text: 'owner writes, 1 hour', icon: 'clock' },
+        { at: [5.58, 5.66, 0], text: 'owner writes, 1 hour', icon: 'clock' },
         { at: 'pg', text: 'every request logged', icon: 'list' },
-        { at: 'imp', text: 'allowlist not applied', icon: 'alert', warn: true },
+        { at: [4.68, 4.9, 0], text: 'allowlist not applied', icon: 'alert', warn: true },
       ],
       changed: [
         { sign: '+', text: 'An admin signs in as a tenant’s owner' },
@@ -247,7 +249,7 @@ RELAY.lesson({
       pills: [
         { at: 'roles', text: 'roles limit people', icon: 'users' },
         { at: 'scopes', text: 'scopes limit keys', icon: 'key' },
-        { at: 'imp', text: 'logged per request', icon: 'list' },
+        { at: 'pg', text: 'logged per request', icon: 'list' },
       ],
       changed: [
         { sign: '~', text: 'Hashed: passwords, tokens, keys, codes' },
@@ -261,11 +263,12 @@ RELAY.lesson({
 
 /* ------------------------------------------------------------ Attackers
    Traffic enters bottom-left and climbs to the API; what the API guards fans out above it.
+   A lattice 4 tiles apart, so every wire runs straight along one floor axis.
 
-     callers   attacker [0.8,6.5], customer [0.8,10.2] → nginx [3.8,8.4] → guard [7,8.4] → redis [10.2,8.4]
-               lane "ban ladder" under guard and redis, at gy 10.6
-     API       guard ↑ api [7,5.2] → loginlim [10.2,5.2] ↓ redis   (a square: guard, api, loginlim, redis)
-     guarded   api ← box [3.8,5.2] · api ↑ outbound [6.4,1.8] · api ↗ media [10.2,1.5] */
+     callers   attacker [-1,9] → nginx [3,9] ← customer [3,13]
+     ingress   nginx → guard [7,9] → redis [11,9] · lane "ban ladder" in front of them, at gy 11.8
+     API       guard ↑ api [7,5] → loginlim [11,5] ↓ redis   (a square: guard, api, loginlim, redis)
+     guarded   api ← box [3,5] · api ↑ outbound [7,1] · api → media [11,1], bending at gy 2.7 */
 RELAY.lesson({
   id: 'keeping-attackers-out', chapter: 'trust', order: 2, title: 'Keeping attackers out', minutes: 8, level: 'Intermediate',
   summary: 'The layers between the internet and Relay’s data: nginx brakes, the abuse guard, login limits, a hidden console and sealed secrets.',
@@ -284,31 +287,31 @@ RELAY.lesson({
   scene: {
     label: 'Defence layers',
     nodes: [
-      { id: 'attacker', kind: 'crowd', at: [0.8, 6.5], tone: 'rose', count: 4, size: [2, 2], label: 'Attacker', sub: 'scanner or guesser' },
-      { id: 'customer', kind: 'server', at: [0.8, 10.2], tone: 'mint', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
-      { id: 'nginx', kind: 'block', at: [3.8, 8.4], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'rate zones, 403s' },
-      { id: 'guard', kind: 'block', at: [7, 8.4], tone: 'blue', icon: 'ban', label: 'Abuse guard', sub: 'ban ladder' },
-      { id: 'redis', kind: 'db', at: [10.2, 8.4], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'counters, bans' },
-      { id: 'api', kind: 'block', at: [7, 5.2], tone: 'blue', icon: 'cpu', label: 'Relay API', sub: 'operator allowlist' },
-      { id: 'loginlim', kind: 'block', at: [10.2, 5.2], tone: 'blue', icon: 'lock', label: 'Login limits', sub: 'lock, then double' },
-      { id: 'box', kind: 'block', at: [3.8, 5.2], tone: 'green', icon: 'lock', label: 'secrets.Box', sub: 'AES-256-GCM', size: 1.6 },
-      { id: 'outbound', kind: 'block', at: [6.4, 1.8], tone: 'mint', icon: 'globe', label: 'Webhook\nclient', sub: 'public IPs only', size: 1.6 },
-      { id: 'media', kind: 'disk', at: [10.2, 1.5], tone: 'sand', icon: 'link', label: 'Media URLs', sub: 'HMAC-signed' },
+      { id: 'attacker', kind: 'crowd', at: [-1, 9], tone: 'rose', count: 4, size: [2, 2], label: 'Attacker', sub: 'scanner or guesser' },
+      { id: 'customer', kind: 'server', at: [3, 13], tone: 'mint', icon: 'key', label: 'Customer\nserver', sub: 'API key' },
+      { id: 'nginx', kind: 'block', at: [3, 9], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'rate zones, 403s' },
+      { id: 'guard', kind: 'block', at: [7, 9], tone: 'blue', icon: 'ban', label: 'Abuse guard', sub: 'ban ladder' },
+      { id: 'redis', kind: 'db', at: [11, 9], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'counters, bans' },
+      { id: 'api', kind: 'block', at: [7, 5], tone: 'blue', icon: 'cpu', label: 'Relay API', sub: 'operator allowlist' },
+      { id: 'loginlim', kind: 'block', at: [11, 5], tone: 'blue', icon: 'lock', label: 'Login limits', sub: 'lock, then double' },
+      { id: 'box', kind: 'block', at: [3, 5], tone: 'green', icon: 'lock', label: 'secrets.Box', sub: 'AES-256-GCM', size: 1.6 },
+      { id: 'outbound', kind: 'block', at: [7, 1], tone: 'mint', icon: 'globe', label: 'Webhook\nclient', sub: 'public IPs only', size: 1.6 },
+      { id: 'media', kind: 'disk', at: [11, 1], tone: 'sand', icon: 'link', label: 'Media URLs', sub: 'HMAC-signed' },
     ],
     wires: [
-      { id: 'w-attacker-nginx', from: 'attacker', to: 'nginx', via: [[3.8, 6.5]] },
-      { id: 'w-customer-nginx', from: 'customer', to: 'nginx', via: [[3.8, 10.2]] },
+      { id: 'w-attacker-nginx', from: 'attacker', to: 'nginx', via: [] },
+      { id: 'w-customer-nginx', from: 'customer', to: 'nginx', via: [] },
       { id: 'w-nginx-guard', from: 'nginx', to: 'guard', via: [] },
       { id: 'w-guard-redis', from: 'guard', to: 'redis', via: [] },
       { id: 'w-guard-api', from: 'guard', to: 'api', via: [] },
       { id: 'w-api-loginlim', from: 'api', to: 'loginlim', via: [] },
       { id: 'w-loginlim-redis', from: 'loginlim', to: 'redis', via: [] },
       { id: 'w-api-box', from: 'api', to: 'box', via: [] },
-      { id: 'w-api-outbound', from: 'api', to: 'outbound', via: [[6.4, 5.2]] },
-      { id: 'w-api-media', from: 'api', to: 'media', via: [[7.6, 5.2], [7.6, 1.5]] },
+      { id: 'w-api-outbound', from: 'api', to: 'outbound', via: [] },
+      { id: 'w-api-media', from: 'api', to: 'media', via: [[7, 2.7], [11, 2.7]] },
     ],
     lanes: [
-      { id: 'ladder', from: [5.6, 10.6], to: [11, 10.6], label: 'ban: 15 m, 1 h, 4 h, 24 h' },
+      { id: 'ladder', from: [5.8, 11.8], to: [13, 11.8], label: 'ban: 15 m, 1 h, 4 h, 24 h' },
     ],
   },
 
@@ -378,14 +381,14 @@ RELAY.lesson({
       refs: ['internal/api/abuse_guard.go::AbuseLimits', 'internal/api/abuse_guard.go::Server.abuseGuard', 'internal/platform/config/config.go::Load'] },
 
     { title: 'Bans climb a ladder', short: 'Ban ladder', tag: 'Key idea',
-      show: ['attacker', 'customer', 'nginx', 'guard', 'redis', 'api', 'ladder'],
+      show: ['attacker', 'customer', 'nginx', 'guard', 'redis', 'ladder'],
       focus: ['customer', 'guard', 'redis', 'ladder'], hot: ['guard'],
       stats: { ban: '15 m → 1 h → 4 h → 24 h' },
       flows: [{ path: ['guard', 'redis'], kind: 'fail', n: 3 }],
       pills: [
         { at: 'redis', text: 'strikes kept 24 h', icon: 'clock' },
         { at: 'guard', text: 'keys are never banned', icon: 'key' },
-        { at: 'customer', text: 'shared IP banned: 429', icon: 'alert', warn: true },
+        { at: [4.58, 11.06, 0], text: 'shared IP banned: 429', icon: 'alert', warn: true },
       ],
       changed: [
         { sign: '+', text: 'Bans: 15 min, 1 h, 4 h, then 24 h' },
@@ -459,7 +462,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'outbound', text: 'no 10.x, no 169.254.x', icon: 'ban', warn: true },
-        { at: 'media', text: '/brand/{uuid}.png public', icon: 'eye' },
+        { at: [9.5, 0.86, 4.57], text: '/brand/{uuid}.png public', icon: 'eye' },
         { at: 'api', text: 'uploads ≤ 12 MiB', icon: 'inbox', small: true },
       ],
       changed: [
@@ -472,7 +475,7 @@ RELAY.lesson({
       refs: ['internal/webhook/webhook.go::RefuseInternal', 'internal/webhook/webhook.go::HTTPClient', 'internal/platform/mediastore/mediastore.go::Store.SignedURL', 'internal/platform/mediastore/mediastore.go::Store.VerifyIgnoringExpiry', 'internal/api/media.go::Server.servePublicArtwork', 'internal/api/media.go::maxUploadBytes=12 * 1024 * 1024'] },
 
     { title: 'A flood of made-up keys', short: 'Fake keys', tag: 'Case',
-      show: ['attacker', 'customer', 'nginx', 'guard', 'redis', 'api', 'loginlim', 'box', 'outbound', 'media', 'ladder'],
+      show: ['attacker', 'customer', 'nginx', 'guard', 'redis', 'ladder'],
       focus: ['attacker', 'nginx', 'guard', 'redis', 'ladder'], hot: ['guard'],
       stats: { layer: 'abuse guard', answer: '401, then ban', ban: { v: '15 min', tone: 'bad' } },
       flows: [
@@ -501,7 +504,7 @@ RELAY.lesson({
         { path: ['customer', 'nginx', 'guard', 'api'], kind: 'msg', n: 2, delay: 0.5 },
       ],
       pills: [
-        { at: 'guard', text: 'bans addresses, not keys', icon: 'ban' },
+        { at: 'redis', text: 'bans addresses, not keys', icon: 'ban' },
         { at: 'box', text: 'sealed outside the DB', icon: 'lock' },
         { at: 'outbound', text: 'private IPs refused', icon: 'globe' },
       ],
@@ -518,10 +521,11 @@ RELAY.lesson({
 /* ------------------------------------------------------------ Compliance
    The checks run in the gate's real order, clockwise round the floor:
 
-     top row     customer [0.8,1.2] → links [4,1.2] → entity [7.2,1.2] → template [10.4,1.2]
-     right side  template ↓ window [10.4,4.4] ↓ suppress [10.4,7.6] ← handset [10.4,10.8] (STOP)
-     bottom row  suppress → dnd [7.2,7.6] → approved [4,7.6] → wallet [0.8,7.6] ↓ carrier [0.8,10.8]
-     inside      dlt records [7.2,4.4] ↑ entity · lane "promo 10:00–21:00 IST" beside the window */
+     top row     customer [-1,0.5] → links [3,0.5] → entity [7,0.5] → template [11,0.5]
+     right side  template ↓ window [11,4.5] ↓ suppress [11,8.5] ← handset [11,12.5] (STOP)
+     bottom row  suppress → dnd [7,8.5] → approved [3,8.5] → wallet [-1,8.5] ↓ carrier [-1,12.5]
+     inside      dlt records [7,4.5] ↑ entity · lane "promo 10:00–21:00 IST" just outside the window, at gx 12.9
+   Nodes sit 4 tiles apart so no label reaches a neighbour, and the lane stays in front of every block. */
 RELAY.lesson({
   id: 'dlt-dnd', chapter: 'trust', order: 3, title: 'DLT, DND and the law', minutes: 9, level: 'Intermediate',
   summary: 'How Indian regulation shapes every SMS: DLT registration, template matching, the promotional window, DND, suppressions and consent.',
@@ -540,18 +544,18 @@ RELAY.lesson({
   scene: {
     label: 'Compliance checks on one SMS',
     nodes: [
-      { id: 'customer', kind: 'crowd', at: [0.8, 1.2], tone: 'mint', count: 4, size: [2, 2], label: 'Tenant', sub: 'sends to +91' },
-      { id: 'links', kind: 'block', at: [4, 1.2], tone: 'blue', icon: 'link', label: 'Shortener\ncheck', sub: 'while planning' },
-      { id: 'entity', kind: 'block', at: [7.2, 1.2], tone: 'blue', icon: 'building', label: 'Entity check', sub: 'PE registered' },
-      { id: 'template', kind: 'block', at: [10.4, 1.2], tone: 'blue', icon: 'message', label: 'Template\nmatch', sub: 'anchored, DLT id' },
-      { id: 'window', kind: 'block', at: [10.4, 4.4], tone: 'blue', icon: 'clock', label: 'Promo window', sub: '10:00–21:00 IST' },
-      { id: 'suppress', kind: 'block', at: [10.4, 7.6], tone: 'blue', icon: 'ban', label: 'Suppressions', sub: 'STOP, opt-outs' },
-      { id: 'dnd', kind: 'block', at: [7.2, 7.6], tone: 'blue', icon: 'shield', label: 'DND check', sub: 'DND_MODE' },
-      { id: 'approved', kind: 'block', at: [4, 7.6], tone: 'blue', icon: 'check', label: 'Approved\nlinks', sub: 'url_not_whitelisted' },
-      { id: 'wallet', kind: 'block', at: [0.8, 7.6], tone: 'violet', icon: 'wallet', label: 'Balance, hold', sub: 'then money moves' },
-      { id: 'carrier', kind: 'tower', at: [0.8, 10.8], tone: 'orange', icon: 'antenna', label: 'Carrier', sub: 'scrubs on DLT' },
-      { id: 'handset', kind: 'phone', at: [10.4, 10.8], tone: 'slate', icon: 'phone', label: 'Handset', sub: 'replies STOP' },
-      { id: 'dlt', kind: 'db', at: [7.2, 4.4], tone: 'violet', icon: 'database', label: 'DLT records', sub: 'operator-approved' },
+      { id: 'customer', kind: 'crowd', at: [-1, 0.5], tone: 'mint', count: 4, size: [2, 2], label: 'Tenant', sub: 'sends to +91' },
+      { id: 'links', kind: 'block', at: [3, 0.5], tone: 'blue', icon: 'link', label: 'Shortener\ncheck', sub: 'while planning' },
+      { id: 'entity', kind: 'block', at: [7, 0.5], tone: 'blue', icon: 'building', label: 'Entity check', sub: 'PE registered' },
+      { id: 'template', kind: 'block', at: [11, 0.5], tone: 'blue', icon: 'message', label: 'Template\nmatch', sub: 'anchored, DLT id' },
+      { id: 'window', kind: 'block', at: [11, 4.5], tone: 'blue', icon: 'clock', label: 'Promo window', sub: '10:00–21:00 IST' },
+      { id: 'suppress', kind: 'block', at: [11, 8.5], tone: 'blue', icon: 'ban', label: 'Suppressions', sub: 'STOP, opt-outs' },
+      { id: 'dnd', kind: 'block', at: [7, 8.5], tone: 'blue', icon: 'shield', label: 'DND check', sub: 'DND_MODE' },
+      { id: 'approved', kind: 'block', at: [3, 8.5], tone: 'blue', icon: 'check', label: 'Approved\nlinks', sub: 'url_not_whitelisted' },
+      { id: 'wallet', kind: 'block', at: [-1, 8.5], tone: 'violet', icon: 'wallet', label: 'Balance, hold', sub: 'then money moves' },
+      { id: 'carrier', kind: 'tower', at: [-1, 12.5], tone: 'orange', icon: 'antenna', label: 'Carrier', sub: 'scrubs on DLT' },
+      { id: 'handset', kind: 'phone', at: [11, 12.5], tone: 'slate', icon: 'phone', label: 'Handset', sub: 'replies STOP' },
+      { id: 'dlt', kind: 'db', at: [7, 4.5], tone: 'violet', icon: 'database', label: 'DLT records', sub: 'operator-approved' },
     ],
     wires: [
       { id: 'w-customer-links', from: 'customer', to: 'links', via: [] },
@@ -567,7 +571,7 @@ RELAY.lesson({
       { id: 'w-dlt-entity', from: 'dlt', to: 'entity', via: [], dash: true },
     ],
     lanes: [
-      { id: 'promo', from: [8.9, 2.6], to: [8.9, 6.2], label: 'promo 10:00–21:00 IST' },
+      { id: 'promo', from: [12.9, 2.6], to: [12.9, 6.4], label: 'promo 10:00–21:00 IST' },
     ],
   },
 
@@ -594,7 +598,7 @@ RELAY.lesson({
       focus: ['customer', 'links', 'entity', 'template', 'window'], hot: ['customer'],
       pills: [
         { at: 'customer', text: 'compliance.For(country)', icon: 'globe' },
-        { at: 'template', text: 'India, US: full regimes', icon: 'check' },
+        { at: [8.81, -2.1, 0], text: 'India, US: full regimes', icon: 'check' },
         { at: 'entity', text: 'UK, UAE: stubs', icon: 'alert', small: true },
       ],
       changed: [
@@ -613,7 +617,7 @@ RELAY.lesson({
       flows: [{ path: ['dlt', 'entity'], kind: 'ok', n: 2 }],
       pills: [
         { at: 'dlt', text: 'entity, tm_mapping', icon: 'database' },
-        { at: 'template', text: 'header: 6 letters/digits', icon: 'tag' },
+        { at: [8.81, -2.1, 0], text: 'header: 6 letters/digits', icon: 'tag' },
         { at: 'entity', text: 'operator approves each', icon: 'check' },
       ],
       changed: [
@@ -650,7 +654,7 @@ RELAY.lesson({
       flows: [{ path: ['customer', 'links'], kind: 'msg', n: 2 }],
       pills: [
         { at: 'links', text: '8 shorteners refused', icon: 'link' },
-        { at: 'window', text: 'IST: fixed +5:30', icon: 'clock' },
+        { at: [8.52, 1.98, 0], text: 'IST: fixed +5:30', icon: 'clock' },
         { at: 'approved', text: 'last check before money', icon: 'check' },
       ],
       changed: [
@@ -691,7 +695,7 @@ RELAY.lesson({
       flows: [{ path: ['suppress', 'dnd'], kind: 'msg', n: 2 }],
       pills: [
         { at: 'dnd', text: 'promo SMS to +91 only', icon: 'filter' },
-        { at: 'dnd', text: 'deny: no register yet', icon: 'ban', warn: true },
+        { at: [4.57, 5.93, 0], text: 'deny: no register yet', icon: 'ban', warn: true },
         { at: 'dnd', text: 'operator: never refuses', icon: 'shield', small: true },
       ],
       changed: [
@@ -743,13 +747,13 @@ RELAY.lesson({
 });
 
 /* ------------------------------------------------------------ Webhooks + SSE
-   Three bands, each running down-right along gx:
+   Three bands, each running down-right along gx, nodes 4 tiles apart:
 
-     webhooks  settler [0.8,1.6] → emit [4,1.6] → pool [7.2,1.6] → endpoint [10.4,1.6]
-               lane "in-memory queue" above emit and pool, at gy 0.1
-               emit ↓ retries [7.2,4.8] (parked) · pool ↓ retries → endpoint · lane "retry 1 m, 5 m, 30 m" at gy 6.4
-     live      campaigns [0.8,8] → redis [4,8] → sse [7.2,8] → browser [10.4,8]
-     email     alerts [7.2,11] → mailer [10.4,11] */
+     webhooks  settler [-1,2.5] → emit [3,2.5] → pool [7,2.5] → endpoint [11,2.5]
+               lane "in-memory queue" behind emit and pool, at gy -0.2
+               emit ↓ retries [7,6.5] (parked, bending at gx 4.6) · pool ↓ retries → endpoint · lane "retry 1 m, 5 m, 30 m" at gy 8.4
+     email     alerts [-1,6.5] → mailer [3,6.5]   (the free corner left of retries)
+     live      campaigns [-1,11.3] → redis [3,11.3] → sse [7,11.3] → browser [11,11.3] */
 RELAY.lesson({
   id: 'webhooks-live', chapter: 'trust', order: 4, title: 'Webhooks and live updates', minutes: 7, level: 'Intermediate',
   summary: 'How a settled message reaches a customer’s server as a signed webhook, and a campaign’s progress reaches the dashboard live.',
@@ -768,33 +772,33 @@ RELAY.lesson({
   scene: {
     label: 'Webhooks, live updates and email',
     nodes: [
-      { id: 'settler', kind: 'block', at: [0.8, 1.6], tone: 'mint', icon: 'receipt', label: 'Settler', sub: 'message settled' },
-      { id: 'emit', kind: 'block', at: [4, 1.6], tone: 'blue', icon: 'bolt', label: 'MessageSettled', sub: 'delivered or failed' },
-      { id: 'pool', kind: 'block', at: [7.2, 1.6], tone: 'blue', icon: 'cpu', label: 'Webhook\nworkers', sub: '32, queue 20,000' },
-      { id: 'endpoint', kind: 'server', at: [10.4, 1.6], tone: 'mint', icon: 'lock', label: 'Customer\nserver', sub: 'verifies HMAC' },
-      { id: 'retries', kind: 'db', at: [7.2, 4.8], tone: 'violet', icon: 'refresh', label: 'webhook_\nretries', sub: '1 m, 5 m, 30 m' },
-      { id: 'campaigns', kind: 'block', at: [0.8, 8], tone: 'mint', icon: 'send', label: 'Campaign\nrunner', sub: 'progress, status' },
-      { id: 'redis', kind: 'db', at: [4, 8], tone: 'rose', icon: 'antenna', label: 'Redis', sub: 'pub/sub' },
-      { id: 'sse', kind: 'block', at: [7.2, 8], tone: 'blue', icon: 'bolt', label: 'Live updates', sub: '25 s heartbeat' },
-      { id: 'browser', kind: 'crowd', at: [10.4, 8], tone: 'mint', count: 4, size: [2, 2], label: 'Dashboard', sub: 'browser' },
-      { id: 'alerts', kind: 'block', at: [7.2, 11], tone: 'blue', icon: 'alert', label: 'Alerts,\nreports', sub: 'every 5 min' },
-      { id: 'mailer', kind: 'block', at: [10.4, 11], tone: 'orange', icon: 'mail', label: 'Resend', sub: 'email out' },
+      { id: 'settler', kind: 'block', at: [-1, 2.5], tone: 'mint', icon: 'receipt', label: 'Settler', sub: 'message settled' },
+      { id: 'emit', kind: 'block', at: [3, 2.5], tone: 'blue', icon: 'bolt', label: 'MessageSettled', sub: 'delivered or failed' },
+      { id: 'pool', kind: 'block', at: [7, 2.5], tone: 'blue', icon: 'cpu', label: 'Webhook\nworkers', sub: '32, queue 20,000' },
+      { id: 'endpoint', kind: 'server', at: [11, 2.5], tone: 'mint', icon: 'lock', label: 'Customer\nserver', sub: 'verifies HMAC' },
+      { id: 'retries', kind: 'db', at: [7, 6.5], tone: 'violet', icon: 'refresh', label: 'webhook_\nretries', sub: '1 m, 5 m, 30 m' },
+      { id: 'campaigns', kind: 'block', at: [-1, 11.3], tone: 'mint', icon: 'send', label: 'Campaign\nrunner', sub: 'progress, status' },
+      { id: 'redis', kind: 'db', at: [3, 11.3], tone: 'rose', icon: 'antenna', label: 'Redis', sub: 'pub/sub' },
+      { id: 'sse', kind: 'block', at: [7, 11.3], tone: 'blue', icon: 'bolt', label: 'Live updates', sub: '25 s heartbeat' },
+      { id: 'browser', kind: 'crowd', at: [11, 11.3], tone: 'mint', count: 4, size: [2, 2], label: 'Dashboard', sub: 'browser' },
+      { id: 'alerts', kind: 'block', at: [-1, 6.5], tone: 'blue', icon: 'alert', label: 'Alerts,\nreports', sub: 'every 5 min' },
+      { id: 'mailer', kind: 'block', at: [3, 6.5], tone: 'orange', icon: 'mail', label: 'Resend', sub: 'email out' },
     ],
     wires: [
       { id: 'w-settler-emit', from: 'settler', to: 'emit', via: [] },
       { id: 'w-emit-pool', from: 'emit', to: 'pool', via: [] },
       { id: 'w-pool-endpoint', from: 'pool', to: 'endpoint', via: [] },
       { id: 'w-pool-retries', from: 'pool', to: 'retries', via: [] },
-      { id: 'w-emit-retries', from: 'emit', to: 'retries', via: [[4, 4.8]], dash: true },
-      { id: 'w-retries-endpoint', from: 'retries', to: 'endpoint', via: [[10.4, 4.8]] },
+      { id: 'w-emit-retries', from: 'emit', to: 'retries', via: [[4.6, 2.5], [4.6, 6.5]], dash: true },
+      { id: 'w-retries-endpoint', from: 'retries', to: 'endpoint', via: [[11, 6.5]] },
       { id: 'w-campaigns-redis', from: 'campaigns', to: 'redis', via: [] },
       { id: 'w-redis-sse', from: 'redis', to: 'sse', via: [] },
       { id: 'w-sse-browser', from: 'sse', to: 'browser', via: [] },
       { id: 'w-alerts-mailer', from: 'alerts', to: 'mailer', via: [] },
     ],
     lanes: [
-      { id: 'queue', from: [3.2, 0.1], to: [7.9, 0.1], label: 'in-memory queue, 20,000' },
-      { id: 'retrylane', from: [5.8, 6.4], to: [10.8, 6.4], label: 'retry: 1 m, 5 m, 30 m' },
+      { id: 'queue', from: [2.5, -0.2], to: [8, -0.2], label: 'in-memory queue, 20,000' },
+      { id: 'retrylane', from: [5.5, 8.4], to: [12, 8.4], label: 'retry: 1 m, 5 m, 30 m' },
     ],
   },
 
@@ -879,7 +883,7 @@ RELAY.lesson({
       pills: [
         { at: 'retries', text: 'claimed every 15 s', icon: 'clock' },
         { at: 'endpoint', text: '10 s cut, 5 s connect', icon: 'x' },
-        { at: [5.6, 0.1, 0.2], text: 'lost on stop or kill', icon: 'alert', warn: true, small: true },
+        { at: [4.75, -1.99, 0], text: 'lost on stop or kill', icon: 'alert', warn: true, small: true },
       ],
       changed: [
         { sign: '+', text: 'A failed first attempt is stored' },
@@ -932,7 +936,7 @@ RELAY.lesson({
       flows: [{ path: ['alerts', 'mailer'], kind: 'msg', n: 2 }],
       pills: [
         { at: 'alerts', text: 'checked every 5 min', icon: 'clock' },
-        { at: 'mailer', text: 'no key: logs only', icon: 'list' },
+        { at: [0.58, 4.07, 0], text: 'no key: logs only', icon: 'list' },
       ],
       changed: [
         { sign: '+', text: 'Codes, resets, alerts, reports: Resend' },
@@ -944,7 +948,7 @@ RELAY.lesson({
       refs: ['internal/mailer/mailer.go::Mailer.Send', 'internal/platform/s3put/s3put.go::Client.Put', 'cmd/control-api/main.go::run'] },
 
     { title: 'A customer endpoint goes slow', short: 'Slow endpoint', tag: 'Case',
-      show: ['settler', 'emit', 'pool', 'endpoint', 'queue', 'retries', 'retrylane', 'campaigns', 'redis', 'sse', 'browser', 'alerts', 'mailer'],
+      show: ['settler', 'emit', 'pool', 'endpoint', 'queue', 'retries', 'retrylane'],
       focus: ['settler', 'emit', 'pool', 'retries', 'endpoint', 'queue'], hot: ['pool'],
       stats: { queue: { v: 'full', tone: 'bad' }, retry: 'parked, 1 min' },
       flows: [
@@ -954,8 +958,8 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'endpoint', text: '10 s, then cut', icon: 'clock', warn: true },
-        { at: 'retries', text: 'parked, due in 1 min', icon: 'refresh' },
-        { at: [5.6, 0.1, 0.2], text: 'queue full', icon: 'layers', warn: true, small: true },
+        { at: [9.3, 4.33, 0], text: 'parked, due in 1 min', icon: 'refresh' },
+        { at: [4.85, -1.62, 0], text: 'queue full', icon: 'layers', warn: true, small: true },
       ],
       changed: [
         { sign: '~', text: 'Each attempt waits the full 10 s' },
@@ -967,7 +971,7 @@ RELAY.lesson({
       refs: ['internal/api/webhook_emit.go::Server.parkWebhook'] },
 
     { title: 'What to remember', short: 'Summary', tag: 'Insight',
-      show: ['settler', 'emit', 'pool', 'endpoint', 'queue', 'retries', 'retrylane', 'campaigns', 'redis', 'sse', 'browser', 'alerts', 'mailer'],
+      show: ['settler', 'emit', 'pool', 'endpoint', 'queue', 'retries', 'campaigns', 'redis', 'sse', 'browser'],
       focus: ['settler', 'emit', 'pool', 'endpoint', 'retries', 'campaigns', 'redis', 'sse', 'browser'],
       stats: { event: 'pushed', queue: 'bounded', retry: 'stored' },
       flows: [
@@ -976,7 +980,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'endpoint', text: 'signed: timestamp + body', icon: 'lock' },
-        { at: 'retries', text: 'stored retries survive', icon: 'database' },
+        { at: [8.28, 8.06, 0], text: 'stored retries survive', icon: 'database' },
         { at: 'campaigns', text: '1 progress event/s', icon: 'gauge' },
       ],
       changed: [

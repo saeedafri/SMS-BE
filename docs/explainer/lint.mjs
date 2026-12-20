@@ -83,6 +83,7 @@ for (const l of R.lessons) {
     for (const k of Object.keys(s.stats || {})) if (!stats.has(k)) err(w, `stat "${k}" is not declared`);
     for (const c of s.changed || []) if (!['+', '~', '-'].includes(c.sign)) err(w, `changed sign "${c.sign}"`);
     for (const p of s.body || []) if (words(p) > 75) warn(w, `a paragraph has ${words(p)} words`);
+    for (const x of s.sources || []) if (!x.title || !/^https?:\/\//.test(x.url || '')) err(w, `source needs a title and an http(s) url`);
     for (const r of s.refs || []) if (!/^[\w.\/-]+(::[\w.]+(=[^'"]+)?)?$/.test(r)) err(w, `ref "${r}" is not "path::Symbol" or "path::Symbol=value"`);
   });
   for (const x of l.learn || []) if ((x.at ?? 0) >= l.steps.length) err(W, `learn item "${x.text}" points past the last step`);

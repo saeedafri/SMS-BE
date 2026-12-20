@@ -1,4 +1,4 @@
-.PHONY: build vet test test-local test-race check generate db-setup migrate-up migrate-test tunnel-up tunnel-down
+.PHONY: build vet test explainer test-local test-race check generate db-setup migrate-up migrate-test tunnel-up tunnel-down
 
 # Every target that touches a datastore sources .env: the URLs live there and
 # nowhere else. Without it goose falls back to libpq's defaults and tries to
@@ -53,6 +53,13 @@ api-reference:
 verify-api-reference:
 	SPEC=openapi/control.json KEY_SCOPES=internal/api/key_scopes.go \
 	    python3 scripts/verify-api-reference.py
+
+# The architecture course in docs/explainer: checks every code reference and that
+# every operation and route sits on a screen. Pure file reads, no database, so it
+# runs here (and inside `go test ./...` before every deploy).
+explainer:
+	go test ./docs/explainer/
+	node docs/explainer/lint.mjs
 
 check: vet build test
 

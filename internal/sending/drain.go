@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -89,11 +90,67 @@ func (s *Service) SettleCarrierReport(ctx context.Context, report connector.Deli
 // already expired stays expired — its hold is back — and anything further on
 // has been settled by a receipt already.
 func (s *Service) ApplyLateSubmit(ctx context.Context, late connector.LateSubmit) error {
-	messageID, err := uuid.Parse(late.MessageID)
-	if err != nil {
-		return nil
+	return s.ApplyLateSubmits(ctx, []connector.LateSubmit{late})
+}
+
+// lateApplyConcurrency is how many late outcomes of one batch are applied at
+// once. Each waits on a writer flush, which they then share.
+const lateApplyConcurrency = 64
+
+// ApplyLateSubmits applies a batch of late outcomes. Their messages are read in
+// one ClickHouse query, not one each: under load a bind can answer thousands of
+// submits late a second, and a query per answer emptied the connection pool,
+// which made more submits late — the API path collapsed at 7,500 msg/s
+// (throughput study, 20 Dec 2026). It returns the first error; the rest of the
+// batch is still applied.
+func (s *Service) ApplyLateSubmits(ctx context.Context, lates []connector.LateSubmit) error {
+	var keys []store.MessageKey
+	for _, late := range lates {
+		messageID, err := uuid.Parse(late.MessageID)
+		tenantID, terr := uuid.Parse(late.TenantID)
+		if err == nil && terr == nil && !late.CreatedAt.IsZero() {
+			keys = append(keys, store.MessageKey{TenantID: tenantID, ID: messageID, CreatedAt: late.CreatedAt})
+		}
 	}
-	current, err := s.lateSubmitted(ctx, late, messageID)
+	loaded := map[uuid.UUID]store.MessageRecord{}
+	if len(keys) > 0 {
+		var err error
+		if loaded, err = store.LoadMessageStates(ctx, s.ClickHouse, keys); err != nil {
+			return err
+		}
+	}
+	var (
+		mu       sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+		slots    = make(chan struct{}, lateApplyConcurrency)
+	)
+	for _, late := range lates {
+		messageID, err := uuid.Parse(late.MessageID)
+		if err != nil {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			if err := s.applyLateSubmit(ctx, late, messageID, loaded); err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return firstErr
+}
+
+func (s *Service) applyLateSubmit(ctx context.Context, late connector.LateSubmit, messageID uuid.UUID,
+	loaded map[uuid.UUID]store.MessageRecord) error {
+
+	current, err := s.lateSubmitted(ctx, late, messageID, loaded)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -141,15 +198,10 @@ func (s *Service) ApplyLateSubmit(ctx context.Context, late connector.LateSubmit
 // what the bind echoed back, or — for a submit that carried no key — by
 // searching every tenant's messages for its id, which reads the whole table.
 func (s *Service) lateSubmitted(ctx context.Context, late connector.LateSubmit,
-	messageID uuid.UUID) (store.MessageRecord, error) {
+	messageID uuid.UUID, loaded map[uuid.UUID]store.MessageRecord) (store.MessageRecord, error) {
 
-	if tenantID, err := uuid.Parse(late.TenantID); err == nil && !late.CreatedAt.IsZero() {
-		found, err := store.LoadMessageStates(ctx, s.ClickHouse, []store.MessageKey{{
-			TenantID: tenantID, ID: messageID, CreatedAt: late.CreatedAt}})
-		if err != nil {
-			return store.MessageRecord{}, err
-		}
-		if record, ok := found[messageID]; ok {
+	if _, err := uuid.Parse(late.TenantID); err == nil && !late.CreatedAt.IsZero() {
+		if record, ok := loaded[messageID]; ok {
 			return record, nil
 		}
 		return store.MessageRecord{}, store.ErrNotFound

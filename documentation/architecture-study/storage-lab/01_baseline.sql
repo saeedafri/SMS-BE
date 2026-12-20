@@ -54,7 +54,7 @@ SELECT tenant_id, id, campaign_id, NULL, NULL, NULL, NULL, 'SMS', 'IN', sender_h
        status, delivered_channel, error_code, error_class, 'none', segments, cost_minor, 'INR', route_id, carrier_ref,
        created_at, sent_at, delivered_at, updated_at, version, carrier, sent_by_kind, sent_by_id, NULL,
        rendered_text, otp, dlr_stat, dlr_err, dlr_submitted_at, dlr_done_at, dlr_received_at, dlr_raw, false, '', NULL
-FROM lab.src ORDER BY created_at;
+FROM lab.src;
 
 INSERT INTO lab.message_events
 SELECT tenant_id, id, e.1, e.2, e.3, '', e.4, campaign_id
@@ -64,11 +64,11 @@ ARRAY JOIN arrayFilter(x -> x.2 != '', [
     ('queued', if(status IN ('rejected', 'failed'), status, 'accepted'), if(status IN ('rejected', 'failed'), error_code, NULL), coalesce(sent_at, final_at)),
     ('accepted', if(status IN ('rejected', 'failed'), '', status), if(status IN ('rejected', 'failed'), NULL, error_code), final_at)
 ]) AS e
-ORDER BY e.4;
+;
 
 INSERT INTO lab.message_refs
 SELECT concat(carrier, ':', carrier_ref), tenant_id, id, created_at
-FROM lab.src WHERE carrier_ref IS NOT NULL ORDER BY created_at;
+FROM lab.src WHERE carrier_ref IS NOT NULL;
 
 OPTIMIZE TABLE lab.messages FINAL;
 OPTIMIZE TABLE lab.message_events FINAL;

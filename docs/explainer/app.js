@@ -230,6 +230,7 @@ function renderLesson(L, si) {
     ${s.idea ? `<div class="callout ${warn ? 'warn' : ''}"><span class="ic">${ico(warn ? 'alert' : 'sparkle')}</span><div><small>${warn ? 'Watch out' : 'Key idea'}</small>${s.idea}</div></div>` : ''}
     ${(s.changed || []).length ? `<div class="sub">What changed</div><ul class="changed">${s.changed.map(x => `<li><i class="${x.sign === '+' ? 'p' : x.sign === '-' ? 'm' : 't'}">${esc(x.sign)}</i>${esc(x.text)}</li>`).join('')}</ul>` : ''}
     ${(s.refs || []).length ? `<div class="sub">In the code</div><ul class="refs">${s.refs.map(r => { const [p, ref] = r.split('::'), [sym, pin] = (ref || '').split('='); return `<li><a href="${R.repo}${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>${sym ? `<em>${esc(sym)}${pin ? ' = ' + esc(pin) : ''}</em>` : ''}</li>`; }).join('')}</ul>` : ''}
+    ${(s.sources || []).length ? `<div class="sub">Sources</div><ul class="refs">${s.sources.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>${x.date ? `<em>${esc(x.date)}</em>` : ''}</li>`).join('')}</ul>` : ''}
     <div class="spacer"></div>
     <div class="nav"><button class="btn back" type="button" ${si === 0 && !prevLesson ? 'disabled' : ''}>${ARROW_L}Back</button>
       <button class="btn next" type="button">${next ? 'Next: ' + esc(next.short || next.title) : nextLesson ? 'Next lesson: ' + esc(nextLesson.title) : 'Back to the course'}${ARROW_R}</button></div>

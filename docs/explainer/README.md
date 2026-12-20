@@ -1,8 +1,11 @@
 # SMSBE architecture
 
-An interactive, illustrated course on how this backend works. 29 lessons in 7 chapters
-follow real messages, money and delivery receipts through the real components, drawn as
-isometric scenes, one step at a time, and name the code behind every step. **Every screen**
+An interactive, illustrated course on this product, from the basics up: 45 lessons in 10
+chapters. It starts with how business messaging and India's rules work, then the market,
+our customers, competitors and go-to-market plan, then follows real messages, money and
+delivery receipts through the real components, drawn as isometric scenes, one step at a
+time. Every claim about Relay names the code behind it (`refs`); every claim about the
+world names its source (`sources`). **Every screen**
 traces each menu of the customer app and the operator console, and every API and callback
 route, to the handler that answers it and the stores it touches.
 
@@ -17,6 +20,7 @@ no server; the only thing it loads from the internet is the JetBrains Mono font.
 | `style.css` | All styles, light and dark. |
 | `app.js` | The engine: routing, the stage and its packets, the lesson and explorer views, search. No content. |
 | `iso.js` | The isometric drawing kit: blocks, databases, disks, crowds, phones, masts, lanes, wires, pills, icons. |
+| `layout.js` | Measures what `iso.js` draws on screen: frames each scene, places callouts where nothing is, and lists every overlap. Shared by the page and the lint. |
 | `lib.js` | The course name and the chapters, in order. |
 | `lessons/<chapter>.js` | The lessons of one chapter, one `RELAY.lesson({...})` each. |
 | `menus.js` | Every screen and route, traced to its handler. Strict JSON after `RELAY.menus =`. |
@@ -24,6 +28,7 @@ no server; the only thing it loads from the internet is the JetBrains Mono font.
 | `WRITING_LESSONS.md` | How to write or convert a lesson, and the checks it must pass. |
 | `explainer_test.go` | Checks the content against the code. Runs in `go test ./...`. |
 | `lint.mjs` | Checks scene layout and step wiring. |
+| `research/` | The evidence behind the outside claims (market, rules, competitors, onboarding, SMPP and throughput), each claim with its source and a confidence tag, plus the product inventory and the LLM council's verdict. Dated 2026-12-20: refresh before relying on prices or rules. |
 
 ## It is checked on every deploy
 
@@ -42,8 +47,11 @@ whether a sentence is still true, so read the lessons a change touches. It fails
   `menus.js`, with the right `Impl` and `File`.
 - **A lesson file is not loaded.** Every `lessons/*.js` must be listed in `index.html`.
 
-`lint.mjs` checks what Go cannot see: nodes on the floor and not on top of each other, and
-every node, lane, flow, pill and stat a step names exists in its scene. Run both with:
+`lint.mjs` checks what Go cannot see: that nothing overlaps on screen in any step (two
+shapes, a label and a shape, two labels, a lane under a node, a wire through a node, a
+callout with no clear spot), that every node, lane, flow, pill and stat a step names exists,
+and that every `sources` entry has a title and a link. Check one lesson with
+`node docs/explainer/lint.mjs <lesson-id>`. Run both with:
 
 ```bash
 make explainer

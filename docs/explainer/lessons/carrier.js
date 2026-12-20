@@ -6,10 +6,11 @@
 /* ------------------------------------------------------------------ */
 /* 1. Routes and SMPP binds                                            */
 /*                                                                     */
-/*   back    console [0.25,6.25] → connections [1.25,3.25] → Reload [3.75,1.25]   lane "tokens"   */
-/*   main    send [1.5,10.5] → SMPPRouter [3.75,8.25] → binds A1 [4.25,4.25], A2 [6.75,6.25],     */
-/*           Jio [8.75,8.75] → Airtel SMSC [7.75,2.75], Jio SMSC [10.5,5.5]   lane "throttled"    */
-/*   front   routes [5,11]                                                                         */
+/*   back    console [-1,7] → connections [-0.5,4] → Reload [1.75,2.25] (dashed, to the router)    */
+/*   main    send [1.5,11.5] → SMPPRouter [4.5,8.5] → binds stacked on one column: A1 [5.75,2.75], */
+/*           A2 [8.5,5.5], Jio [11.25,8.25] → Airtel SMSC [8.5,1.5], Jio SMSC [13,6]              */
+/*   right   lanes "tokens" and "backoff", clear of the towers;  front   routes [6.5,13]           */
+/*   Steps 5-10 hide the console row (console, connections, Reload) to keep callouts clear.    */
 /* ------------------------------------------------------------------ */
 RELAY.lesson({
   id: 'smpp-binds', chapter: 'carrier', order: 1, title: 'Routes and SMPP binds', minutes: 10, level: 'Intermediate',
@@ -30,34 +31,34 @@ RELAY.lesson({
   scene: {
     label: 'Routes, connections and SMPP binds',
     nodes: [
-      { id: 'console', kind: 'block', at: [0.25, 6.25], tone: 'slate', icon: 'user', label: 'Operator', sub: 'console', size: 1.6, height: 0.8 },
-      { id: 'conns', kind: 'db', at: [1.25, 3.25], tone: 'violet', icon: 'database', label: 'connections', sub: 'one row per bind' },
-      { id: 'reload', kind: 'block', at: [3.75, 1.25], tone: 'blue', icon: 'refresh', label: 'ReloadSMPP\nBinds', sub: 'every minute' },
-      { id: 'send', kind: 'block', at: [1.5, 10.5], tone: 'blue', icon: 'send', label: 'Send\npipeline', sub: 'resolvePath' },
-      { id: 'routes', kind: 'db', at: [5, 11], tone: 'violet', icon: 'route', label: 'routes', sub: 'SelectRoute' },
-      { id: 'router', kind: 'block', at: [3.75, 8.25], tone: 'mint', icon: 'layers', label: 'SMPPRouter', sub: 'connector' },
-      { id: 'bindA1', kind: 'block', at: [4.25, 4.25], tone: 'mint', icon: 'plug', label: 'Airtel\nbind 1', sub: 'tokens + window', size: 1.6, height: 0.9 },
-      { id: 'bindA2', kind: 'block', at: [6.75, 6.25], tone: 'mint', icon: 'plug', label: 'Airtel\nbind 2', sub: 'tokens + window', size: 1.6, height: 0.9 },
-      { id: 'jio', kind: 'block', at: [8.75, 8.75], tone: 'mint', icon: 'plug', label: 'Jio bind', sub: 'its own TPS', size: 1.6, height: 0.9 },
-      { id: 'airtel', kind: 'tower', at: [7.75, 2.75], tone: 'orange', icon: 'antenna', label: 'Airtel SMSC', sub: 'operator' },
-      { id: 'jiosmsc', kind: 'tower', at: [10.5, 5.5], tone: 'orange', icon: 'antenna', label: 'Jio SMSC', sub: 'operator' },
+      { id: 'console', kind: 'block', at: [-1, 7], tone: 'slate', icon: 'user', label: 'Operator', sub: 'console', size: 1.6, height: 0.8 },
+      { id: 'conns', kind: 'db', at: [-0.5, 4], tone: 'violet', icon: 'database', label: 'connections', sub: 'one row per bind' },
+      { id: 'reload', kind: 'block', at: [1.75, 2.25], tone: 'blue', icon: 'refresh', label: 'ReloadSMPP\nBinds', sub: 'every minute' },
+      { id: 'send', kind: 'block', at: [1.5, 11.5], tone: 'blue', icon: 'send', label: 'Send\npipeline', sub: 'resolvePath' },
+      { id: 'routes', kind: 'db', at: [6.5, 13], tone: 'violet', icon: 'route', label: 'routes', sub: 'SelectRoute' },
+      { id: 'router', kind: 'block', at: [4.5, 8.5], tone: 'mint', icon: 'layers', label: 'SMPPRouter', sub: 'connector' },
+      { id: 'bindA1', kind: 'block', at: [5.75, 2.75], tone: 'mint', icon: 'plug', label: 'Airtel bind 1', sub: 'tokens + window', size: 1.6, height: 0.9 },
+      { id: 'bindA2', kind: 'block', at: [8.5, 5.5], tone: 'mint', icon: 'plug', label: 'Airtel bind 2', sub: 'tokens + window', size: 1.6, height: 0.9 },
+      { id: 'jio', kind: 'block', at: [11.25, 8.25], tone: 'mint', icon: 'plug', label: 'Jio bind', sub: 'its own TPS', size: 1.6, height: 0.9 },
+      { id: 'airtel', kind: 'tower', at: [8.5, 1.5], tone: 'orange', icon: 'antenna', label: 'Airtel SMSC', sub: 'operator' },
+      { id: 'jiosmsc', kind: 'tower', at: [13, 6], tone: 'orange', icon: 'antenna', label: 'Jio SMSC', sub: 'operator' },
     ],
     wires: [
-      { id: 'w-console-conns', from: 'console', to: 'conns', via: [[0.25, 3.25]] },
-      { id: 'w-conns-reload', from: 'conns', to: 'reload', via: [[1.25, 1.25]] },
-      { id: 'w-reload-router', from: 'reload', to: 'router', via: [[3, 1.25], [3, 8.25]], dash: true },
-      { id: 'w-send-routes', from: 'send', to: 'routes', via: [[1.5, 11]] },
-      { id: 'w-send-router', from: 'send', to: 'router', via: [[1.5, 8.25]] },
-      { id: 'w-router-a1', from: 'router', to: 'bindA1', via: [[4.25, 8.25]] },
-      { id: 'w-router-a2', from: 'router', to: 'bindA2', via: [[3.75, 7.6], [6.75, 7.6]] },
-      { id: 'w-router-jio', from: 'router', to: 'jio', via: [[3.75, 8.9], [8.75, 8.9]] },
-      { id: 'w-a1-airtel', from: 'bindA1', to: 'airtel', via: [[4.25, 2.75]] },
-      { id: 'w-a2-airtel', from: 'bindA2', to: 'airtel', via: [[7.75, 6.25]] },
-      { id: 'w-jio-jiosmsc', from: 'jio', to: 'jiosmsc', via: [[10.5, 8.75]] },
+      { id: 'w-console-conns', from: 'console', to: 'conns', via: [[-1, 4]] },
+      { id: 'w-conns-reload', from: 'conns', to: 'reload', via: [[1.75, 4]] },
+      { id: 'w-reload-router', from: 'reload', to: 'router', via: [[3.5, 2.25], [3.5, 6], [4.5, 6]], dash: true },
+      { id: 'w-send-routes', from: 'send', to: 'routes', via: [[1.5, 13]] },
+      { id: 'w-send-router', from: 'send', to: 'router', via: [[1.5, 8.5]] },
+      { id: 'w-router-a1', from: 'router', to: 'bindA1', via: [[4.5, 2.75]] },
+      { id: 'w-router-a2', from: 'router', to: 'bindA2', via: [[4.5, 8.9], [8.5, 8.9]] },
+      { id: 'w-router-jio', from: 'router', to: 'jio', via: [[4.5, 9.3], [11.25, 9.3]] },
+      { id: 'w-a1-airtel', from: 'bindA1', to: 'airtel', via: [[8.5, 2.75]] },
+      { id: 'w-a2-airtel', from: 'bindA2', to: 'airtel', via: [] },
+      { id: 'w-jio-jiosmsc', from: 'jio', to: 'jiosmsc', via: [[11.25, 6]] },
     ],
     lanes: [
-      { id: 'tokens', from: [5.4, 1], to: [9.4, 1], label: 'tokens: 1 s ÷ max_tps' },
-      { id: 'retries', from: [10.2, 0.6], to: [10.2, 3.8], label: 'backoff 250 ms → 4 s' },
+      { id: 'tokens', from: [9.5, 1], to: [11.25, -0.75], label: 'tokens: 1 s ÷ max_tps' },
+      { id: 'retries', from: [11.25, 2.75], to: [13, 1], label: 'backoff 250 ms → 4 s' },
     ],
   },
 
@@ -68,7 +69,7 @@ RELAY.lesson({
       stats: { reload: '–', tick: '–', wait: '–', result: '–' },
       flows: [{ path: ['send', 'router'], kind: 'msg', n: 2 }],
       pills: [
-        { at: 'send', text: 'checked and paid for', icon: 'check' },
+        { at: [-0.73, 8.92, 0], text: 'checked and paid for', icon: 'check' },
         { at: 'airtel', text: 'too fast: bind dropped', icon: 'x', warn: true },
       ],
       changed: [
@@ -131,7 +132,7 @@ RELAY.lesson({
       pills: [
         { at: 'reload', text: 'at boot, then every min', icon: 'clock' },
         { at: 'router', text: 'dial gives up after 10 s', icon: 'plug', small: true },
-        { at: 'console', text: 'bound, unbound or error', icon: 'eye' },
+        { at: [-3.05, 5.2, 0], text: 'bound, unbound or error', icon: 'eye' },
       ],
       changed: [
         { sign: '+', text: 'ReloadSMPPBinds hands the set to SMPPRouter.Sync' },
@@ -143,7 +144,7 @@ RELAY.lesson({
       refs: ['internal/api/connections.go::Server.ReloadSMPPBinds', 'internal/connector/smpp.go::SMPPRouter.Sync', 'internal/connector/smpp.go::SMPPConfig', 'internal/connector/smpp.go::smppDialTimeout=10 * time.Second', 'internal/store/connections.go::RecordConnectionHealth'] },
 
     { title: 'Round robin across a carrier’s binds', short: 'Round robin', tag: 'How it works',
-      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'console', 'conns', 'reload'],
+      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes'],
       focus: ['send', 'router', 'bindA1', 'bindA2', 'airtel'], hot: ['router'],
       flows: [
         { path: ['send', 'router', 'bindA1', 'airtel'], kind: 'msg', n: 2 },
@@ -151,7 +152,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'router', text: 'next bind in turn', icon: 'refresh' },
-        { at: 'bindA2', text: 'no health check', icon: 'x', warn: true },
+        { at: [6.09, 6.31, 0], text: 'no health check', icon: 'x', warn: true },
       ],
       changed: [
         { sign: '+', text: 'One atomic counter picks the next bind' },
@@ -163,13 +164,13 @@ RELAY.lesson({
       refs: ['internal/connector/smpp.go::SMPPRouter.Submit', 'internal/connector/smpp.go::SMPPRouter', 'internal/connector/smpp.go::SMPPBind.sendLater'] },
 
     { title: 'A token bucket inside every bind', short: 'Speed limit', tag: 'Key idea',
-      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'console', 'conns', 'reload', 'tokens'],
+      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'tokens'],
       focus: ['bindA1', 'airtel', 'tokens'], hot: ['bindA1'],
       stats: { tick: 'max(1 ms, 1 s ÷ TPS)' },
       flows: [{ path: ['bindA1', 'airtel'], kind: 'msg', n: 4 }],
       pills: [
         { at: 'bindA1', text: 'window: 10 in flight', icon: 'layers' },
-        { at: [7.4, 1, 0.4], text: '4,811 → 8,057 a second', icon: 'gauge', small: true },
+        { at: [9.65, -0.6, 0], text: '4,811 → 8,057 a second', icon: 'gauge', small: true },
       ],
       changed: [
         { sign: '+', text: 'A token for every submit_sm' },
@@ -182,7 +183,7 @@ RELAY.lesson({
       refs: ['internal/connector/smpp.go::tokenInterval', 'internal/connector/smpp.go::SMPPBind.issueTokens', 'internal/connector/smpp.go::SMPPBind.exchange'] },
 
     { title: 'Verify codes first, bulk still moves', short: 'Priority', tag: 'How it works',
-      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'console', 'conns', 'reload', 'tokens'],
+      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'tokens'],
       focus: ['router', 'bindA1', 'airtel', 'tokens'], hot: ['bindA1'],
       flows: [
         { path: ['router', 'bindA1', 'airtel'], kind: 'msg', n: 4, label: 'priority' },
@@ -203,13 +204,13 @@ RELAY.lesson({
       refs: ['internal/connector/smpp.go::SMPPBind.issueToken', 'internal/connector/smpp.go::bulkFloor=5', 'internal/connector/smpp.go::SMPPBind', 'internal/api/verify.go::Server.CreateVerification'] },
 
     { title: 'DLT ids ride on every submit_sm', short: 'DLT', tag: 'How it works',
-      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'console', 'conns', 'reload', 'tokens'],
+      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'tokens'],
       focus: ['bindA1', 'airtel'], hot: ['airtel'],
       flows: [{ path: ['bindA1', 'airtel'], kind: 'msg', n: 2, label: '0x1400 0x1401' }],
       pills: [
         { at: 'bindA1', text: 'GSM-7 or UCS-2 parts', icon: 'layers' },
         { at: 'airtel', text: 'TLV 0x1400 + 0x1401', icon: 'tag' },
-        { at: [8.6, 4.4, 0.3], text: '0x1402 only with a chain', icon: 'alert', warn: true, small: true },
+        { at: [11.38, 1.22, 0], text: '0x1402 only with a chain', icon: 'alert', warn: true, small: true },
       ],
       changed: [
         { sign: '+', text: 'smppParts splits exactly as billing counted' },
@@ -222,7 +223,7 @@ RELAY.lesson({
       refs: ['internal/connector/smpp.go::smppParts', 'internal/connector/smpp.go::TagDLTEntityID=0x1400', 'internal/connector/smpp.go::TagDLTTemplateID=0x1401', 'internal/connector/smpp.go::TagDLTChainHash=0x1402', 'internal/connector/smpp.go::DefaultSMPPProtocol', 'internal/connector/smpp.go::DLTChainHash', 'internal/platform/config/config.go::DLTTelemarketerChain'] },
 
     { title: 'The operator says “not now”', short: 'Throttled', tag: 'Case',
-      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'console', 'conns', 'reload', 'tokens', 'retries'],
+      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'tokens', 'retries'],
       focus: ['bindA1', 'airtel', 'retries'], hot: ['airtel'],
       stats: { wait: { v: '250 ms → 4 s', tone: 'bad' }, result: 'retry, up to 6 times' },
       flows: [
@@ -244,13 +245,13 @@ RELAY.lesson({
       refs: ['internal/connector/smpp.go::SMPPBind.exchangeThrottled', 'internal/connector/smpp.go::throttleBackoff=250 * time.Millisecond', 'internal/connector/smpp.go::throttleBackoffMax=4 * time.Second', 'internal/connector/smpp.go::throttleRetries=6', 'internal/connector/smpp.go::smppResponseTimeout=30 * time.Second'] },
 
     { title: 'Refused before the wire', short: 'Refusals', tag: 'Case',
-      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'console', 'conns', 'reload', 'tokens', 'retries'],
+      show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'tokens', 'retries'],
       focus: ['send', 'router', 'jio'], hot: ['router'],
       stats: { result: { v: 'NO_OPERATOR_BIND', tone: 'bad' } },
       flows: [{ path: ['send', 'router'], kind: 'fail', n: 2 }],
       pills: [
         { at: 'router', text: 'refused before the wire', icon: 'ban', warn: true },
-        { at: 'send', text: 'rejected at cost 0', icon: 'coin' },
+        { at: [-0.73, 8.92, 0], text: 'rejected at cost 0', icon: 'coin' },
         { at: 'jio', text: 'test key: sandbox only', icon: 'key', small: true },
       ],
       changed: [
@@ -287,10 +288,10 @@ RELAY.lesson({
 /* ------------------------------------------------------------------ */
 /* 2. RCS and falling back to SMS                                      */
 /*                                                                     */
-/*   left     Postgres [2.5,8] → ReloadRCS [2.5,5]; send [6,8]; WhatsApp/email fakes [2.5,11]     */
-/*   centre   RCSRouter [6,5] fans out to five vendor towers on the right: Airtel [3.5,1.5],       */
-/*            Vi [6.5,0.5], Jio [9.5,1.5], Trustsignal [10.5,4.5], Google [9.5,7.5]               */
-/*   front    Google → carrier webhook [9,11] → SMS binds [6,11] ← send (the fallback leg)       */
+/*   left     Postgres [-1,8] → ReloadRCS [-1,4] → RCSRouter [3,4]; Postgres → send [3,8]       */
+/*   back     five vendor towers in a staircase along gy = 0: Airtel [3,0], Vi [5.5,0],           */
+/*            Jio [8,0], Trustsignal [10.5,0], Google [13,0], fed by one trunk at gy = 2          */
+/*   front    send → SMS binds [8,8] ← carrier webhook [13,8] ← Google;  fakes [3,12]             */
 /* ------------------------------------------------------------------ */
 RELAY.lesson({
   id: 'rcs-fallback', chapter: 'carrier', order: 2, title: 'RCS and falling back to SMS', minutes: 8, level: 'Intermediate',
@@ -310,33 +311,33 @@ RELAY.lesson({
   scene: {
     label: 'RCS vendors, the RCS router and the SMS fallback',
     nodes: [
-      { id: 'pg', kind: 'db', at: [2.5, 8], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'routes, launches, accounts' },
-      { id: 'reload', kind: 'block', at: [2.5, 5], tone: 'blue', icon: 'refresh', label: 'ReloadRCS\nConnections', sub: 'every minute' },
-      { id: 'send', kind: 'block', at: [6, 8], tone: 'blue', icon: 'send', label: 'Send\npipeline', sub: 'rcsPath, chooseLeg' },
-      { id: 'rcsrouter', kind: 'block', at: [6, 5], tone: 'mint', icon: 'layers', label: 'RCSRouter', sub: 'gateway per vendor' },
-      { id: 'airtel', kind: 'tower', at: [3.5, 1.5], tone: 'orange', icon: 'antenna', label: 'Airtel IQ', sub: 'static token' },
-      { id: 'vi', kind: 'tower', at: [6.5, 0.5], tone: 'orange', icon: 'antenna', label: 'Vi RBM', sub: 'OAuth, cached' },
-      { id: 'jio', kind: 'tower', at: [9.5, 1.5], tone: 'orange', icon: 'antenna', label: 'Jio JBM', sub: 'token per assistant' },
-      { id: 'ts', kind: 'tower', at: [10.5, 4.5], tone: 'orange', icon: 'antenna', label: 'Trustsignal', sub: 'aggregator (Sigmo)' },
-      { id: 'google', kind: 'tower', at: [9.5, 7.5], tone: 'orange', icon: 'antenna', label: 'Google RBM', sub: 'service account' },
-      { id: 'hook', kind: 'block', at: [9, 11], tone: 'blue', icon: 'inbox', label: 'Carrier\nwebhook', sub: 'receipt → Settler' },
-      { id: 'smpp', kind: 'block', at: [6, 11], tone: 'mint', icon: 'plug', label: 'SMPP binds', sub: 'SMS fallback leg' },
-      { id: 'fakes', kind: 'block', at: [2.5, 11], tone: 'slate', icon: 'mail', label: 'WhatsApp,\nemail', sub: 'onboarding fakes', size: 1.6, height: 0.9 },
+      { id: 'pg', kind: 'db', at: [-1, 8], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'accounts, launches' },
+      { id: 'reload', kind: 'block', at: [-1, 4], tone: 'blue', icon: 'refresh', label: 'ReloadRCS\nConnections', sub: 'every minute' },
+      { id: 'send', kind: 'block', at: [3, 8], tone: 'blue', icon: 'send', label: 'Send\npipeline', sub: 'rcsPath, chooseLeg' },
+      { id: 'rcsrouter', kind: 'block', at: [3, 4], tone: 'mint', icon: 'layers', label: 'RCSRouter', sub: 'gateway per vendor' },
+      { id: 'airtel', kind: 'tower', at: [3, 0], tone: 'orange', icon: 'antenna', label: 'Airtel IQ', sub: 'static token' },
+      { id: 'vi', kind: 'tower', at: [5.5, 0], tone: 'orange', icon: 'antenna', label: 'Vi RBM', sub: 'OAuth, cached' },
+      { id: 'jio', kind: 'tower', at: [8, 0], tone: 'orange', icon: 'antenna', label: 'Jio JBM', sub: 'per assistant' },
+      { id: 'ts', kind: 'tower', at: [10.5, 0], tone: 'orange', icon: 'antenna', label: 'Trustsignal', sub: 'via Sigmo' },
+      { id: 'google', kind: 'tower', at: [13, 0], tone: 'orange', icon: 'antenna', label: 'Google RBM', sub: 'service acct' },
+      { id: 'hook', kind: 'block', at: [13, 8], tone: 'blue', icon: 'inbox', label: 'Carrier\nwebhook', sub: 'receipt → Settler' },
+      { id: 'smpp', kind: 'block', at: [8, 8], tone: 'mint', icon: 'plug', label: 'SMPP binds', sub: 'SMS fallback leg' },
+      { id: 'fakes', kind: 'block', at: [3, 12], tone: 'slate', icon: 'mail', label: 'WhatsApp,\nemail', sub: 'onboarding fakes', size: 1.6, height: 0.9 },
     ],
     wires: [
       { id: 'w-pg-reload', from: 'pg', to: 'reload', via: [] },
       { id: 'w-reload-router', from: 'reload', to: 'rcsrouter', via: [], dash: true },
       { id: 'w-pg-send', from: 'pg', to: 'send', via: [] },
       { id: 'w-send-router', from: 'send', to: 'rcsrouter', via: [] },
-      { id: 'w-router-airtel', from: 'rcsrouter', to: 'airtel', via: [[5.3, 5], [5.3, 1.5]] },
-      { id: 'w-router-vi', from: 'rcsrouter', to: 'vi', via: [[6.5, 5]] },
-      { id: 'w-router-jio', from: 'rcsrouter', to: 'jio', via: [[6, 4.3], [9.2, 4.3], [9.2, 1.5]] },
-      { id: 'w-router-ts', from: 'rcsrouter', to: 'ts', via: [[10.5, 5]] },
-      { id: 'w-router-google', from: 'rcsrouter', to: 'google', via: [[6, 5.7], [9.5, 5.7]] },
-      { id: 'w-google-hook', from: 'google', to: 'hook', via: [[9, 7.5]] },
+      { id: 'w-router-airtel', from: 'rcsrouter', to: 'airtel', via: [] },
+      { id: 'w-router-vi', from: 'rcsrouter', to: 'vi', via: [[3, 2], [5.5, 2]] },
+      { id: 'w-router-jio', from: 'rcsrouter', to: 'jio', via: [[3, 2], [8, 2]] },
+      { id: 'w-router-ts', from: 'rcsrouter', to: 'ts', via: [[3, 2], [10.5, 2]] },
+      { id: 'w-router-google', from: 'rcsrouter', to: 'google', via: [[3, 2], [13, 2]] },
+      { id: 'w-google-hook', from: 'google', to: 'hook', via: [] },
       { id: 'w-hook-smpp', from: 'hook', to: 'smpp', via: [] },
       { id: 'w-send-smpp', from: 'send', to: 'smpp', via: [] },
-      { id: 'w-send-fakes', from: 'send', to: 'fakes', via: [[5.3, 8], [5.3, 9.7], [2.5, 9.7]], dash: true },
+      { id: 'w-send-fakes', from: 'send', to: 'fakes', via: [], dash: true },
     ],
     lanes: [],
   },
@@ -388,9 +389,9 @@ RELAY.lesson({
       focus: ['pg', 'reload', 'rcsrouter'], hot: ['reload'],
       flows: [{ path: ['pg', 'reload', 'rcsrouter'], kind: 'ok', n: 2 }],
       pills: [
-        { at: 'rcsrouter', text: 'unchanged version kept', icon: 'check' },
+        { at: [0.74, 1.48, 0], text: 'unchanged version kept', icon: 'check' },
         { at: 'reload', text: 'every minute', icon: 'clock' },
-        { at: 'pg', text: 'rcs_connections rows', icon: 'database', small: true },
+        { at: [-3.3, 5.75, 0], text: 'rcs_connections rows', icon: 'database', small: true },
       ],
       changed: [
         { sign: '+', text: 'One gateway per active rcs_connections row' },
@@ -411,7 +412,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'send', text: 'first launched vendor', icon: 'check' },
-        { at: 'pg', text: 'route priority, launches', icon: 'list', small: true },
+        { at: [-3.3, 5.75, 0], text: 'route priority, launches', icon: 'list', small: true },
         { at: 'rcsrouter', text: 'NO_RCS_CONNECTION', icon: 'x', warn: true },
       ],
       changed: [
@@ -513,7 +514,7 @@ RELAY.lesson({
         { path: ['google', 'hook', 'smpp'], kind: 'dlr', n: 1, delay: 0.7 },
       ],
       pills: [
-        { at: 'rcsrouter', text: 'first launched vendor', icon: 'antenna' },
+        { at: [0.67, 1.54, 0], text: 'first launched vendor', icon: 'antenna' },
         { at: 'hook', text: 'undelivered → SMS, once', icon: 'route' },
       ],
       changed: [
@@ -529,11 +530,11 @@ RELAY.lesson({
 /* ------------------------------------------------------------------ */
 /* 3. Delivery receipts and settlement                                 */
 /*                                                                     */
-/*   back    inbound SMS [3.5,0.5]; RecentSends [7,0.5]; lane "webhook queue"                    */
-/*   main    operator tower [0.5,7.5] → SMPPBind [0.5,4] → receipt log [3.5,4] → Settler [7,4]   */
-/*           → webhooks + SSE [10.5,4]                                                           */
-/*   front   RCS vendor [0.5,10.5] → carrier webhook [3.5,7.5] → Settler;  ClickHouse [7,7.5],   */
-/*           Postgres [10.5,7.5]; lane "waiting"                                                 */
+/*   back    inbound SMS [3,-1]; RecentSends [7.5,-1]; lane "webhook queue" above Webhook + SSE  */
+/*   main    operator tower [-1,8] → SMPPBind [-1,3.5] → receipt log [3,3.5] → Settler [7.5,3.5]  */
+/*           → webhooks + SSE [12,3.5]                                                           */
+/*   front   RCS vendor [-1,12] → carrier webhook [3,8] → Settler;  ClickHouse [7.5,8],           */
+/*           Postgres [12,8]; lane "waiting" in front of ClickHouse                              */
 /* ------------------------------------------------------------------ */
 RELAY.lesson({
   id: 'receipts-settlement', chapter: 'carrier', order: 3, title: 'Delivery receipts and settlement', minutes: 11, level: 'Advanced',
@@ -554,33 +555,33 @@ RELAY.lesson({
   scene: {
     label: 'Receipts from the bind and the RCS webhook through the settler',
     nodes: [
-      { id: 'carrier', kind: 'tower', at: [0.5, 7.5], tone: 'orange', icon: 'antenna', label: 'Operator SMSC', sub: 'sends deliver_sm' },
-      { id: 'bind', kind: 'block', at: [0.5, 4], tone: 'mint', icon: 'plug', label: 'SMPPBind', sub: 'parses receipts' },
-      { id: 'inbound', kind: 'block', at: [3.5, 0.5], tone: 'slate', icon: 'message', label: 'Inbound SMS', sub: 'a person replying', size: 1.6, height: 0.8 },
-      { id: 'rlog', kind: 'disk', at: [3.5, 4], tone: 'sand', icon: 'disk', label: 'Receipt log', sub: 'fsync, then ack' },
-      { id: 'settler', kind: 'block', at: [7, 4], tone: 'blue', icon: 'cpu', label: 'Settler', sub: 'one goroutine' },
-      { id: 'recent', kind: 'block', at: [7, 0.5], tone: 'green', icon: 'bolt', label: 'RecentSends', sub: 'last 100,000 sends', size: 1.6, height: 0.8 },
-      { id: 'out', kind: 'block', at: [10.5, 4], tone: 'blue', icon: 'send', label: 'Webhook + SSE', sub: 'in-memory queue' },
-      { id: 'ch', kind: 'db', at: [7, 7.5], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'message_refs, rows' },
-      { id: 'pg', kind: 'db', at: [10.5, 7.5], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'refund rows' },
-      { id: 'rcshook', kind: 'block', at: [3.5, 7.5], tone: 'blue', icon: 'inbox', label: 'Carrier\nwebhook', sub: 'not kept on disk' },
-      { id: 'rcsv', kind: 'tower', at: [0.5, 10.5], tone: 'orange', icon: 'antenna', label: 'RCS vendor', sub: 'POSTs events' },
+      { id: 'carrier', kind: 'tower', at: [-1, 8], tone: 'orange', icon: 'antenna', label: 'Operator SMSC', sub: 'sends deliver_sm' },
+      { id: 'bind', kind: 'block', at: [-1, 3.5], tone: 'mint', icon: 'plug', label: 'SMPPBind', sub: 'parses receipts' },
+      { id: 'inbound', kind: 'block', at: [3, -1], tone: 'slate', icon: 'message', label: 'Inbound SMS', sub: 'a person replying', size: 1.6, height: 0.8 },
+      { id: 'rlog', kind: 'disk', at: [3, 3.5], tone: 'sand', icon: 'disk', label: 'Receipt log', sub: 'fsync, then ack' },
+      { id: 'settler', kind: 'block', at: [7.5, 3.5], tone: 'blue', icon: 'cpu', label: 'Settler', sub: 'one goroutine' },
+      { id: 'recent', kind: 'block', at: [7.5, -1], tone: 'green', icon: 'bolt', label: 'RecentSends', sub: 'last 100,000 sends', size: 1.6, height: 0.8 },
+      { id: 'out', kind: 'block', at: [12, 3.5], tone: 'blue', icon: 'send', label: 'Webhook + SSE', sub: 'in-memory queue' },
+      { id: 'ch', kind: 'db', at: [7.5, 8], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'message_refs, rows' },
+      { id: 'pg', kind: 'db', at: [12, 8], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'refund rows' },
+      { id: 'rcshook', kind: 'block', at: [3, 8], tone: 'blue', icon: 'inbox', label: 'Carrier\nwebhook', sub: 'not kept on disk' },
+      { id: 'rcsv', kind: 'tower', at: [-1, 12], tone: 'orange', icon: 'antenna', label: 'RCS vendor', sub: 'POSTs events' },
     ],
     wires: [
       { id: 'w-carrier-bind', from: 'carrier', to: 'bind', via: [] },
-      { id: 'w-bind-inbound', from: 'bind', to: 'inbound', via: [[0.5, 0.5]], dash: true },
+      { id: 'w-bind-inbound', from: 'bind', to: 'inbound', via: [[-1, -1]], dash: true },
       { id: 'w-bind-rlog', from: 'bind', to: 'rlog', via: [] },
       { id: 'w-rlog-settler', from: 'rlog', to: 'settler', via: [] },
       { id: 'w-settler-recent', from: 'settler', to: 'recent', via: [] },
       { id: 'w-settler-out', from: 'settler', to: 'out', via: [] },
       { id: 'w-settler-ch', from: 'settler', to: 'ch', via: [] },
-      { id: 'w-settler-pg', from: 'settler', to: 'pg', via: [[7, 4.6], [8.4, 4.6], [8.4, 7.5]] },
-      { id: 'w-rcsv-rcshook', from: 'rcsv', to: 'rcshook', via: [[3.5, 10.5]] },
-      { id: 'w-rcshook-settler', from: 'rcshook', to: 'settler', via: [[3.5, 6], [6.5, 6], [6.5, 4]] },
+      { id: 'w-settler-pg', from: 'settler', to: 'pg', via: [[9.75, 3.5], [9.75, 5.75], [12, 5.75]] },
+      { id: 'w-rcsv-rcshook', from: 'rcsv', to: 'rcshook', via: [[3, 12]] },
+      { id: 'w-rcshook-settler', from: 'rcshook', to: 'settler', via: [[5.25, 8], [5.25, 3.5]] },
     ],
     lanes: [
-      { id: 'webhooks', from: [8.7, 1.8], to: [11, 1.8], label: 'webhook queue' },
-      { id: 'waiting', from: [4.5, 9.6], to: [8.6, 9.6], label: 'waiting: up to 300,000' },
+      { id: 'webhooks', from: [8.6, 1.6], to: [10.6, -0.4], label: 'webhook queue' },
+      { id: 'waiting', from: [4.5, 11.5], to: [9, 11.5], label: 'waiting: up to 300,000' },
     ],
   },
 
@@ -635,7 +636,7 @@ RELAY.lesson({
         { path: ['rlog', 'bind', 'carrier'], kind: 'ok', n: 1, once: true, delay: 2.4, label: 'deliver_sm_resp' },
       ],
       pills: [
-        { at: 'rlog', text: 'fsync first, then ack', icon: 'disk' },
+        { at: [1.26, 1.55, 0], text: 'fsync first, then ack', icon: 'disk' },
         { at: 'carrier', text: '60,577 receipts lost', icon: 'x', warn: true },
         { at: 'bind', text: 'raw text kept on disk', icon: 'eye', small: true },
       ],
@@ -763,7 +764,7 @@ RELAY.lesson({
       pills: [
         { at: 'settler', text: 'held, not dropped', icon: 'hourglass' },
         { at: 'ch', text: 'no ref yet', icon: 'search', warn: true },
-        { at: [6.6, 9.6, 0.3], text: '33% once lost this way', icon: 'alert', small: true },
+        { at: [5.94, 9.63, 0], text: '33% once lost this way', icon: 'alert', small: true },
       ],
       changed: [
         { sign: '+', text: 'No match: tried every second for 2 minutes' },
@@ -802,7 +803,7 @@ RELAY.lesson({
         { path: ['settler', 'out'], kind: 'ok', n: 1, delay: 1.9 },
       ],
       pills: [
-        { at: 'rlog', text: 'on disk before the ack', icon: 'disk' },
+        { at: [1.26, 1.55, 0], text: 'on disk before the ack', icon: 'disk' },
         { at: 'settler', text: 'replays are harmless', icon: 'check' },
         { at: 'pg', text: 'refunds before rows', icon: 'wallet', small: true },
       ],
@@ -819,9 +820,10 @@ RELAY.lesson({
 /* ------------------------------------------------------------------ */
 /* 4. Message states                                                   */
 /*                                                                     */
-/*   back    rejected [2,1] (ours, before submission), carrier_rejected [6.5,0.5], delivered [9.5,0.5] */
-/*   main    queued [0.5,4] → submitting [3.5,4] → submitted [6.5,4] → accepted [9.5,4]            */
-/*   front   expired [6.5,7.5], undelivered [9.5,7.5] → wallet [8,10.5]; lane "validity window"    */
+/*   back    rejected [-1,1] (ours, before submission), carrier_rejected [6,1]                    */
+/*   main    queued [-1,5] → submitting [2.5,5] → submitted [6,5] → accepted [9.5,5] → delivered  */
+/*           [13,5], one straight row along gx                                                    */
+/*   front   expired [6,9], undelivered [9.5,9] → wallet [9.5,12.5]; lane "validity window"      */
 /*   Every wire is one move legalTransitions allows; the two into the wallet are refunds.          */
 /* ------------------------------------------------------------------ */
 RELAY.lesson({
@@ -842,34 +844,34 @@ RELAY.lesson({
   scene: {
     label: 'The message state machine',
     nodes: [
-      { id: 'queued', kind: 'block', at: [0.5, 4], tone: 'blue', icon: 'inbox', label: 'queued', sub: 'held, recorded', size: 1.8 },
-      { id: 'submitting', kind: 'block', at: [3.5, 4], tone: 'slate', icon: 'hourglass', label: 'submitting', sub: 'never written today', size: 1.8 },
-      { id: 'submitted', kind: 'block', at: [6.5, 4], tone: 'blue', icon: 'send', label: 'submitted', sub: 'on the wire', size: 1.8 },
-      { id: 'accepted', kind: 'block', at: [9.5, 4], tone: 'mint', icon: 'antenna', label: 'accepted', sub: 'operator took it', size: 1.8 },
-      { id: 'delivered', kind: 'block', at: [9.5, 0.5], tone: 'green', icon: 'check', label: 'delivered', sub: 'handset confirmed', size: 1.8 },
-      { id: 'rejected', kind: 'block', at: [2, 1], tone: 'sand', icon: 'ban', label: 'rejected', sub: 'we said no', size: 1.8 },
-      { id: 'carrier_rejected', kind: 'block', at: [6.5, 0.5], tone: 'orange', icon: 'x', label: 'carrier_\nrejected', sub: 'refused at gateway', size: 1.8 },
-      { id: 'expired', kind: 'block', at: [6.5, 7.5], tone: 'slate', icon: 'clock', label: 'expired', sub: 'no receipt in time', size: 1.8 },
-      { id: 'undelivered', kind: 'block', at: [9.5, 7.5], tone: 'rose', icon: 'alert', label: 'undelivered', sub: 'receipt: failed', size: 1.8 },
-      { id: 'wallet', kind: 'db', at: [8, 10.5], tone: 'violet', icon: 'wallet', label: 'Wallet', sub: 'holds, charges, refunds' },
+      { id: 'queued', kind: 'block', at: [-1, 5], tone: 'blue', icon: 'inbox', label: 'queued', sub: 'held, recorded', size: 1.8 },
+      { id: 'submitting', kind: 'block', at: [2.5, 5], tone: 'slate', icon: 'hourglass', label: 'submitting', sub: 'never written today', size: 1.8 },
+      { id: 'submitted', kind: 'block', at: [6, 5], tone: 'blue', icon: 'send', label: 'submitted', sub: 'on the wire', size: 1.8 },
+      { id: 'accepted', kind: 'block', at: [9.5, 5], tone: 'mint', icon: 'antenna', label: 'accepted', sub: 'operator took it', size: 1.8 },
+      { id: 'delivered', kind: 'block', at: [13, 5], tone: 'green', icon: 'check', label: 'delivered', sub: 'handset confirmed', size: 1.8 },
+      { id: 'rejected', kind: 'block', at: [-1, 1], tone: 'sand', icon: 'ban', label: 'rejected', sub: 'we said no', size: 1.8 },
+      { id: 'carrier_rejected', kind: 'block', at: [6, 1], tone: 'orange', icon: 'x', label: 'carrier_\nrejected', sub: 'refused at gateway', size: 1.8 },
+      { id: 'expired', kind: 'block', at: [6, 9], tone: 'slate', icon: 'clock', label: 'expired', sub: 'no receipt in time', size: 1.8 },
+      { id: 'undelivered', kind: 'block', at: [9.5, 9], tone: 'rose', icon: 'alert', label: 'undelivered', sub: 'receipt: failed', size: 1.8 },
+      { id: 'wallet', kind: 'db', at: [9.5, 12.5], tone: 'violet', icon: 'wallet', label: 'Wallet', sub: 'holds, charges, refunds' },
     ],
     wires: [
       { id: 'w-q-sg', from: 'queued', to: 'submitting', via: [] },
       { id: 'w-sg-sd', from: 'submitting', to: 'submitted', via: [] },
       { id: 'w-sd-a', from: 'submitted', to: 'accepted', via: [] },
       { id: 'w-a-d', from: 'accepted', to: 'delivered', via: [] },
-      { id: 'w-q-r', from: 'queued', to: 'rejected', via: [[0.5, 1]] },
-      { id: 'w-sg-r', from: 'submitting', to: 'rejected', via: [[3.5, 1]] },
+      { id: 'w-q-r', from: 'queued', to: 'rejected', via: [] },
+      { id: 'w-sg-r', from: 'submitting', to: 'rejected', via: [[2.5, 1]] },
       { id: 'w-sd-cr', from: 'submitted', to: 'carrier_rejected', via: [] },
-      { id: 'w-q-e', from: 'queued', to: 'expired', via: [[0.5, 7.5]] },
+      { id: 'w-q-e', from: 'queued', to: 'expired', via: [[-1, 9]] },
       { id: 'w-sd-e', from: 'submitted', to: 'expired', via: [] },
-      { id: 'w-a-e', from: 'accepted', to: 'expired', via: [[9.5, 4.8], [8, 4.8], [8, 7.5]] },
+      { id: 'w-a-e', from: 'accepted', to: 'expired', via: [[9.5, 6.5], [6, 6.5]] },
       { id: 'w-a-u', from: 'accepted', to: 'undelivered', via: [] },
-      { id: 'w-u-w', from: 'undelivered', to: 'wallet', via: [[9.5, 10.5]], dash: true },
-      { id: 'w-e-w', from: 'expired', to: 'wallet', via: [[6.5, 10.5]], dash: true },
+      { id: 'w-u-w', from: 'undelivered', to: 'wallet', via: [], dash: true },
+      { id: 'w-e-w', from: 'expired', to: 'wallet', via: [[6, 12.5]], dash: true },
     ],
     lanes: [
-      { id: 'validity', from: [1, 9.4], to: [5, 9.4], label: 'validity window' },
+      { id: 'validity', from: [0, 10.5], to: [4, 10.5], label: 'validity window' },
     ],
   },
 
@@ -896,7 +898,7 @@ RELAY.lesson({
       focus: [],
       stats: { state: '9 states' },
       pills: [
-        { at: 'submitting', text: 'every wire: a legal move', icon: 'route' },
+        { at: [3.2, 6.76, 0], text: 'every wire: a legal move', icon: 'route' },
         { at: 'queued', text: 'late submit: off-table', icon: 'alert', warn: true, small: true },
       ],
       changed: [
@@ -1015,7 +1017,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'queued', text: 'process died here', icon: 'alert', warn: true },
-        { at: 'expired', text: 'never said anything', icon: 'clock' },
+        { at: [3.59, 6.61, 0], text: 'never said anything', icon: 'clock' },
       ],
       changed: [
         { sign: '+', text: 'The reconciler expires a stranded queued row' },
@@ -1030,7 +1032,7 @@ RELAY.lesson({
       show: ['queued', 'submitting', 'submitted', 'accepted', 'delivered', 'rejected', 'carrier_rejected', 'expired', 'undelivered', 'wallet', 'validity'],
       focus: ['undelivered', 'carrier_rejected', 'rejected', 'expired'], hot: ['undelivered'],
       pills: [
-        { at: 'undelivered', text: 'UNDELIV:001: unreachable', icon: 'phone' },
+        { at: [11.29, 9.53, 0], text: 'UNDELIV:001: unreachable', icon: 'phone' },
         { at: 'carrier_rejected', text: 'INVALID_SENDER: rejected', icon: 'x' },
         { at: 'expired', text: 'DND_BLOCKED: blocked', icon: 'ban', small: true },
       ],
@@ -1067,10 +1069,10 @@ RELAY.lesson({
 /* ------------------------------------------------------------------ */
 /* 5. When no receipt comes                                            */
 /*                                                                     */
-/*   back    Reconciler [1.5,1.5] → ClickHouse [5,1.5]; lane "48–54 h band"                     */
-/*   main    sandbox [1.5,8.5] → drainer [1.5,5] → Settler [5,5] → Postgres [7,8]                  */
-/*   right   operator tower [10.5,1] → SMPP bind [10.5,4.5] → ApplyLateSubmit [10.5,8] → Postgres */
-/*           lane "listens 48 h"                                                                  */
+/*   back    Reconciler [-0.5,3] → ClickHouse [3.5,3] → Settler [7.5,3]; lane "48–54 h band"      */
+/*           sandbox [3.5,-1] → drainer [7.5,-1] → Settler                                       */
+/*   front   operator tower [-0.5,11] → SMPP bind [3.5,11] → ApplyLateSubmit [3.5,7] → Postgres   */
+/*           [7.5,7] ← Settler; lane "listens 48 h" in front of the bind                          */
 /* ------------------------------------------------------------------ */
 RELAY.lesson({
   id: 'no-receipt', chapter: 'carrier', order: 5, title: 'When no receipt comes', minutes: 7, level: 'Intermediate',
@@ -1090,20 +1092,20 @@ RELAY.lesson({
   scene: {
     label: 'Reconciler, late submits and the sandbox',
     nodes: [
-      { id: 'reconciler', kind: 'block', at: [1.5, 1.5], tone: 'blue', icon: 'refresh', label: 'Reconciler', sub: 'every 15 min' },
-      { id: 'ch', kind: 'db', at: [5, 1.5], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'FindStaleMessages' },
-      { id: 'bind', kind: 'block', at: [10.5, 4.5], tone: 'mint', icon: 'plug', label: 'SMPP bind', sub: 'pending, in memory' },
-      { id: 'carrier', kind: 'tower', at: [10.5, 1], tone: 'orange', icon: 'antenna', label: 'Operator SMSC', sub: 'answers late' },
-      { id: 'drainer', kind: 'block', at: [1.5, 5], tone: 'slate', icon: 'refresh', label: 'Sandbox\ndrainer', sub: 'every 2 s', size: 1.6, height: 0.9 },
-      { id: 'settle', kind: 'block', at: [5, 5], tone: 'blue', icon: 'cpu', label: 'Settler', sub: 'refund + new row' },
-      { id: 'late', kind: 'block', at: [10.5, 8], tone: 'blue', icon: 'hourglass', label: 'ApplyLate\nSubmit', sub: 'writes its own rows' },
-      { id: 'sandbox', kind: 'block', at: [1.5, 8.5], tone: 'slate', icon: 'box', label: 'Sandbox', sub: 'test-key sends' },
-      { id: 'pg', kind: 'db', at: [7, 8], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'wallet_ledger' },
+      { id: 'reconciler', kind: 'block', at: [-0.5, 3], tone: 'blue', icon: 'refresh', label: 'Reconciler', sub: 'every 15 min' },
+      { id: 'ch', kind: 'db', at: [3.5, 3], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'FindStaleMessages' },
+      { id: 'bind', kind: 'block', at: [3.5, 11], tone: 'mint', icon: 'plug', label: 'SMPP bind', sub: 'pending, in memory' },
+      { id: 'carrier', kind: 'tower', at: [-0.5, 11], tone: 'orange', icon: 'antenna', label: 'Operator SMSC', sub: 'answers late' },
+      { id: 'drainer', kind: 'block', at: [7.5, -1], tone: 'slate', icon: 'refresh', label: 'Sandbox\ndrainer', sub: 'every 2 s', size: 1.6, height: 0.9 },
+      { id: 'settle', kind: 'block', at: [7.5, 3], tone: 'blue', icon: 'cpu', label: 'Settler', sub: 'refund + new row' },
+      { id: 'late', kind: 'block', at: [3.5, 7], tone: 'blue', icon: 'hourglass', label: 'ApplyLate\nSubmit', sub: 'writes its own rows' },
+      { id: 'sandbox', kind: 'block', at: [3.5, -1], tone: 'slate', icon: 'box', label: 'Sandbox', sub: 'test-key sends' },
+      { id: 'pg', kind: 'db', at: [7.5, 7], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'wallet_ledger' },
     ],
     wires: [
       { id: 'w-reconciler-ch', from: 'reconciler', to: 'ch', via: [] },
       { id: 'w-ch-settle', from: 'ch', to: 'settle', via: [] },
-      { id: 'w-settle-pg', from: 'settle', to: 'pg', via: [[5, 8]] },
+      { id: 'w-settle-pg', from: 'settle', to: 'pg', via: [] },
       { id: 'w-carrier-bind', from: 'carrier', to: 'bind', via: [] },
       { id: 'w-bind-late', from: 'bind', to: 'late', via: [] },
       { id: 'w-late-pg', from: 'late', to: 'pg', via: [] },
@@ -1111,8 +1113,8 @@ RELAY.lesson({
       { id: 'w-drainer-settle', from: 'drainer', to: 'settle', via: [] },
     ],
     lanes: [
-      { id: 'band', from: [1, 3.2], to: [3.8, 3.2], label: '48–54 h band' },
-      { id: 'pending', from: [8.8, 2.4], to: [8.8, 5.6], label: 'listens 48 h' },
+      { id: 'band', from: [-0.1, 1.3], to: [1.75, -0.55], label: '48–54 h band' },
+      { id: 'pending', from: [2, 13], to: [6, 13], label: 'listens 48 h' },
     ],
   },
 
@@ -1140,7 +1142,7 @@ RELAY.lesson({
       pills: [
         { at: 'ch', text: 'created 48–54 h ago', icon: 'clock' },
         { at: 'reconciler', text: 'oldest first, ≤ 50,000', icon: 'list' },
-        { at: [2.4, 3.2, 0.2], text: 'missed band: held', icon: 'alert', warn: true, small: true },
+        { at: [-0.07, -0.52, 0], text: 'missed band: held', icon: 'alert', warn: true, small: true },
       ],
       changed: [
         { sign: '+', text: 'Queued, submitted or accepted, 48–54 h old' },
@@ -1241,7 +1243,7 @@ RELAY.lesson({
       pills: [
         { at: 'sandbox', text: 'sandbox mode only', icon: 'box' },
         { at: 'drainer', text: '…003: never reports', icon: 'clock', small: true },
-        { at: 'settle', text: '…001: ABSENT_SUBSCRIBER', icon: 'x' },
+        { at: [9.22, 3.98, 0], text: '…001: ABSENT_SUBSCRIBER', icon: 'x' },
       ],
       changed: [
         { sign: '+', text: 'The last three digits pick the outcome' },

@@ -4,14 +4,14 @@
    Screen x grows with gx - gy, screen y with gx + gy: [0, 11] is the far left, [11, 0] the
    far right, [0, 0] the top and [11, 11] the bottom. */
 
-/* Relay at a glance: the whole system on one floor.
+/* Relay at a glance: the whole system on one floor, laid out on a 4-tile grid.
 
-     left        operators [0.5,5.5] → nginx [3.5,5.5] → control-api [7,5.5]      right
-                 customers [2,9.5] ↗                    ↗ disk [4.6,1.2] (behind)
-                                       carrier mast [7.8,1] → phone [10.8,1] ← RCS vendor [10.8,4]
-     front row   Postgres [5,10.2]   ClickHouse [7.8,8.8]   Redis [10.4,7.2]
+     in         customers [-0.5,6] → nginx [3.5,6] → control-api [8,6]; operators [3.5,1.5] drop into nginx
+     out        control-api → carrier mast [8,2] → phone [12,2] ← RCS vendor [12,6] ← control-api
+     front row  Postgres [1.5,11.5]  ClickHouse [6,11.5]  Redis [10,11.5]  Disk [13.3,11.5]
 
-   Every wire leaves control-api from inside its footprint, so no two run side by side. */
+   The four stores hang off one bus that leaves control-api straight down (gx 8) and runs along
+   the front (gy 13.3), so no wire passes behind a store and every callout keeps a clear spot. */
 RELAY.lesson({
   id: 'at-a-glance', chapter: 'start', order: 1, title: 'Relay at a glance', minutes: 6, level: 'Beginner',
   summary: 'What Relay is for, the pieces it is made of, and which job each piece does.',
@@ -30,30 +30,30 @@ RELAY.lesson({
   scene: {
     label: 'Relay components',
     nodes: [
-      { id: 'customer', kind: 'crowd', at: [2, 9.5], tone: 'mint', count: 12, label: 'Customers', sub: 'dashboard or API' },
-      { id: 'operator', kind: 'block', at: [0.5, 5.5], tone: 'slate', icon: 'user', label: 'Operators', sub: 'platform staff', size: 1.6, height: 0.9 },
-      { id: 'nginx', kind: 'block', at: [3.5, 5.5], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
-      { id: 'api', kind: 'block', at: [7, 5.5], tone: 'blue', icon: 'cpu', label: 'control-api', sub: 'one Go process', size: 2.4, height: 1.4 },
-      { id: 'disk', kind: 'disk', at: [4.6, 1.2], tone: 'sand', icon: 'disk', label: 'Disk', sub: 'journals' },
-      { id: 'carrier', kind: 'tower', at: [7.8, 1], tone: 'orange', icon: 'antenna', label: 'Carrier\nSMSC', sub: 'SMPP binds' },
-      { id: 'handset', kind: 'phone', at: [10.8, 1], tone: 'mint', label: 'Phone', sub: 'handset' },
-      { id: 'rcsvendor', kind: 'block', at: [10.8, 4], tone: 'orange', icon: 'cloud', label: 'RCS vendor', sub: 'vendor APIs', size: 1.8 },
-      { id: 'pg', kind: 'db', at: [5, 10.2], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'money, config' },
-      { id: 'ch', kind: 'db', at: [7.8, 8.8], tone: 'orange', icon: 'layers', label: 'ClickHouse', sub: 'messages' },
-      { id: 'redis', kind: 'db', at: [10.4, 7.2], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'limits, bans' },
+      { id: 'customer', kind: 'crowd', at: [-0.5, 6], tone: 'mint', count: 12, label: 'Customers', sub: 'dashboard or API' },
+      { id: 'operator', kind: 'block', at: [3.5, 1.5], tone: 'slate', icon: 'user', label: 'Operators', sub: 'platform staff', size: 1.6, height: 0.9 },
+      { id: 'nginx', kind: 'block', at: [3.5, 6], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS, :443' },
+      { id: 'api', kind: 'block', at: [8, 6], tone: 'blue', icon: 'cpu', label: 'control-api', sub: 'one Go process', size: 2.4, height: 1.4 },
+      { id: 'carrier', kind: 'tower', at: [8, 2], tone: 'orange', icon: 'antenna', label: 'Carrier\nSMSC', sub: 'SMPP binds' },
+      { id: 'handset', kind: 'phone', at: [12, 2], tone: 'mint', label: 'Phone', sub: 'handset' },
+      { id: 'rcsvendor', kind: 'block', at: [12, 6], tone: 'orange', icon: 'cloud', label: 'RCS vendor', sub: 'vendor APIs', size: 1.8 },
+      { id: 'pg', kind: 'db', at: [1.5, 11.5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'money, config' },
+      { id: 'ch', kind: 'db', at: [6, 11.5], tone: 'orange', icon: 'layers', label: 'ClickHouse', sub: 'messages' },
+      { id: 'redis', kind: 'db', at: [10, 11.5], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'limits, bans' },
+      { id: 'disk', kind: 'disk', at: [13.3, 11.5], tone: 'sand', icon: 'disk', label: 'Disk', sub: 'journals' },
     ],
     wires: [
-      { id: 'w-customer-nginx', from: 'customer', to: 'nginx', via: [[3, 9.5], [3, 5.5]] },
+      { id: 'w-customer-nginx', from: 'customer', to: 'nginx', via: [] },
       { id: 'w-operator-nginx', from: 'operator', to: 'nginx', via: [] },
       { id: 'w-nginx-api', from: 'nginx', to: 'api', via: [] },
-      { id: 'w-api-disk', from: 'api', to: 'disk', via: [[6.5, 5.5], [6.5, 1.2]] },
-      { id: 'w-api-carrier', from: 'api', to: 'carrier', via: [[7.8, 5.5]] },
-      { id: 'w-api-rcs', from: 'api', to: 'rcsvendor', via: [[7, 4.6], [10.8, 4.6]] },
+      { id: 'w-api-carrier', from: 'api', to: 'carrier', via: [] },
+      { id: 'w-api-rcs', from: 'api', to: 'rcsvendor', via: [] },
       { id: 'w-carrier-handset', from: 'carrier', to: 'handset', via: [], dash: true },
       { id: 'w-rcs-handset', from: 'rcsvendor', to: 'handset', via: [], dash: true },
-      { id: 'w-api-pg', from: 'api', to: 'pg', via: [[6.2, 5.5], [6.2, 10.2]] },
-      { id: 'w-api-ch', from: 'api', to: 'ch', via: [[7.8, 5.5]] },
-      { id: 'w-api-redis', from: 'api', to: 'redis', via: [[7, 6.2], [10.4, 6.2]], dash: true },
+      { id: 'w-api-pg', from: 'api', to: 'pg', via: [[8, 13.3], [1.5, 13.3]] },
+      { id: 'w-api-ch', from: 'api', to: 'ch', via: [[8, 13.3], [6, 13.3]] },
+      { id: 'w-api-redis', from: 'api', to: 'redis', via: [[8, 13.3], [10, 13.3]], dash: true },
+      { id: 'w-api-disk', from: 'api', to: 'disk', via: [[8, 13.3], [13.3, 13.3]] },
     ],
     lanes: [],
   },
@@ -184,7 +184,7 @@ RELAY.lesson({
       refs: ['internal/sending/service.go::Service.Send', 'internal/sending/send_journal.go::SendJournal'] },
 
     { title: 'Proof comes back as a receipt', short: 'Receipts', tag: 'How it works',
-      show: ['customer', 'operator', 'nginx', 'api', 'carrier', 'rcsvendor', 'handset', 'pg', 'ch', 'redis', 'disk'],
+      show: ['customer', 'nginx', 'api', 'carrier', 'rcsvendor', 'handset', 'pg', 'ch', 'redis', 'disk'],
       focus: ['handset', 'carrier', 'api', 'ch', 'pg', 'disk'], hot: ['api'],
       flows: [
         { path: ['handset', 'carrier', 'api'], kind: 'dlr', n: 3 },
@@ -208,16 +208,16 @@ RELAY.lesson({
   ],
 });
 
-/* A customer's first message: two lines of records, read like two lines of text.
+/* A customer's first message: two lines of records, read like two lines of text, 4 tiles apart.
 
-     operators' desk [5.5,1], 10 tiles long, dashed drops to the four records it decides
-     line 1   customer [1,10] → account [1,7] → DLT entity [1,4] → sender [4,4] → template [7,4] → wallet [10,4]
-     lane     "about ten things, in order" [2.6..8.4, 7], between the lines
-     line 2   customer [1,10] → API key [4,10] → first send [7,10] → phone [10,10] → report [10,7]
+     operators' desk [6,0.5], 13 tiles long, dashed drops to the four records it decides
+     line 1   customer [0,12.5] → account [0,8.5] → DLT entity [0,4.5] → sender [4,4.5] → template [8,4.5] → wallet [12,4.5]
+     lane     "about ten things, in order" [2.4..9.6, 8.5], between the lines
+     line 2   customer [0,12.5] → API key [4,12.5] → first send [8,12.5] → phone [12,12.5] → report [12,8.5]
 
    The scene builds up record by record; step 1 shows the whole map first. */
 RELAY.lesson({
-  id: 'first-message', chapter: 'start', order: 2, title: 'A customer’s first message', minutes: 9, level: 'Beginner',
+  id: 'first-message', chapter: 'onboarding', order: 2, title: 'A customer’s first message', minutes: 9, level: 'Beginner',
   summary: 'Everything that has to exist before one SMS can legally leave for an Indian phone, in the order a new customer builds it.',
   learn: [
     { text: 'What signing up creates, and what it does not unlock', at: 1 },
@@ -235,17 +235,17 @@ RELAY.lesson({
   scene: {
     label: 'Onboarding: from signup to the first delivered message',
     nodes: [
-      { id: 'customer', kind: 'crowd', at: [1, 10], tone: 'mint', count: 4, size: [2, 2], label: 'Customer', sub: 'owner, dashboard' },
-      { id: 'operator', kind: 'crowd', at: [5.5, 1], tone: 'slate', count: 7, size: [10, 1.6], label: 'Operators', sub: 'approve and fund' },
-      { id: 'acct', kind: 'block', at: [1, 7], tone: 'sand', icon: 'building', label: 'Account', sub: 'tenant + owner', size: 1.8, height: 0.9 },
-      { id: 'dlt', kind: 'block', at: [1, 4], tone: 'violet', icon: 'shield', label: 'DLT entity', sub: 'PE, then TM', size: 1.8, height: 0.9 },
-      { id: 'senderid', kind: 'block', at: [4, 4], tone: 'violet', icon: 'tag', label: 'Sender ID', sub: 'six-char header', size: 1.8, height: 0.9 },
-      { id: 'tmpl', kind: 'block', at: [7, 4], tone: 'violet', icon: 'list', label: 'Template', sub: 'DLT template', size: 1.8, height: 0.9 },
-      { id: 'wallet', kind: 'block', at: [10, 4], tone: 'green', icon: 'wallet', label: 'Wallet', sub: 'credited', size: 1.8, height: 0.9 },
-      { id: 'key', kind: 'block', at: [4, 10], tone: 'green', icon: 'key', label: 'API key', sub: 'sk_live_, sk_test_', size: 1.8, height: 0.9 },
-      { id: 'send', kind: 'block', at: [7, 10], tone: 'blue', icon: 'send', label: 'First send', sub: 'POST /v1/messages' },
-      { id: 'handset', kind: 'phone', at: [10, 10], tone: 'mint', label: 'Phone', sub: 'India' },
-      { id: 'report', kind: 'block', at: [10, 7], tone: 'slate', icon: 'receipt', label: 'Report', sub: 'log, webhook, SSE', size: 1.8, height: 0.9 },
+      { id: 'customer', kind: 'crowd', at: [0, 12.5], tone: 'mint', count: 4, size: [2, 2], label: 'Customer', sub: 'owner, dashboard' },
+      { id: 'operator', kind: 'crowd', at: [6, 0.5], tone: 'slate', count: 7, size: [13, 1.6], label: 'Operators', sub: 'approve and fund' },
+      { id: 'acct', kind: 'block', at: [0, 8.5], tone: 'sand', icon: 'building', label: 'Account', sub: 'tenant + owner', size: 1.8, height: 0.9 },
+      { id: 'dlt', kind: 'block', at: [0, 4.5], tone: 'violet', icon: 'shield', label: 'DLT entity', sub: 'PE, then TM', size: 1.8, height: 0.9 },
+      { id: 'senderid', kind: 'block', at: [4, 4.5], tone: 'violet', icon: 'tag', label: 'Sender ID', sub: 'six-char header', size: 1.8, height: 0.9 },
+      { id: 'tmpl', kind: 'block', at: [8, 4.5], tone: 'violet', icon: 'list', label: 'Template', sub: 'DLT template', size: 1.8, height: 0.9 },
+      { id: 'wallet', kind: 'block', at: [12, 4.5], tone: 'green', icon: 'wallet', label: 'Wallet', sub: 'credited', size: 1.8, height: 0.9 },
+      { id: 'key', kind: 'block', at: [4, 12.5], tone: 'green', icon: 'key', label: 'API key', sub: 'sk_live_, sk_test_', size: 1.8, height: 0.9 },
+      { id: 'send', kind: 'block', at: [8, 12.5], tone: 'blue', icon: 'send', label: 'First send', sub: 'POST /v1/messages' },
+      { id: 'handset', kind: 'phone', at: [12, 12.5], tone: 'mint', label: 'Phone', sub: 'India' },
+      { id: 'report', kind: 'block', at: [12, 8.5], tone: 'slate', icon: 'receipt', label: 'Report', sub: 'log, webhook, SSE', size: 1.8, height: 0.9 },
     ],
     wires: [
       { id: 'w-customer-acct', from: 'customer', to: 'acct', via: [] },
@@ -253,17 +253,17 @@ RELAY.lesson({
       { id: 'w-dlt-sender', from: 'dlt', to: 'senderid', via: [] },
       { id: 'w-sender-tmpl', from: 'senderid', to: 'tmpl', via: [] },
       { id: 'w-tmpl-wallet', from: 'tmpl', to: 'wallet', via: [] },
-      { id: 'w-op-dlt', from: 'operator', to: 'dlt', via: [[1, 1]], dash: true },
-      { id: 'w-op-sender', from: 'operator', to: 'senderid', via: [[4, 1]], dash: true },
-      { id: 'w-op-tmpl', from: 'operator', to: 'tmpl', via: [[7, 1]], dash: true },
-      { id: 'w-op-wallet', from: 'operator', to: 'wallet', via: [[10, 1]], dash: true },
+      { id: 'w-op-dlt', from: 'operator', to: 'dlt', via: [[0, 0.5]], dash: true },
+      { id: 'w-op-sender', from: 'operator', to: 'senderid', via: [[4, 0.5]], dash: true },
+      { id: 'w-op-tmpl', from: 'operator', to: 'tmpl', via: [[8, 0.5]], dash: true },
+      { id: 'w-op-wallet', from: 'operator', to: 'wallet', via: [[12, 0.5]], dash: true },
       { id: 'w-customer-key', from: 'customer', to: 'key', via: [] },
       { id: 'w-key-send', from: 'key', to: 'send', via: [] },
       { id: 'w-send-handset', from: 'send', to: 'handset', via: [] },
       { id: 'w-handset-report', from: 'handset', to: 'report', via: [] },
     ],
     lanes: [
-      { id: 'checklist', from: [2.6, 7], to: [8.4, 7], label: 'about ten things, in order' },
+      { id: 'checklist', from: [2.4, 8.5], to: [9.6, 8.5], label: 'about ten things, in order' },
     ],
   },
 
@@ -493,14 +493,14 @@ RELAY.lesson({
   ],
 });
 
-/* How a request travels: once round the floor, clockwise.
+/* How a request travels: once round the floor, clockwise, 4 tiles between stations.
 
-     customer [1,10] → nginx [1,7] → prep [1,4] → body [1,1]                (up the left edge)
-       → abuseGuard [4,1] → operator network [7,1] → authenticate [10,1]   (down the top-right edge)
-       → viewer guard [10,5.5] → handler [10,10]                           (down the right edge)
-       → back to the customer along the front edge                         (the response)
-     inside   Redis [4,4] under abuseGuard, Postgres [7,4] beside authenticate,
-              lane "bans: 15 m, 1 h, 4 h, 24 h" across the middle
+     customer [0,13] → nginx [0,9] → prep [0,5] → body [0,1]                 (up the left edge)
+       → abuseGuard [4,1] → operator network [8,1] → authenticate [12,1]    (down the top-right edge)
+       → viewer guard [12,5.5] → handler [12,10]                            (down the right edge)
+       → back to the customer along the front edge (gy 13)                  (the response)
+     inside   Redis [4,5] under abuseGuard, Postgres [8,5] fed from authenticate,
+              lane "bans: 15 m, 1 h, 4 h, 24 h" across the middle (gy 8.6)
 
    The request reads left to right over the top; the answer comes home along the bottom. */
 RELAY.lesson({
@@ -522,17 +522,17 @@ RELAY.lesson({
   scene: {
     label: 'The request path through nginx and the router',
     nodes: [
-      { id: 'customer', kind: 'crowd', at: [1, 10], tone: 'mint', count: 10, label: 'Customer', sub: 'HTTPS' },
-      { id: 'nginx', kind: 'block', at: [1, 7], tone: 'sand', icon: 'shield', label: 'nginx', sub: '443 → :8080' },
-      { id: 'prep', kind: 'block', at: [1, 4], tone: 'blue', icon: 'tag', label: 'Request prep', sub: 'id, real IP, recover' },
-      { id: 'body', kind: 'block', at: [1, 1], tone: 'blue', icon: 'filter', label: 'Body + query', sub: 'size cap, enums, log' },
+      { id: 'customer', kind: 'crowd', at: [0, 13], tone: 'mint', count: 10, label: 'Customer', sub: 'HTTPS' },
+      { id: 'nginx', kind: 'block', at: [0, 9], tone: 'sand', icon: 'shield', label: 'nginx', sub: '443 → :8080' },
+      { id: 'prep', kind: 'block', at: [0, 5], tone: 'blue', icon: 'tag', label: 'Request prep', sub: 'id, real IP, recover' },
+      { id: 'body', kind: 'block', at: [0, 1], tone: 'blue', icon: 'filter', label: 'Body + query', sub: 'size cap, enums, log' },
       { id: 'abuse', kind: 'block', at: [4, 1], tone: 'blue', icon: 'ban', label: 'abuseGuard', sub: 'per-minute limits' },
-      { id: 'opnet', kind: 'block', at: [7, 1], tone: 'blue', icon: 'lock', label: 'Operator\nnetwork', sub: 'allowlist' },
-      { id: 'auth', kind: 'block', at: [10, 1], tone: 'blue', icon: 'key', label: 'authenticate', sub: 'session or API key' },
-      { id: 'viewer', kind: 'block', at: [10, 5.5], tone: 'blue', icon: 'eye', label: 'Viewer guard', sub: 'and unknown fields' },
-      { id: 'handler', kind: 'block', at: [10, 10], tone: 'blue', icon: 'cpu', label: 'Handler', sub: 'generated or mounted', size: 2.2, height: 1.3 },
-      { id: 'redis', kind: 'db', at: [4, 4], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'counters, bans' },
-      { id: 'pg', kind: 'db', at: [7, 4], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'sessions, keys' },
+      { id: 'opnet', kind: 'block', at: [8, 1], tone: 'blue', icon: 'lock', label: 'Operator\nnetwork', sub: 'allowlist' },
+      { id: 'auth', kind: 'block', at: [12, 1], tone: 'blue', icon: 'key', label: 'authenticate', sub: 'session or API key' },
+      { id: 'viewer', kind: 'block', at: [12, 5.5], tone: 'blue', icon: 'eye', label: 'Viewer guard', sub: 'and unknown fields' },
+      { id: 'handler', kind: 'block', at: [12, 10], tone: 'blue', icon: 'cpu', label: 'Handler', sub: 'generated or mounted', size: 2.2, height: 1.3 },
+      { id: 'redis', kind: 'db', at: [4, 5], tone: 'rose', icon: 'gauge', label: 'Redis', sub: 'counters, bans' },
+      { id: 'pg', kind: 'db', at: [8, 5], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'sessions, keys' },
     ],
     wires: [
       { id: 'w-customer-nginx', from: 'customer', to: 'nginx', via: [] },
@@ -543,12 +543,12 @@ RELAY.lesson({
       { id: 'w-opnet-auth', from: 'opnet', to: 'auth', via: [] },
       { id: 'w-auth-viewer', from: 'auth', to: 'viewer', via: [] },
       { id: 'w-viewer-handler', from: 'viewer', to: 'handler', via: [] },
-      { id: 'w-handler-customer', from: 'handler', to: 'customer', via: [] },
+      { id: 'w-handler-customer', from: 'handler', to: 'customer', via: [[12, 13]] },
       { id: 'w-abuse-redis', from: 'abuse', to: 'redis', via: [], dash: true },
-      { id: 'w-auth-pg', from: 'auth', to: 'pg', via: [[9.4, 1], [9.4, 4]], dash: true },
+      { id: 'w-auth-pg', from: 'auth', to: 'pg', via: [[11.3, 1], [11.3, 3], [8, 3]], dash: true },
     ],
     lanes: [
-      { id: 'bans', from: [2.8, 6.6], to: [8.2, 6.6], label: 'bans: 15 m, 1 h, 4 h, 24 h' },
+      { id: 'bans', from: [2.5, 8.6], to: [9, 8.6], label: 'bans: 15 m, 1 h, 4 h, 24 h' },
     ],
   },
 
@@ -658,7 +658,7 @@ RELAY.lesson({
         { path: ['auth', 'pg'], kind: 'ok', n: 2, delay: 0.6 },
       ],
       pills: [
-        { at: 'auth', text: 'SHA-256 of the token', icon: 'key' },
+        { at: [10, -0.5, 2], text: 'SHA-256 of the token', icon: 'key' },
         { at: 'pg', text: 'key via 2 s hot cache', icon: 'clock' },
         { at: 'auth', text: 'operator paths: op only', icon: 'lock', small: true },
       ],
