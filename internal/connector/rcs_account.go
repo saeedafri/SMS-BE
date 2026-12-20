@@ -56,6 +56,10 @@ type rcsAccount struct {
 	carrier string
 	gateway RCSGateway
 
+	// rate is the contracted pace and limiter enforces it; nil is unpaced.
+	rate    RCSRate
+	limiter RateLimiter
+
 	// pausedUntil is the unix-nano time before which no request may leave:
 	// set by a throttled answer, honoured by every sender on the account.
 	pausedUntil atomic.Int64
@@ -63,8 +67,8 @@ type rcsAccount struct {
 	throttles atomic.Int32
 }
 
-func newRCSAccount(key, carrier string, gateway RCSGateway) *rcsAccount {
-	return &rcsAccount{key: key, carrier: carrier, gateway: gateway}
+func newRCSAccount(key, carrier string, gateway RCSGateway, rate RCSRate, limiter RateLimiter) *rcsAccount {
+	return &rcsAccount{key: key, carrier: carrier, gateway: gateway, rate: rate, limiter: limiter}
 }
 
 // waitTurn waits out the account's pause, or ctx. It reports whether the
@@ -107,12 +111,15 @@ func (a *rcsAccount) throttled(asked time.Duration) time.Duration {
 
 func (a *rcsAccount) accepted() { a.throttles.Store(0) }
 
-// attempt sends one message once, after the account's pause. wait bounds
-// only the waiting; the request itself runs under send, so a slow carrier
-// answer is never cut short into a transport refusal. ok is false when wait
-// ended before the request could leave.
+// attempt sends one message once, after the account's pause and at its
+// contracted rate. wait bounds only the waiting; the request itself runs
+// under send, so a slow carrier answer is never cut short into a transport
+// refusal. ok is false when wait ended before the request could leave.
 func (a *rcsAccount) attempt(wait, send context.Context, sender rcsSender, s Submission) (Receipt, bool) {
 	if !a.waitTurn(wait) {
+		return Receipt{}, false
+	}
+	if a.limiter != nil && a.limiter.Wait(wait) != nil {
 		return Receipt{}, false
 	}
 	receipt := sender.SendOne(send, s)
@@ -146,31 +153,56 @@ func retryDeadline(s Submission, now time.Time) time.Time {
 // or still throttled when the retry window closed); or handed=true, meaning
 // the message went to the retry queue and will be reported through
 // LateSubmit, so the caller must write nothing for it.
+//
+// Waiting for the account's rate is the caller's to bear, for as long as its
+// context lasts: that is the backpressure that stops a campaign offering more
+// than the contract allows from piling messages up anywhere. Only a message
+// the carrier THROTTLED is moved off the caller after rcsInlineRetry, because
+// a throttle is the carrier's state, not the caller's.
 func (r *RCSRouter) sendWithRetry(ctx context.Context, a *rcsAccount, sender rcsSender,
 	s Submission) (receipt Receipt, handed bool) {
 
 	deadline := retryDeadline(s, time.Now())
+	got, sent := a.attempt(ctx, ctx, sender, s)
+	if sent && got.ErrorCode != RCSThrottled {
+		return got, false
+	}
+	if !sent {
+		// The caller stopped waiting before the message could leave. As an
+		// SMPP message waiting for its bind does, it is sent later and
+		// reported (smpp.go sendLater); with no one to report to, refused.
+		return r.handOff(s, deadline)
+	}
 	inline, cancel := context.WithTimeout(ctx, rcsInlineRetry)
 	defer cancel()
 	for {
-		got, sent := a.attempt(inline, ctx, sender, s)
-		if sent && got.ErrorCode != RCSThrottled {
-			return got, false
-		}
 		if !time.Now().Before(deadline) {
 			// Still throttled when its window closed: refused, cost 0.
 			return throttledReceipt(s.MessageID, 0), false
 		}
+		got, sent = a.attempt(inline, ctx, sender, s)
+		if sent && got.ErrorCode != RCSThrottled {
+			return got, false
+		}
 		if inline.Err() != nil {
-			if r.Late != nil {
-				r.later(s, deadline)
-				return Receipt{}, true
-			}
-			// No one to report a later outcome to: what the carrier last said
-			// stands, a refusal at cost 0.
-			return throttledReceipt(s.MessageID, 0), false
+			return r.handOff(s, deadline)
 		}
 	}
+}
+
+// rcsLaterMax bounds the retry queue. A carrier that throttles everything for
+// hours (an account suspended for TPS, not for content) would otherwise grow
+// it without limit; past this a throttled message is refused at cost 0.
+var rcsLaterMax int64 = 200_000
+
+// handOff queues a message for the retry queue, or refuses it when there is
+// no late path to report through or the queue is full.
+func (r *RCSRouter) handOff(s Submission, deadline time.Time) (Receipt, bool) {
+	if r.Late == nil || r.retry.size.Load() >= rcsLaterMax || !time.Now().Before(deadline) {
+		return throttledReceipt(s.MessageID, 0), false
+	}
+	r.later(s, deadline)
+	return Receipt{}, true
 }
 
 // laterItem is a throttled message waiting in the retry queue.

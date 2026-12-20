@@ -32,6 +32,11 @@ type RCSRouter struct {
 	// Wired to the receipt log's late path, as SMPP's LateSubmit is.
 	Late func(LateSubmit)
 
+	// NewLimiter builds the limiter of an account at its rate, keyed by the
+	// account (its connection id). Nil uses NewLocalRateLimiter; a shared
+	// limiter for several nodes plugs in here (see RateLimiter).
+	NewLimiter func(key string, rate RCSRate) RateLimiter
+
 	mu       sync.RWMutex
 	accounts map[string]*rcsAccount // by operator name, upper case
 	versions map[string]string
@@ -66,6 +71,32 @@ func (r *RCSRouter) accountFor(s Submission) (*rcsAccount, bool) {
 	defer r.mu.RUnlock()
 	account, ok := r.accounts[strings.ToUpper(s.Carrier)]
 	return account, ok
+}
+
+// Unpaced lists the accounts sending with no rate, by key, sorted: an
+// operator whose TPS nobody has set, which the carrier will enforce with 429s.
+func (r *RCSRouter) Unpaced() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var keys []string
+	for _, account := range r.accounts {
+		if account.rate.TPS <= 0 {
+			keys = append(keys, account.carrier)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Rates is each account's pace, by account key (its connection id).
+func (r *RCSRouter) Rates() map[string]RCSRate {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rates := make(map[string]RCSRate, len(r.accounts))
+	for _, account := range r.accounts {
+		rates[account.key] = account.rate
+	}
+	return rates
 }
 
 // Carriers lists the configured operators, sorted.
@@ -177,9 +208,21 @@ func (r *RCSRouter) submitAccount(ctx context.Context, account *rcsAccount,
 // RCSAccount is one account the router should hold: Version changes whenever
 // its configuration does, and Build makes its gateway.
 type RCSAccount struct {
+	// ID names the account (its rcs_connections id); empty means the carrier.
+	ID      string
 	Carrier string
 	Version string
 	Build   func() (RCSGateway, error)
+	// Rate is the account's contracted pace; zero TPS sends unpaced. A change
+	// must change Version, which rebuilds the account.
+	Rate RCSRate
+}
+
+func (r *RCSRouter) limiter(key string, rate RCSRate) RateLimiter {
+	if r.NewLimiter != nil {
+		return r.NewLimiter(key, rate)
+	}
+	return NewLocalRateLimiter(rate)
 }
 
 // Sync makes the router hold exactly these accounts. An account whose version
@@ -205,7 +248,11 @@ func (r *RCSRouter) Sync(accounts []RCSAccount) map[string]error {
 			failures[carrier] = err
 			continue
 		}
-		next[carrier] = newRCSAccount(carrier, carrier, gateway)
+		key := account.ID
+		if key == "" {
+			key = carrier
+		}
+		next[carrier] = newRCSAccount(key, carrier, gateway, account.Rate, r.limiter(key, account.Rate))
 		nextVersions[carrier] = account.Version
 	}
 	r.mu.Lock()

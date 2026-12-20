@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -34,6 +35,10 @@ func rcsConnectionUsage() error {
   rcs-connection drop-assistant <connection-uuid> <assistant-id>  (jio)
   rcs-connection enable <connection-uuid>
   rcs-connection disable <connection-uuid>
+  rcs-connection rate <connection-uuid> <max-tps|default> [--burst-percent N] [--burst-window SECONDS]
+      The account's contracted requests per second, from the carrier's letter
+      (Airtel 40 per customer id by default; Jio at least 200 per account).
+      Vi allows +20% over a 30 s window: --burst-percent 20 --burst-window 30.
   rcs-connection test <connection-uuid> <assistant-or-agent-id> <+91number>
 
 Secrets are prompted for, never passed as arguments, and never printed.
@@ -64,6 +69,12 @@ func runRCSConnection(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box,
 			return rcsConnectionUsage()
 		}
 		return setRCSConnectionStatus(ctx, pool, server, args[1], args[0])
+	case "rate":
+		if len(args) < 3 {
+			return rcsConnectionUsage()
+		}
+		return setRCSConnectionRate(ctx, pool, args[1], args[2],
+			flagValue(args[3:], "--burst-percent", "0"), flagValue(args[3:], "--burst-window", "1"))
 	case "test":
 		if len(args) < 4 {
 			return rcsConnectionUsage()
@@ -93,6 +104,7 @@ func listRCSConnections(ctx context.Context, pool *pgxpool.Pool, server *api.Ser
 		}
 		fmt.Printf("%s  %-8s %-6s %-9s %-9s %s%s\n", c.ID, c.Vendor, c.Environment,
 			c.Status, c.HealthStatus, c.Label, detail)
+		fmt.Printf("    rate: %s\n", describeRCSRate(c))
 		if c.Vendor == "jio" {
 			if assistants := jioAssistants(server, c); len(assistants) > 0 {
 				fmt.Printf("    assistants: %s\n", strings.Join(assistants, ", "))
@@ -283,6 +295,52 @@ func setRCSConnectionStatus(ctx context.Context, pool *pgxpool.Pool, server *api
 			updated.Vendor, updated.Vendor)
 	}
 	return nil
+}
+
+// setRCSConnectionRate stores the account's contracted pace.
+func setRCSConnectionRate(ctx context.Context, pool *pgxpool.Pool, id, tps, burst, window string) error {
+	connection, err := rcsConnectionByID(ctx, pool, id)
+	if err != nil {
+		return err
+	}
+	var maxTPS *int
+	if tps != "default" {
+		value, err := strconv.Atoi(tps)
+		if err != nil || value <= 0 {
+			return errors.New("max-tps must be a whole number above 0, or default")
+		}
+		maxTPS = &value
+	}
+	burstPercent, err := strconv.Atoi(burst)
+	if err != nil || burstPercent < 0 || burstPercent > 100 {
+		return errors.New("--burst-percent must be 0 to 100")
+	}
+	burstWindow, err := strconv.Atoi(window)
+	if err != nil || burstWindow < 1 || burstWindow > 300 {
+		return errors.New("--burst-window must be 1 to 300 seconds")
+	}
+	updated, err := store.SetRCSConnectionRate(ctx, pool, connection.ID, maxTPS, burstPercent, burstWindow)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s now sends at %s; the API picks it up within a minute\n", updated.Label, describeRCSRate(updated))
+	return nil
+}
+
+// describeRCSRate says what pace an account sends at and where it came from.
+func describeRCSRate(c store.RCSConnection) string {
+	rate := api.RCSConnectionRate(c)
+	if rate.TPS <= 0 {
+		return "unpaced (no max_tps, and " + c.Vendor + " publishes no default)"
+	}
+	text := fmt.Sprintf("%d requests/s", rate.TPS)
+	if c.MaxTPS == nil {
+		text += " (" + c.Vendor + "'s documented default)"
+	}
+	if rate.BurstPercent > 0 {
+		text += fmt.Sprintf(", bursts +%d%% while the %s average holds", rate.BurstPercent, rate.BurstWindow)
+	}
+	return text
 }
 
 // testRCSConnection asks the operator whether one handset can receive RCS.

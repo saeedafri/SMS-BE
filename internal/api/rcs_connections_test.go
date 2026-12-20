@@ -187,3 +187,30 @@ func TestTheEnvironmentsCarrierStillWins(t *testing.T) {
 		t.Errorf("operators = %s, want only the environment's carrier", operators)
 	}
 }
+
+// An account's contracted pace is stored on its row and reaches the router at
+// the next reload; with none stored it takes the vendor's documented default.
+func TestAnRCSAccountsRateReachesTheRouter(t *testing.T) {
+	h := rcsHarness(t)
+	ctx := context.Background()
+	jio := h.seedRCSConnection(t, "jio", "active", nil,
+		api.RCSSecrets{Assistants: map[string]string{"assistant-1": "secret-1"}})
+	if err := h.server.ReloadRCSConnections(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.server.RCS.Rates()[jio.ID.String()]; got.TPS != 200 {
+		t.Fatalf("rate with no max_tps = %+v, want Jio's documented 200", got)
+	}
+
+	tps := 500
+	if _, err := store.SetRCSConnectionRate(ctx, h.operatorPool, jio.ID, &tps, 20, 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.server.ReloadRCSConnections(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := h.server.RCS.Rates()[jio.ID.String()]
+	if got.TPS != 500 || got.BurstPercent != 20 || got.BurstWindow.Seconds() != 30 {
+		t.Errorf("rate after setting it = %+v, want 500 with +20%% over 30 s", got)
+	}
+}

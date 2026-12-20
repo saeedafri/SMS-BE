@@ -25,6 +25,13 @@ type RCSConnection struct {
 	SecretsSealed *string
 	SecretsSetAt  *time.Time
 
+	// MaxTPS is the contracted requests per second; nil takes the vendor's
+	// documented default (connector.DefaultRCSRate). BurstPercent over
+	// BurstWindowSeconds is Vi's "+20% while the 30 s total holds".
+	MaxTPS             *int
+	BurstPercent       int
+	BurstWindowSeconds int
+
 	Status        string
 	HealthStatus  string
 	LastError     *string
@@ -34,14 +41,15 @@ type RCSConnection struct {
 }
 
 const rcsConnectionColumns = `id, label, vendor, environment, settings, secrets_sealed,
-	secrets_set_at, status, health_status, last_error, last_checked_at, created_at, updated_at`
+	secrets_set_at, status, health_status, last_error, last_checked_at, created_at, updated_at,
+	max_tps, burst_percent, burst_window_seconds`
 
 func scanRCSConnection(row pgx.Row) (RCSConnection, error) {
 	var c RCSConnection
 	var settings []byte
 	err := row.Scan(&c.ID, &c.Label, &c.Vendor, &c.Environment, &settings, &c.SecretsSealed,
 		&c.SecretsSetAt, &c.Status, &c.HealthStatus, &c.LastError, &c.LastCheckedAt,
-		&c.CreatedAt, &c.UpdatedAt)
+		&c.CreatedAt, &c.UpdatedAt, &c.MaxTPS, &c.BurstPercent, &c.BurstWindowSeconds)
 	if err != nil {
 		return c, err
 	}
@@ -118,6 +126,24 @@ func SetRCSConnectionSecrets(ctx context.Context, pool *pgxpool.Pool, id uuid.UU
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetRCSConnectionRate stores an account's contracted pace; a nil maxTPS
+// returns it to the vendor's default. It moves updated_at, so the next reload
+// (within a minute) rebuilds the account at the new pace.
+func SetRCSConnectionRate(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID,
+	maxTPS *int, burstPercent, burstWindowSeconds int) (RCSConnection, error) {
+
+	updated, err := scanRCSConnection(pool.QueryRow(ctx, `UPDATE rcs_connections
+		SET max_tps = $2, burst_percent = $3, burst_window_seconds = $4, updated_at = now()
+		WHERE id = $1 RETURNING `+rcsConnectionColumns, id, maxTPS, burstPercent, burstWindowSeconds))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return RCSConnection{}, ErrNotFound
+	}
+	if err != nil {
+		return RCSConnection{}, fmt.Errorf("store: set rcs connection rate: %w", err)
+	}
+	return updated, nil
 }
 
 // SetRCSConnectionStatus enables or disables an account. Enabling a second

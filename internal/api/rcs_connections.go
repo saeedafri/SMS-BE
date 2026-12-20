@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/saeedafri/sms-be/internal/connector"
 	"github.com/saeedafri/sms-be/internal/store"
@@ -136,6 +137,20 @@ func (s *Server) RCSGateway(c store.RCSConnection) (connector.RCSGateway, error)
 	}
 }
 
+// RCSConnectionRate is the pace an account sends at: its own max_tps, or
+// its vendor's documented default when none is set.
+func RCSConnectionRate(c store.RCSConnection) connector.RCSRate {
+	rate := connector.DefaultRCSRate(c.Vendor)
+	if c.MaxTPS != nil {
+		rate.TPS = *c.MaxTPS
+	}
+	if c.BurstPercent > 0 {
+		rate.BurstPercent = c.BurstPercent
+		rate.BurstWindow = time.Duration(c.BurstWindowSeconds) * time.Second
+	}
+	return rate
+}
+
 // ReloadRCSConnections brings the RCS router in line with rcs_connections:
 // every active account in this deployment's environment is held, anything else
 // is dropped. Run at boot and then every minute, like ReloadSMPPBinds.
@@ -157,8 +172,9 @@ func (s *Server) ReloadRCSConnections(ctx context.Context) error {
 		c := c
 		carrier := connector.RCSIntegrations[c.Vendor]
 		active[carrier] = c
-		accounts = append(accounts, connector.RCSAccount{Carrier: carrier,
+		accounts = append(accounts, connector.RCSAccount{ID: c.ID.String(), Carrier: carrier,
 			Version: c.ID.String() + "@" + c.UpdatedAt.String(),
+			Rate:    RCSConnectionRate(c),
 			Build:   func() (connector.RCSGateway, error) { return s.RCSGateway(c) }})
 	}
 	failures := s.RCS.Sync(accounts)
@@ -204,6 +220,11 @@ func (s *Server) BootRCS(ctx context.Context) string {
 	}
 	carriers := s.RCSOperators()
 	line := fmt.Sprintf("rcs connections at boot: operators=%v", carriers)
+	if unpaced := s.RCS.Unpaced(); len(unpaced) > 0 {
+		// Not fatal: they sent unpaced before max_tps existed. Named because a
+		// carrier that throttles them is then answering with 429s we retry.
+		line += fmt.Sprintf(" — no max_tps set for %v, sending unpaced (operator-admin rcs-connection rate)", unpaced)
+	}
 	if len(carriers) > 0 && s.CarrierWebhookToken == "" {
 		line += " — RCS_WEBHOOK_TOKEN is not set, so no delivery reports will be accepted"
 	}
