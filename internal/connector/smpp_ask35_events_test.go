@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -270,5 +271,44 @@ func TestAWaitingMessageOnAClosedBindIsReportedNotSent(t *testing.T) {
 		case <-deadline:
 			t.Fatal("a message stranded on a closed bind was never reported")
 		}
+	}
+}
+
+// Review finding 10. A multi-part message whose middle segment times out is
+// accepted only once every segment has gone: the late OK for segment 2 sends
+// segment 3, and only then reports the message accepted under segment 1's id.
+// It used to report accepted with segment 3 never sent, charging the tenant for
+// three segments of a message the handset got two of.
+func TestALateSegmentStillSendsTheSegmentsAfterIt(t *testing.T) {
+	previous := smppResponseTimeout
+	smppResponseTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { smppResponseTimeout = previous })
+
+	smsc := startFakeSMSC(t)
+	smsc.respondAfter, smsc.slowSubmit = 600*time.Millisecond, 2
+	late := make(chan LateSubmit, 1)
+	bind, err := DialSMPP(fakeConfig(smsc, "AIRTEL", 100, 4),
+		lateEvents(make(chan DeliveryReport, 8), late))
+	if err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	t.Cleanup(func() { _ = bind.Close() })
+
+	message := indianSMS("three-part", "AIRTEL")
+	message.Body = strings.Repeat("a", 153*2+10) // three GSM-7 segments
+	receipts, _ := bind.Submit(context.Background(), []Submission{message})
+	if len(receipts) != 1 || receipts[0].Accepted || receipts[0].ErrorCode != "SUBMIT_TIMEOUT" {
+		t.Fatalf("receipt = %+v, want SUBMIT_TIMEOUT", receipts)
+	}
+	select {
+	case got := <-late:
+		if sent := len(smsc.sent()); sent != 3 {
+			t.Fatalf("accepted with %d of 3 segments sent", sent)
+		}
+		if got.MessageID != "three-part" || !got.Accepted || got.CarrierRef != "1" {
+			t.Fatalf("late submit = %+v, want three-part accepted as 1", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the message was never settled")
 	}
 }

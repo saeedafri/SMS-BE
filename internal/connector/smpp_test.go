@@ -29,11 +29,13 @@ type fakeSMSC struct {
 	refuse  bool
 	// respondAfter delays every submit_sm_resp, to play a slow operator.
 	respondAfter time.Duration
+	// slowSubmit, when set, limits respondAfter to that submit (1-based).
+	slowSubmit int
 	// throttleFirst answers that many submits ESME_RTHROTTLED before accepting.
 	throttleFirst int
 }
 
-func startFakeSMSC(t *testing.T) *fakeSMSC {
+func startFakeSMSC(t testing.TB) *fakeSMSC {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -91,6 +93,9 @@ func (f *fakeSMSC) serve(conn net.Conn) {
 			f.nextID++
 			id := fmt.Sprint(f.nextID)
 			refuse, delay := f.refuse, f.respondAfter
+			if f.slowSubmit > 0 && f.nextID != f.slowSubmit {
+				delay = 0
+			}
 			f.mu.Unlock()
 			if delay > 0 {
 				time.Sleep(delay)
