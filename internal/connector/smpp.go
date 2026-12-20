@@ -795,6 +795,58 @@ func BlankReceiptText(raw string) string {
 	return receiptText.ReplaceAllString(raw, "${1}")
 }
 
+// ReceiptLine is the SMPP 3.4 Appendix B receipt that a message's own row can
+// rebuild: "id:<ref> sub:001 dlvrd:<001|000> submit date:<d> done date:<d>
+// stat:<STAT> err:<err> text:<first 20 characters>". Dates are written in IST,
+// as receipts are, to the minute, or to the second when either date has
+// seconds (an operator that writes 12-digit dates).
+func ReceiptLine(ref, stat, receiptErr string, submitted, done time.Time, text string) string {
+	layout := "0601021504"
+	if submitted.Second() != 0 || done.Second() != 0 {
+		layout = "060102150405"
+	}
+	delivered := "000"
+	if stat == "DELIVRD" {
+		delivered = "001"
+	}
+	if runes := []rune(text); len(runes) > 20 {
+		text = string(runes[:20])
+	}
+	return "id:" + ref + " sub:001 dlvrd:" + delivered +
+		" submit date:" + submitted.In(receiptTime).Format(layout) +
+		" done date:" + done.In(receiptTime).Format(layout) +
+		" stat:" + stat + " err:" + receiptErr + " text:" + text
+}
+
+// CompactReceipt is what to store for a receipt: "" when ReceiptLine rebuilds
+// it byte for byte from the fields the row already keeps (carrier ref, stat,
+// err, both dates and the message text), and the receipt verbatim otherwise.
+//
+// The raw receipt was stored whole on every settled SMS, and every field in a
+// standard one is a copy of another column: 34.1 B/msg with LZ4 and 19.9 B with
+// ZSTD, the largest column of messages (storage-lab.md §2, §3.4). Nothing is
+// lost either way: a receipt in any other shape (another date layout, a
+// lower-case stat, an extra field, a text the carrier re-encoded) does not
+// match and is kept exactly as it came. ExpandReceipt is the inverse.
+func CompactReceipt(raw, ref, stat, receiptErr string, submitted, done time.Time, text string) string {
+	if raw == "" || ref == "" || submitted.IsZero() || done.IsZero() {
+		return raw
+	}
+	if raw == ReceiptLine(ref, stat, receiptErr, submitted, done, text) {
+		return ""
+	}
+	return raw
+}
+
+// ExpandReceipt returns the receipt as the carrier sent it from what
+// CompactReceipt stored.
+func ExpandReceipt(stored, ref, stat, receiptErr string, submitted, done time.Time, text string) string {
+	if stored != "" {
+		return stored
+	}
+	return ReceiptLine(ref, stat, receiptErr, submitted, done, text)
+}
+
 // parseReceiptTime reads a receipt date, which carries no zone.
 func parseReceiptTime(text string) (time.Time, bool) {
 	for _, layout := range []string{"0601021504", "060102150405"} {

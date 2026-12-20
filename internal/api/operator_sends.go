@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/saeedafri/sms-be/internal/connector"
 	"github.com/saeedafri/sms-be/internal/domain/messaging"
 	"github.com/saeedafri/sms-be/internal/store"
 )
@@ -443,7 +444,28 @@ func dlrOf(record store.MessageRecord) *operatorMessageDLR {
 	}
 	return &operatorMessageDLR{Stat: *record.DLRStat, ErrorCode: nonEmpty(deref(record.DLRErr)),
 		SubmittedAt: record.DLRSubmittedAt, DoneAt: record.DLRDoneAt,
-		ReceivedAt: record.DLRReceivedAt, Raw: record.DLRRaw}
+		ReceivedAt: record.DLRReceivedAt, Raw: receiptRaw(record)}
+}
+
+// receiptRaw is the carrier's receipt as it arrived. A standard receipt is
+// stored empty because the row's own fields rebuild it byte for byte
+// (connector.CompactReceipt); NULL means there was none (a webhook channel).
+// After the message's content is erased the rebuilt line's text: is empty,
+// exactly as an erased verbatim receipt's is.
+func receiptRaw(record store.MessageRecord) *string {
+	if record.DLRRaw == nil || *record.DLRRaw != "" {
+		return record.DLRRaw
+	}
+	var submitted, done time.Time
+	if record.DLRSubmittedAt != nil {
+		submitted = *record.DLRSubmittedAt
+	}
+	if record.DLRDoneAt != nil {
+		done = *record.DLRDoneAt
+	}
+	raw := connector.ExpandReceipt("", deref(record.CarrierRef), deref(record.DLRStat),
+		deref(record.DLRErr), submitted, done, deref(record.RenderedText))
+	return &raw
 }
 
 // messageSource says what put a message on the wire.
