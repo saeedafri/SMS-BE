@@ -1,0 +1,28 @@
+# Prometheus JMX exporter rules for Relay's Kafka brokers: only the series the
+# runbook's alerts read, so a scrape stays small. The agent jar is not shipped
+# here; download it next to this file (RUNBOOK.md "Monitoring").
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+rules:
+  # Partitions without a full set of in-sync replicas. Alert when > 0 for 5 min.
+  - pattern: kafka.server<type=ReplicaManager, name=UnderReplicatedPartitions><>Value
+    name: kafka_server_replicamanager_underreplicatedpartitions
+  # Partitions below min.insync.replicas: acks=all writes to them FAIL. Page.
+  - pattern: kafka.server<type=ReplicaManager, name=UnderMinIsrPartitionCount><>Value
+    name: kafka_server_replicamanager_underminisrpartitioncount
+  - pattern: kafka.controller<type=KafkaController, name=OfflinePartitionsCount><>Value
+    name: kafka_controller_offlinepartitionscount
+  - pattern: kafka.controller<type=KafkaController, name=ActiveControllerCount><>Value
+    name: kafka_controller_activecontrollercount
+  - pattern: kafka.server<type=ReplicaManager, name=IsrShrinksPerSec><>Count
+    name: kafka_server_replicamanager_isrshrinks_total
+    type: COUNTER
+  - pattern: kafka.server<type=BrokerTopicMetrics, name=(MessagesInPerSec|BytesInPerSec|BytesOutPerSec)><>Count
+    name: kafka_server_brokertopicmetrics_$1_total
+    type: COUNTER
+  - pattern: kafka.network<type=RequestMetrics, name=TotalTimeMs, request=(Produce|FetchConsumer|FetchFollower)><>(99thPercentile)
+    name: kafka_network_requestmetrics_totaltimems_p99
+    labels: {request: "$1"}
+  - pattern: kafka.log<type=LogFlushStats, name=LogFlushRateAndTimeMs><>Count
+    name: kafka_log_flushes_total
+    type: COUNTER

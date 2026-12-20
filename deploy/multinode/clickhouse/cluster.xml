@@ -1,0 +1,36 @@
+<!-- Mounted into each ClickHouse SERVER as config.d/cluster.xml. One shard,
+     two replicas ("relay"), coordinated by the three Keepers. Per-host values
+     (which replica this is) come from the environment, so the file is the
+     same everywhere. -->
+<clickhouse>
+    <remote_servers>
+        <relay replace="replace">
+            <shard>
+                <internal_replication>true</internal_replication>
+                <replica><host from_env="CH_1_HOST"/><port>9000</port></replica>
+                <replica><host from_env="CH_2_HOST"/><port>9000</port></replica>
+            </shard>
+        </relay>
+    </remote_servers>
+
+    <zookeeper replace="replace">
+        <node><host from_env="CH_1_HOST"/><port>9181</port></node>
+        <node><host from_env="CH_2_HOST"/><port>9181</port></node>
+        <node><host from_env="CH_3_HOST"/><port>9181</port></node>
+    </zookeeper>
+
+    <!-- {shard} and {replica} in every Replicated* table path. -->
+    <macros>
+        <cluster>relay</cluster>
+        <shard>01</shard>
+        <replica from_env="CH_REPLICA_NAME"/>
+    </macros>
+
+    <!-- Where tables converted from MergeTree keep their Keeper state
+         (convert_to_replicated, RUNBOOK.md "ClickHouse replication"). -->
+    <default_replica_path>/clickhouse/tables/{uuid}/{shard}</default_replica_path>
+    <default_replica_name>{replica}</default_replica_name>
+
+    <!-- Interserver traffic (part fetches) on the private address only. -->
+    <interserver_http_host from_env="CH_THIS_HOST"/>
+</clickhouse>

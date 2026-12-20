@@ -1,0 +1,41 @@
+# Overlay on deploy/docker-compose.yml: points a Relay node at the Kafka
+# cluster. Usable TODAY on the single production node for the shadow-publish
+# step (RUNBOOK.md, stage 2); nothing reads from Kafka for real yet.
+#
+#   cd /opt/relay-test
+#   docker compose -f docker-compose.yml -f multinode/relay-node/compose.bus.yml \
+#     --env-file .env --env-file multinode/relay-node/node.env up -d api
+#
+# Every value comes from node.env (node.env.example). Rollback is the same
+# command without this overlay, or BUS_DRIVER=local / BUS_SHADOW_PUBLISH=false
+# in node.env: nothing depends on the bus, so turning it off loses nothing.
+
+services:
+  api:
+    environment:
+      NODE_ID: ${NODE_ID:?set NODE_ID in node.env}
+      # all is the only role the binary accepts until the process split ships;
+      # api, edge and worker stop it at boot on purpose (RUNBOOK.md, stage 4).
+      NODE_ROLE: ${NODE_ROLE:-all}
+      BUS_DRIVER: ${BUS_DRIVER:-kafka}
+      BUS_SHADOW_PUBLISH: ${BUS_SHADOW_PUBLISH:-false}
+      BUS_SHADOW_BUFFER: ${BUS_SHADOW_BUFFER:-100000}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:?set KAFKA_BROKERS in node.env}
+      KAFKA_CLIENT_ID: relay-${NODE_ID}
+      KAFKA_TOPIC_PREFIX: ${KAFKA_TOPIC_PREFIX:-relay.}
+      # One transactional id per node: two live producers with the same id
+      # fence each other. Empty keeps the idempotent producer without
+      # transactions, which is all shadow publish needs.
+      KAFKA_TRANSACTIONAL_ID: ${KAFKA_TRANSACTIONAL_ID:-}
+      KAFKA_TLS: ${KAFKA_TLS:-false}
+      KAFKA_TLS_CA_FILE: ${KAFKA_TLS_CA_FILE:-}
+      KAFKA_TLS_SERVER_NAME: ${KAFKA_TLS_SERVER_NAME:-}
+      KAFKA_SASL_MECHANISM: ${KAFKA_SASL_MECHANISM:-}
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-}
+      KAFKA_PARTITIONS: ${KAFKA_PARTITIONS:-24}
+      KAFKA_REPLICATION_FACTOR: ${KAFKA_REPLICATION_FACTOR:-3}
+      KAFKA_MIN_INSYNC_REPLICAS: ${KAFKA_MIN_INSYNC_REPLICAS:-2}
+      # Production topics come from create-topics.sh, never from the app.
+      KAFKA_CREATE_TOPICS: "false"
+      BIND_LEASE_MODE: ${BIND_LEASE_MODE:-off}
