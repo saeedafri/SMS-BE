@@ -1,0 +1,115 @@
+# ClickHouse replication for Relay: 2 server replicas + 3 Keepers on 3 hosts.
+#   host 1: clickhouse-1 + keeper-1     --profile ch-1
+#   host 2: clickhouse-2 + keeper-2     --profile ch-2
+#   host 3: keeper-3 only (the tie-breaker; a small VM is enough)  --profile ch-3
+#   docker compose -f compose.yml --env-file clickhouse.env --profile ch-1 up -d
+#
+# Host 1's server is the existing relay-test-clickhouse once converted; this
+# file is for a fresh pair or a rehearsal. RUNBOOK.md "ClickHouse
+# replication" has the conversion, which also needs schema work (message_refs
+# is EmbeddedRocksDB and does not replicate).
+
+name: relay-clickhouse
+
+x-server: &server
+  image: ${CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:24.8-alpine}
+  restart: unless-stopped
+  ulimits:
+    nofile: {soft: 262144, hard: 262144}
+  deploy:
+    resources:
+      limits: {memory: "${CLICKHOUSE_MEMORY_LIMIT:-4G}"}
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+x-server-env: &server-env
+  CLICKHOUSE_DB: sms
+  CLICKHOUSE_USER: relay
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+  CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+  CH_1_HOST: ${CH_1_HOST:?}
+  CH_2_HOST: ${CH_2_HOST:?}
+  CH_3_HOST: ${CH_3_HOST:?}
+
+x-keeper: &keeper
+  image: ${KEEPER_IMAGE:-clickhouse/clickhouse-keeper:24.8-alpine}
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits: {memory: 1G}
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "3"}
+
+services:
+  clickhouse-1:
+    <<: *server
+    profiles: [ch-1]
+    container_name: relay-clickhouse-1
+    environment:
+      <<: *server-env
+      CH_REPLICA_NAME: replica-1
+      CH_THIS_HOST: ${CH_1_HOST}
+    volumes:
+      - ch1:/var/lib/clickhouse
+      - ../../clickhouse-limits.xml:/etc/clickhouse-server/config.d/limits.xml:ro
+      - ./cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "${CH_1_HOST}:9000:9000"
+      - "${CH_1_HOST}:9009:9009"
+
+  clickhouse-2:
+    <<: *server
+    profiles: [ch-2]
+    container_name: relay-clickhouse-2
+    environment:
+      <<: *server-env
+      CH_REPLICA_NAME: replica-2
+      CH_THIS_HOST: ${CH_2_HOST}
+    volumes:
+      - ch2:/var/lib/clickhouse
+      - ../../clickhouse-limits.xml:/etc/clickhouse-server/config.d/limits.xml:ro
+      - ./cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "${CH_2_HOST}:9000:9000"
+      - "${CH_2_HOST}:9009:9009"
+
+  keeper-1:
+    <<: *keeper
+    profiles: [ch-1]
+    container_name: relay-keeper-1
+    environment: {KEEPER_SERVER_ID: "1", CH_1_HOST: "${CH_1_HOST}", CH_2_HOST: "${CH_2_HOST}", CH_3_HOST: "${CH_3_HOST}"}
+    volumes:
+      - keeper1:/var/lib/clickhouse-keeper
+      - ./keeper.xml:/etc/clickhouse-keeper/keeper_config.d/relay.xml:ro
+    ports: ["${CH_1_HOST}:9181:9181", "${CH_1_HOST}:9234:9234"]
+
+  keeper-2:
+    <<: *keeper
+    profiles: [ch-2]
+    container_name: relay-keeper-2
+    environment: {KEEPER_SERVER_ID: "2", CH_1_HOST: "${CH_1_HOST}", CH_2_HOST: "${CH_2_HOST}", CH_3_HOST: "${CH_3_HOST}"}
+    volumes:
+      - keeper2:/var/lib/clickhouse-keeper
+      - ./keeper.xml:/etc/clickhouse-keeper/keeper_config.d/relay.xml:ro
+    ports: ["${CH_2_HOST}:9181:9181", "${CH_2_HOST}:9234:9234"]
+
+  keeper-3:
+    <<: *keeper
+    profiles: [ch-3]
+    container_name: relay-keeper-3
+    environment: {KEEPER_SERVER_ID: "3", CH_1_HOST: "${CH_1_HOST}", CH_2_HOST: "${CH_2_HOST}", CH_3_HOST: "${CH_3_HOST}"}
+    volumes:
+      - keeper3:/var/lib/clickhouse-keeper
+      - ./keeper.xml:/etc/clickhouse-keeper/keeper_config.d/relay.xml:ro
+    ports: ["${CH_3_HOST}:9181:9181", "${CH_3_HOST}:9234:9234"]
+
+volumes:
+  ch1:
+  ch2:
+  keeper1:
+  keeper2:
+  keeper3:

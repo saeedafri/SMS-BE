@@ -1,0 +1,36 @@
+# Overlay for app nodes 2..n: the Relay API without its own datastores. They
+# reach the primary's Postgres, ClickHouse and Redis over the private network
+# (DATABASE_URL, CLICKHOUSE_URL, REDIS_URL in that node's api.env).
+#
+# NOT USABLE FOR LIVE TRAFFIC YET, and the binary enforces it: a second node
+# running the whole binary would dial the same operator binds, run the same
+# campaigns and expire the same messages as the first. The first two are
+# double sends. APP_NODE_ROLE (default api) is used here instead of NODE_ROLE, and today it
+# stops the process at boot with "NODE_ROLE=api is reserved for the process
+# split". Once the split ships (RUNBOOK.md, stage 4) this file is the node.
+#
+#   docker compose -f docker-compose.yml -f multinode/relay-node/compose.bus.yml \
+#     -f multinode/relay-node/compose.app-only.yml \
+#     --env-file .env --env-file multinode/relay-node/node.env up -d api
+
+services:
+  api:
+    environment:
+      # Its own variable, NOT node.env's NODE_ROLE: an app-only node left at
+      # "all" by a copied node.env would be a second full node. api, edge or
+      # worker; never all.
+      NODE_ROLE: ${APP_NODE_ROLE:-api}
+    # The datastores are on the primary, so nothing here to wait for.
+    depends_on: !reset {}
+    # Reachable by nginx on the private network, not only on loopback.
+    ports:
+      - "${NODE_PRIVATE_IP:?set NODE_PRIVATE_IP in node.env}:8080:8080"
+
+  # Defined in the base file; kept off on app-only nodes. `--profile
+  # local-datastores` would start them, which an app-only node never wants.
+  postgres:
+    profiles: [local-datastores]
+  clickhouse:
+    profiles: [local-datastores]
+  redis:
+    profiles: [local-datastores]

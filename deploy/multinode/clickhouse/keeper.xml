@@ -1,0 +1,29 @@
+<!-- ClickHouse Keeper (the Raft coordinator replicated tables need), one of
+     three. Identical on every Keeper host except KEEPER_SERVER_ID, read from
+     the environment. A quorum of 3 survives losing one; two Keepers survive
+     nothing, so never run two. -->
+<clickhouse>
+    <logger>
+        <level>information</level>
+        <console>1</console>
+    </logger>
+    <listen_host>0.0.0.0</listen_host>
+    <keeper_server>
+        <tcp_port>9181</tcp_port>
+        <server_id from_env="KEEPER_SERVER_ID"/>
+        <log_storage_path>/var/lib/clickhouse-keeper/coordination/log</log_storage_path>
+        <snapshot_storage_path>/var/lib/clickhouse-keeper/coordination/snapshots</snapshot_storage_path>
+        <coordination_settings>
+            <operation_timeout_ms>10000</operation_timeout_ms>
+            <session_timeout_ms>30000</session_timeout_ms>
+            <raft_logs_level>warning</raft_logs_level>
+        </coordination_settings>
+        <!-- replace: the image ships a one-node localhost quorum that would
+             otherwise be merged into this one. -->
+        <raft_configuration replace="replace">
+            <server><id>1</id><hostname from_env="CH_1_HOST"/><port>9234</port></server>
+            <server><id>2</id><hostname from_env="CH_2_HOST"/><port>9234</port></server>
+            <server><id>3</id><hostname from_env="CH_3_HOST"/><port>9234</port></server>
+        </raft_configuration>
+    </keeper_server>
+</clickhouse>
