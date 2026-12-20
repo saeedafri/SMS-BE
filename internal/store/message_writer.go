@@ -56,6 +56,8 @@ func (w MessageWrite) empty() bool {
 type MessageWriter struct {
 	conn     func(context.Context) (driver.Conn, error)
 	requests chan writeRequest
+	// interval is the linger: how long an idle writer holds its first rows
+	// for company. Zero flushes at once.
 	interval time.Duration
 	maxRows  int
 	// later counts writes nobody waits for; Run finishes them before it stops.
@@ -93,13 +95,16 @@ type writeRequest struct {
 // the collector's scan of the held rows cost more than the reads it saved.
 const recentSendsHeld = 100_000
 
-// NewMessageWriter writes through conn, flushing every interval or once
-// maxRows are waiting, whichever comes first.
+// NewMessageWriter writes through conn with group commit: a flush starts as
+// soon as something waits and no flush is running; whatever arrives while one
+// runs is gathered and written by the next, up to maxRows rows (messages plus
+// events) per flush. linger, when above zero, holds the first rows of an idle
+// writer that long for company before flushing; zero flushes at once.
 func NewMessageWriter(conn func(context.Context) (driver.Conn, error),
-	interval time.Duration, maxRows int) *MessageWriter {
+	linger time.Duration, maxRows int) *MessageWriter {
 
 	return &MessageWriter{conn: conn, requests: make(chan writeRequest, 4096),
-		interval: interval, maxRows: maxRows, recent: NewRecentSends(recentSendsHeld)}
+		interval: linger, maxRows: max(maxRows, 1), recent: NewRecentSends(recentSendsHeld)}
 }
 
 // Write queues the rows and waits until they are written.
@@ -122,85 +127,126 @@ func (w *MessageWriter) Write(ctx context.Context, write MessageWrite) error {
 	}
 }
 
-// Run flushes until ctx ends, then writes what is still waiting and returns.
-func (w *MessageWriter) Run(ctx context.Context) {
-	var pending []writeRequest
+func (r writeRequest) rows() int { return len(r.write.Records) + len(r.write.Events) }
+
+// takeBatch splits off the next flush: requests in arrival order up to maxRows
+// rows, and always at least one, so a request larger than the cap still goes
+// (alone) rather than waiting forever.
+func takeBatch(pending []writeRequest, maxRows int) (taken, rest []writeRequest) {
 	rows := 0
+	for i, request := range pending {
+		if i > 0 && rows+request.rows() > maxRows {
+			return pending[:i], pending[i:]
+		}
+		rows += request.rows()
+	}
+	return pending, nil
+}
+
+// Run writes until ctx ends, then writes what is still waiting and returns.
+//
+// Group commit. The writer used to flush on a 100 ms tick or once 1,000 rows
+// waited, then took everything queued. Under ten campaigns every page (500
+// messages plus their events) crossed 1,000 rows by itself, so each page became
+// its own small insert per table and ClickHouse spent its CPU merging them:
+// 17,773 msg/s on the integration build, against 21,144 for the same build
+// flushing on a 10 ms timer (2 vCPU, fake SMSC at 30 ms, 20 Dec 2026). Now one
+// flush runs at a time: it starts the moment rows wait and nothing is running,
+// and every write that arrives meanwhile joins the next one. A quiet system
+// pays no timer; a busy one gets inserts as large as the previous insert took
+// to write, up to maxRows, which also stops a backlog from becoming one giant
+// insert that holds every waiter for its whole duration.
+//
+// One flush at a time also keeps the order the callers rely on: rows written
+// by one flush are in before the next flush starts, and within a flush refs go
+// after the rows they point at.
+func (w *MessageWriter) Run(ctx context.Context) {
+	var (
+		pending  []writeRequest
+		rows     int
+		running  chan struct{} // closed when the flush in flight ends; nil when none
+		armed    bool          // the linger timer is set
+		lingered bool          // the linger has passed: flush even below maxRows
+		stopping bool
+		landed   chan struct{} // closed once every WriteLater has returned
+		allIn    bool          // landed has closed
+		done     = ctx.Done()
+	)
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
-	flush := func() {
-		if len(pending) == 0 {
-			return
-		}
-		// A ClickHouse blip is retried before anyone is told: every writer
-		// in the process is waiting on this flush. The batch is assembled
-		// once, so every attempt sends the same blocks under the same
-		// deduplication tokens, and a table that already took its rows is not
-		// sent them again (see flushBatch).
-		batch := newFlushBatch(pending)
-		err := w.flush(context.WithoutCancel(ctx), batch)
-		for wait := time.Second; err != nil && wait <= 4*time.Second; wait *= 2 {
-			time.Sleep(wait)
-			err = w.flush(context.WithoutCancel(ctx), batch)
-		}
-		for _, request := range pending {
-			request.done <- err
-		}
-		pending, rows = nil, 0
-	}
+	flushCtx := context.WithoutCancel(ctx)
 	for {
+		if running == nil && len(pending) > 0 &&
+			(w.interval <= 0 || lingered || rows >= w.maxRows || stopping) {
+			var taken []writeRequest
+			taken, pending = takeBatch(pending, w.maxRows)
+			rows = 0
+			for _, request := range pending {
+				rows += request.rows()
+			}
+			running = w.startFlush(flushCtx, taken)
+			if armed {
+				timer.Stop()
+			}
+			armed, lingered = false, false
+		}
+		if stopping && allIn && running == nil && len(pending) == 0 {
+			// Writes nobody waits for are all in; take any last request that
+			// raced the stop, then return.
+			select {
+			case request := <-w.requests:
+				pending = append(pending, request)
+				rows += request.rows()
+				continue
+			default:
+				return
+			}
+		}
+		if w.interval > 0 && running == nil && len(pending) > 0 && !armed && !lingered && !stopping {
+			timer.Reset(w.interval)
+			armed = true
+		}
 		select {
 		case request := <-w.requests:
-			if len(pending) == 0 {
-				timer.Reset(w.interval)
-			}
 			pending = append(pending, request)
-			rows += len(request.write.Records) + len(request.write.Events)
-			if rows >= w.maxRows {
-				// Take everything already waiting too. Flushing only the first
-				// maxRows capped every insert at that size while the queue grew
-				// behind it, and the one writer fell behind under API load.
-			drain:
-				for {
-					select {
-					case more := <-w.requests:
-						pending = append(pending, more)
-					default:
-						break drain
-					}
-				}
-				timer.Stop()
-				flush()
-			}
+			rows += request.rows()
+		case <-running:
+			running = nil
 		case <-timer.C:
-			flush()
-		case <-ctx.Done():
+			armed, lingered = false, true
+		case <-done:
 			// Writes nobody waits for are still served, each flushed as it
-			// comes — they may be waiting on a flush themselves — until all of
+			// comes (they may be waiting on a flush themselves), until all of
 			// them are in.
-			timer.Stop()
-			flush()
-			landed := make(chan struct{})
+			done, stopping = nil, true
+			landed = make(chan struct{})
 			go func() { w.later.Wait(); close(landed) }()
-			for {
-				select {
-				case request := <-w.requests:
-					pending = append(pending, request)
-					flush()
-				case <-landed:
-					for {
-						select {
-						case request := <-w.requests:
-							pending = append(pending, request)
-						default:
-							flush()
-							return
-						}
-					}
-				}
-			}
+		case <-landed:
+			landed, allIn = nil, true
 		}
 	}
+}
+
+// startFlush writes taken in the background and answers each of its waiters.
+// A ClickHouse blip is retried before anyone is told. The batch is assembled
+// once, so every attempt sends the same blocks under the same deduplication
+// tokens, and a table that already took its rows is not sent them again (see
+// flushBatch).
+func (w *MessageWriter) startFlush(ctx context.Context, taken []writeRequest) chan struct{} {
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		batch := newFlushBatch(taken)
+		err := w.flush(ctx, batch)
+		for wait := time.Second; err != nil && wait <= 4*time.Second; wait *= 2 {
+			time.Sleep(wait)
+			err = w.flush(ctx, batch)
+		}
+		for _, request := range taken {
+			request.done <- err
+		}
+	}()
+	return finished
 }
 
 // flushBatch is one flush: every waiting request's rows gathered into one
