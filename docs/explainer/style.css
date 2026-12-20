@@ -111,7 +111,7 @@ h1{margin:0;font-size:clamp(24px,2.4vw,30px);font-weight:800;letter-spacing:-.02
 .timeline header b{font-weight:700;letter-spacing:.06em}
 .timeline header span{color:var(--muted)}
 .steps{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(66px,1fr);overflow-x:auto;position:relative;padding-bottom:2px}
-.steps button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;cursor:pointer;padding:0 2px;position:relative;font-size:10.5px;color:var(--muted);text-align:center;line-height:1.25}
+.steps button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;cursor:pointer;padding:0 2px;position:relative;font-size:10.5px;color:var(--muted);text-align:center;line-height:1.25;min-width:0;overflow-wrap:anywhere}
 .steps button::before{content:"";position:absolute;top:11px;left:-50%;width:100%;height:1.2px;background:var(--line-strong);z-index:0}
 .steps button:first-child::before{display:none}
 .steps button.done::before,.steps button[aria-current=step]::before{background:var(--ink);height:1.6px}

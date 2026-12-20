@@ -10,7 +10,7 @@ window.RELAY_PRODUCT = {
     intro: 'Relay is the multi-tenant messaging backend in this repository: SMS over operator SMPP binds, RCS through five vendors, and WhatsApp and email behind the same API (simulated only, today). Each lesson follows real messages through the real code, one hop at a time, and names the code behind every step.',
     heroLesson: 'at-a-glance',
     facts: [
-      { value: '12,044–13,733', label: 'messages a second, two runs on a 2-CPU copy of production (commit 41f56a0)' },
+      { value: '18,694', label: 'messages a second, ten campaigns on a 2-CPU copy of production; 10,736 for one (the live code, d0828a9)' },
       { value: '1', label: 'Go process: the API, the send pipeline, the binds and every worker' },
       { value: '4', label: 'places data lives: Postgres, ClickHouse, Redis and disk' },
       { value: 'Delivered', label: 'is the only outcome that keeps the money; the lessons show where that can slip' },

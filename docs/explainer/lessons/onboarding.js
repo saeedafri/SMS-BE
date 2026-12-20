@@ -117,7 +117,7 @@ RELAY.lesson({
     { title: 'The principal entity: who the law holds responsible', short: 'DLT entity', tag: 'How it works',
       show: ['customer', 'acct', 'pe', 'dlt', 'ops', 'queue'],
       focus: ['pe', 'dlt', 'ops'], hot: ['pe'],
-      stats: { stage: 'Principal entity', who: 'Carrier DLT, Relay staff', where: 'Postgres registrations' },
+      stats: { stage: 'Principal entity', who: 'DLT, Relay staff', where: 'Postgres registrations' },
       flows: [
         { path: ['dlt', 'pe'], kind: 'ok', n: 1, once: true, label: 'PE id' },
         { path: ['customer', 'acct', 'pe'], kind: 'msg', n: 1, once: true, delay: 0.8 },
@@ -195,7 +195,7 @@ RELAY.lesson({
     { title: 'Templates and links: what it will say', short: 'Template, links', tag: 'How it works',
       show: ['customer', 'acct', 'pe', 'tm', 'header', 'tmpl', 'links', 'dlt', 'ops', 'queue'],
       focus: ['header', 'tmpl', 'links', 'ops'], hot: ['tmpl'],
-      stats: { stage: 'Template and links', who: 'Relay staff, gate, carrier', where: 'Postgres templates' },
+      stats: { stage: 'Template and links', who: 'staff, gate, carrier', where: 'Postgres templates' },
       flows: [
         { path: ['header', 'tmpl', 'links'], kind: 'msg', n: 1, once: true },
         { path: ['ops', 'tmpl'], kind: 'ok', n: 1, once: true, delay: 1.4 },
@@ -575,7 +575,7 @@ RELAY.lesson({
     { title: 'Relay collects; others decide', short: 'Summary', tag: 'Insight',
       show: ['ops', 'google', 'assets', 'verify', 'launch', 'carriers', 'draft', 'reach', 'brand', 'meta', 'wa', 'phone', 'tiers'],
       focus: ['draft', 'assets', 'verify', 'launch', 'carriers', 'reach', 'phone'], hot: ['carriers'],
-      stats: { channel: 'RCS live once configured, WhatsApp sandbox', status: 'Live per carrier', gate: 'Carriers, Google, Meta' },
+      stats: { channel: 'RCS yes, WhatsApp no', status: 'Live per carrier', gate: 'Carriers, Google, Meta' },
       flows: [{ path: ['brand', 'draft', 'assets', 'verify', 'launch', 'carriers', 'reach', 'phone'], kind: 'msg', n: 1 }],
       pills: [
         { at: 'launch', text: 'one launch per carrier', icon: 'antenna' },

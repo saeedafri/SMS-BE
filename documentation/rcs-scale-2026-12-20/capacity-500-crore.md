@@ -67,11 +67,22 @@ audience snapshots, per-recipient keys).
 
 ## 5. Does adding cores help? (measured on this Mac: Apple M5, 10 cores, 32 GB)
 
-| VM size | 1 campaign (2 lakh) | 10 campaigns (10 lakh) | CPU used (API / CH / PG) |
-|---|---|---|---|
-| 2 vCPU / 8 GB | 14,580 msg/s | 22,196–22,280 msg/s | 0.66 / 0.81 / 0.24 |
-| 4 vCPU / 16 GB | *pending* | *pending* | |
-| 8 vCPU / 24 GB | *pending* | *pending* | |
+Same branch (`test/rcs-merged`), fresh local stack, fake operator 30 ms (SMS, 32 binds × window 100) and fake
+TrustSignal 50 ms (RCS, delivery + read webhooks). Real VM size verified afterwards (an OrbStack resize lands one
+restart late, so the labels in `runs/scaling/` are shifted; the table uses the real sizes).
+
+| VM (real) | Container limits | SMS 10 campaigns | RCS sends | RCS webhooks | Busiest |
+|---|---|---|---|---|---|
+| 2 vCPU / 8 GB | production | 25,951–26,703 msg/s | 8,143–8,185/s | 9,322–9,673/s | ClickHouse ~0.85 core, API ~0.6 |
+| 4 vCPU | scaled ×2 (ClickHouse 3 CPU / 4 GB) | 26,709 msg/s | 8,709/s | 11,102/s | API 0.9–1.0, ClickHouse 1.0–1.3 |
+| 8 vCPU | production (ClickHouse 1.5 CPU) | 13,157 msg/s with **30** campaigns | — | — | Postgres peaks 7.7 cores (contact paging), ClickHouse at its cap |
+
+**Answer: a bigger single box barely helps** (SMS flat, RCS webhooks +15%). The limits are the work the pipeline
+keeps in flight (2 pages per campaign; RCS 512 in flight per unpaced account) and the databases sharing the box —
+and 30 simultaneous campaigns make Postgres the bottleneck (new finding: contact paging under many campaigns).
+So 500 crore is reached by **more servers with the databases on their own machines**, not by one larger VPS.
+Measured per 2-vCPU application node: **SMS ≈26,000 msg/s; RCS ≈8,200 sends/s and ≈9,700 webhooks/s (≈4,800
+messages/s fully settled with delivered + read).**
 
 ## 6. Hardware options (prices checked 20 Dec 2026; verify before buying)
 

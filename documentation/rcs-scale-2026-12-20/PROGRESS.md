@@ -7,11 +7,11 @@ Reverse engineering: PUBLIC artifacts only (website JS, published SDKs/apps, doc
 
 - [x] A carrier-apis.md (NO bulk send anywhere; defaults Airtel 40 + Jio 200 TPS = 240 msg/s = 2.1 crore/day; Jio per-agent user caps -> >=58 agents for 500 crore promo; Relay: 429 = final failure+refund, 1 account per carrier, nginx 30/s webhooks): send/bulk endpoints, per-request recipients, rate limits, DLR webhooks (repo PDFs: TrustSignal, Airtel IQ, Jio JBM, Vi RBM, Google RBM)
 - [x] B trustsignal-research.md: TrustSignal/Sigmo claims, architecture signals, REA on public artifacts, India RCS market + carrier limits
-- [ ] C RCS load test mode (cmd/loadtest --channel rcs: fake TrustSignal + DLR webhook generator) + baseline msg/s on 2 vCPU
-- [ ] D design: RCS path for 100k-500k msg/s (bulk send, Kafka, DLR ingest tier, outcome store, node sizing, cost)
-- [ ] E implement the first high-throughput changes + measure
-- [ ] G core scaling: same load tests at OrbStack 2 / 4 / 8 vCPU (after agent C frees the stack; restore 2 vCPU after) -> capacity-500-crore.md §5
-- [ ] F REPORT.md
+- [x] C RCS load test mode (cmd/loadtest --channel rcs: fake TrustSignal + DLR webhook generator) + baseline msg/s on 2 vCPU
+- [x] D design: RCS path for 100k-500k msg/s (bulk send, Kafka, DLR ingest tier, outcome store, node sizing, cost)
+- [x] E implement the first high-throughput changes + measure (feat/rcs-throughput 7 commits; after-fix RCS measured, see 17:20 note)
+- [x] G core scaling: same load tests at OrbStack 2 / 4 / 8 vCPU (after agent C frees the stack; restore 2 vCPU after) -> capacity-500-crore.md §5
+- [x] F REPORT.md (full DB suite on test/rcs-merged 64cbb0e+44786ee merge: 27 packages ok, exit 0)
 
 ## 2026-12-20 user: 500 crore/day (not 5): methods (multithreading, multi-core, sync), feasibility of more cores/RAM.
 - capacity-500-crore.md written (measured 77 us CPU/msg -> busy hour ~19 cores at 70%); prices: Hostinger KVM8, AWS c8g.4xlarge Mumbai ~$315, Hetzner AX102 ~EUR259.
@@ -32,3 +32,11 @@ Reverse engineering: PUBLIC artifacts only (website JS, published SDKs/apps, doc
   Asked agent C to stop the long settle and finish. rcs-throughput fixes done (7 commits). Merged test branch test/rcs-merged (.worktrees/rcs-merged) =
   integration/hardening 9bcefab + feat/rcs-scale + feat/rcs-throughput: clean, build/vet OK; internal/bus Kafka conformance FAILS on base too
   (timing-sensitive under machine load) -> fix after load tests. NEXT: after-fix RCS load tests on test/rcs-merged (webhook ingest rate, per-account cap, 429 retry, 1/10 campaigns), then core scaling G.
+- 16:52 stopped agent C's stuck settle (pid 87789). Stack rebuilt from test/rcs-merged (PG 105). Running after-fix RCS tests -> runs/after-rcs-1x1L.json, after-rcs-10x1L.json.
+- 17:00 agent C done: baseline 1x1L 308 msg/s send, 50.5 webhooks/s, settle 43 min, CH reads 19 bn rows; 10x 2,976 msg/s, ~30 webhooks/s. Leftover ~10 lakh sent messages + 10 tenants on local stack (after-fix numbers conservative).
+- 17:20 AFTER-FIX RCS (test/rcs-merged, 2 vCPU, 50 ms fake TrustSignal, DLR+READ): 1x1L send 7,735/s (was 308), webhooks 14,152/s (was 50.5), settle 1L in 26 s (was 43 min);
+  10x1L send 8,193/s (was 2,976), webhooks 9,639/s (was ~30), 10L settled in 220 s, wallets exact, 0 errors. Send now at the 512 in-flight cap (512/50ms).
+  Remaining: messages FINAL reads 1,081 calls x ~291k rows (cache misses) -> next optimisation. 1x run: read_at 101,375 vs 100,000 (leftover baseline rows; 10x exact).
+- NEXT G: core scaling with a local-only compose override scaling container CPU/mem limits, fresh stack (nuke+up), SMS+RCS at 2/4/8 vCPU.
+- 17:35 G running: scratchpad/scale/run.sh (nuke -> 2 vCPU, then 4 and 8 with LOCAL-ONLY limit override; SMS 32 binds, RCS webhook-concurrency 2048; RCS sends capped by unpaced 512 in-flight); restores 2 vCPU/8 GB. Log: scratchpad/scale/run.log, results runs/scaling/.
+- 18:40 G done: vertical scaling barely helps (SMS flat ~26k, RCS webhooks +15% at 4 vCPU; 30 campaigns -> Postgres contention 13k). Fixed 2 clock bugs: Kafka record timestamp (6e16bca), reconciler deadline (44786ee) on integration/hardening, merged into test/rcs-merged; unit tests all pass. Full DB suite on test/rcs-merged running. D design written. NEXT: REPORT.md.

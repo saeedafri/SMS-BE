@@ -149,18 +149,22 @@ Shutdown order (`cmd/control-api/main.go:525-544`): HTTP server, coalescer, send
 A message passes four ceilings, and the lowest one sets the pace. Detail, Airtel's
 figures and the meaning of TPS, TRX and the window: `documentation/airtel/throughput.md`.
 Measurements: `documentation/throughput-study/REPORT.md`, `documentation/hardening-2026-12-20/REPORT.md`.
+Every 100-crore scenario (SMS and RCS; one or many campaigns, binds and accounts), each operator's
+documented limits and what to ask them: `documentation/throughput-study/hundred-crore.md`.
 
 ```mermaid
 flowchart LR
     API[API sends<br/>SEND_RATE_PER_SECOND 25,000/s per tenant<br/>daily cap + share, operator-admin] --> PIPE
     CAMP[Campaigns<br/>pages of 500, 2 in flight<br/>CAMPAIGN_CONCURRENCY 32] --> PIPE
-    PIPE[Relay pipeline, 2 vCPU tested<br/>10 campaigns 12,044-16,498 msg/s<br/>1 campaign 3,410 msg/s on 41f56a0] --> ROUTER
+    PIPE[Relay pipeline, 2 vCPU tested, simulated operator<br/>10 campaigns 18,694 msg/s, 1 campaign 10,736 msg/s<br/>live code d0828a9; ~6,000/s single-message API] --> ROUTER
     ROUTER[SMPPRouter<br/>equal round robin, not weighted by TPS] --> B1
     ROUTER --> B2
     B1[Bind = one connections row<br/>max_tps per bind, tick max 1ms, 1s/max_tps<br/>window 10 default: at most window / RTT] --> SMSC
     B2[More binds<br/>each approved by the operator] --> SMSC
     SMSC[Operator SMSC<br/>Airtel: 500-600 TPS per connection, 1,000 max<br/>0x58 throttled: 6 retries then refund] --> PHONE[Handsets]
     PIPE --> RCS[RCS gateways<br/>8 requests in flight per call, no rate limiter<br/>Airtel IQ: 40 TPS per customer id default, 429 refunded]
+    RCS -. delivery webhooks .-> NGX[nginx: 30/s per carrier IP, burst 60]
+    NGX -.-> HOOK[two ClickHouse lookups per webhook, one at a time<br/>~30-50/s for the platform]
 ```
 
 | Ceiling | Limit today | Where |
@@ -172,6 +176,8 @@ flowchart LR
 | Several binds | one row each, unique by carrier, environment, host, system id, label | `db/migrations/00092_sessions_per_account.sql` |
 | Throttling | `0x58`/`0x14`: that message waits 250 ms doubling to 4 s, 6 retries, then refunded; bind rate unchanged | `internal/connector/smpp.go::SMPPBind.exchangeThrottled` |
 | RCS | `submitEach` 8 in flight per call; one account per carrier; HTTP 429 → `carrier_throttled`, refunded, not retried | `internal/connector/connector.go::submitEach`, `rcs_airtel.go::airtelSendErrorCode` |
+| RCS delivery webhooks | settled one at a time, two ClickHouse lookups each (carrier ref through a bloom-filter skip index, then the message state); ~30–50/s for the whole platform measured on `feat/rcs-scale` (`documentation/rcs-scale-2026-12-20/rcs-baseline.md`) | `internal/store/messages.go::FindMessageByCarrierRef`, `db/clickhouse/003_carrier_ref_index.sql` |
+| Carrier webhooks at nginx | no API key, so limited per source IP: 30/s, burst 60, 100 open connections | `deploy/nginx/relay-api.conf` |
 
 Not built: a per-account RCS rate limiter and 429 retry, a TPS-weighted bind choice,
 lowering a bind's rate after throttling, and a maximum on `max_tps`. `ThrottleTenant`

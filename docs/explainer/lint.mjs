@@ -84,7 +84,7 @@ for (const l of R.lessons) {
     for (const c of s.changed || []) if (!['+', '~', '-'].includes(c.sign)) err(w, `changed sign "${c.sign}"`);
     for (const p of s.body || []) if (words(p) > 75) warn(w, `a paragraph has ${words(p)} words`);
     for (const x of s.sources || []) if (!x.title || !/^https?:\/\//.test(x.url || '')) err(w, `source needs a title and an http(s) url`);
-    for (const r of s.refs || []) if (!/^[\w.\/-]+(::[\w.]+(=[^'"]+)?)?$/.test(r)) err(w, `ref "${r}" is not "path::Symbol" or "path::Symbol=value"`);
+    for (const r of s.refs || []) if (!/^[\w.\/-]+(::[\w.]+(=[^'"]+)?)?$/.test(r) && !/^(docs|documentation)\/[\w.\/ &()-]+\.(pdf|docx|xlsx|md)$/.test(r)) err(w, `ref "${r}" is not "path::Symbol" or "path::Symbol=value"`);
   });
   for (const x of l.learn || []) if ((x.at ?? 0) >= l.steps.length) err(W, `learn item "${x.text}" points past the last step`);
   // On screen: nothing may overlap (layout.js measures what iso.js draws).
@@ -119,6 +119,21 @@ for (const l of R.lessons) {
         if (!vals.some(v => squash(v).startsWith(squash(pin)))) err(w, `ref ${path}::${last} is now ${vals.length ? JSON.stringify(vals[0]) : 'not assigned'}; the lesson says ${JSON.stringify(pin)}`);
       }
     }
+  });
+}
+
+// The stat cards sit in one row over the stage's top-left (style.css .statrow: the stage width
+// less 200 px, about 590 px in a 1440 px window). A row that wraps covers the scene, so the
+// cards' estimated widths must fit: 14 px bold mono values, 9.5 px spaced capitals for labels.
+const STAT_ROW = 590, statWidth = (label, v) => Math.max(96, 22 + 8.45 * String(v).length, 34 + 6.3 * String(label).length);
+for (const l of R.lessons) {
+  if (only && l.id !== only) continue;
+  const cur = {};
+  (l.steps || []).forEach((s, i) => {
+    Object.assign(cur, s.stats || {});
+    const cards = (l.stats || []).map(st => { const v = cur[st.id]; return statWidth(st.label, v && typeof v === 'object' ? v.v : (v ?? '–')); });
+    const total = cards.reduce((a, b) => a + b, 0) + 6 * Math.max(cards.length - 1, 0);
+    if (total > STAT_ROW) err(`lesson ${l.id} step ${i + 1}`, `stat cards are about ${Math.round(total)} px wide and wrap onto the scene (max ${STAT_ROW}); shorten a value or a label`);
   });
 }
 

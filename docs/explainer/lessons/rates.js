@@ -265,7 +265,7 @@ RELAY.lesson({
         { sign: '~', text: 'Eight questions back to Airtel' },
       ],
       body: ['<ul><li>5 lakh single-part SMS at 500 TPS: 1,000 s, about 16.7 minutes; two-part, about 33 minutes.</li><li>RCS at 40 a second: 12,500 s, about 3.5 hours; at 250, about 33 minutes.</li><li>All our arithmetic, and only if the window keeps up.</li></ul>',
-        'First Airtel bind: transceiver, <code>max_tps</code> 50–100 to start (no sandbox, and throttling refunds), a window of at least <code>max_tps</code> × round trip, the same <code>max_tps</code> on every bind. Then raise both step by step. Submitting to all binds at once is on <code>main</code>, not yet live.',
+        'First Airtel bind: transceiver, <code>max_tps</code> 50–100 to start (no sandbox, and throttling refunds), a window of at least <code>max_tps</code> × round trip, the same <code>max_tps</code> on every bind. Then raise both step by step.',
         'Ask Airtel: per bind or per account? Per part? What window? Do receipts count? Then ask for the delivery status codes and the SMPP document, neither sent yet.'],
       idea: 'Messages × parts ÷ TPS gives the time, if the window can carry the TPS.',
       refs: ['internal/connector/smpp.go::SMPPRouter.Submit', 'db/migrations/00039_operator_connections.sql::window_size', 'documentation/airtel/throughput.md'] },

@@ -171,7 +171,7 @@ RELAY.lesson({
     { title: 'Where the rupees go', short: 'Money', tag: 'Numbers',
       show: ['biz', 'platform', 'oap', 'tap', 'phone'],
       focus: ['biz', 'platform', 'oap', 'tap'], hot: ['tap'],
-      stats: { price: '₹0.07 floor · ₹0.11–0.25 retail', evidence: 'regulation, filings' },
+      stats: { price: '₹0.07–0.25 a msg', evidence: 'regulation, filings' },
       flows: [{ path: ['biz', 'platform', 'oap', 'tap'], kind: 'money', n: 2 }],
       pills: [
         { at: 'tap', text: '₹0.02 + up to ₹0.05', icon: 'coin' },
@@ -672,10 +672,10 @@ RELAY.lesson({
       changed: [
         { sign: '-', text: 'No vendor publishes Indian per-operator TPS' },
         { sign: '+', text: 'Airtel quoted us 500–600/s per connection' },
-        { sign: '+', text: 'Relay pipeline: 12,044–13,733 msg/s measured' },
+        { sign: '+', text: 'Relay pipeline: 18,694 msg/s measured' },
       ],
       body: ['No vendor publishes an Indian per-operator TPS: those limits sit in each operator contract. Airtel quoted Relay, in writing, 500–600 a second per connection and 1,000 for very high traffic. Gupshup advertises up to 10,000 TPS for peak campaigns, channel unstated. Twilio’s SMPP docs show 20 segments a second per bind as a default; Sinch’s show 10.',
-        'Relay’s pipeline measured 12,044–13,733 messages a second on 2 CPUs, in a load test against a simulated operator. Real handset throughput is capped by the binds Relay holds, and a live production bind is unverified. Show buyers route capacity, not platform capacity.'],
+        'Relay’s pipeline measured 18,694 messages a second for ten campaigns on 2 CPUs (10,736 for one), in a load test against a simulated operator. Real handset throughput is capped by the binds Relay holds, and a live production bind is unverified. Show buyers route capacity, not platform capacity.'],
       refs: ['documentation/airtel/throughput.md', 'docs/project/DEVELOPMENT.md::41f56a0', 'internal/store/message_writer.go::recentSendsHeld=100_000', 'internal/platform/config/config.go::SendRatePerSecond', 'internal/connector/smpp.go::tokenInterval', 'scripts/local-stack.sh'],
       sources: [SRC.gupshupTPS, SRC.twilioSMPP, SRC.sinchSMPP] },
 

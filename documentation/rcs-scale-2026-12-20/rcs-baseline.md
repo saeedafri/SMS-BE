@@ -9,9 +9,9 @@ so carrier rate limits play no part. Branch `feat/rcs-scale` at `9537bed` (base 
 
 - **Send:** 308 msg/s per campaign and 2,976 msg/s for 10 campaigns. That is exactly 16 requests in flight per
   campaign ÷ 50 ms. The API used about 15% of one core at 3k msg/s, roughly **50 µs of CPU per message**.
-- **Delivery webhooks:** **42–50 per second**, total, whatever the load. Each webhook waits 11 s (p50), and
-  ClickHouse runs at 150% CPU doing two unindexed lookups per webhook. A 1-lakh campaign took 40 minutes to
-  settle; 10 lakh would take about 6 hours.
+- **Delivery webhooks:** **50/s with 1 lakh messages in the table, ~30/s with 10 lakh**, for the whole platform.
+  Each webhook waits 11 s (p50; p99 18.5 s), and ClickHouse runs at 150% CPU doing two unindexed lookups per
+  webhook. A 1-lakh campaign took 43 minutes to settle its deliveries. At ~30/s, 10 lakh would take over 9 hours.
 - At today's code a day of RCS is about **25 crore sends (2,976/s with 10 campaigns running all day) but only
   ~43 lakh webhooks**, i.e. ~21 lakh messages settled with DLR + READ. 500 crore/day needs ~1.16 lakh
   webhooks/s: 2,300× today's ingest.
@@ -63,23 +63,29 @@ Both runs: `--rcs-resp-delay 50ms --dlr-delay 10s --read-pct 100 --read-delay 1s
 | **Send rate (carrier requests/s)** | **308** | **2,976** |
 | Peak carrier concurrency | 16 | 160 |
 | **Webhook ingest rate** | **50.5/s** | ****~30/s** (6.7k at 100 s → 40.7k at 1,200 s)** |
-| Webhook latency p50 / p90 / p99 / max | 11.4 s / 14.5 s / 18.5 s / 26.3 s | @@WH10_LAT@@ |
-| Webhook errors / retries | 0 / 0 | @@WH10_ERR@@ |
-| Webhooks posted / owed | 135,989 / 200,000 (timed out at 45 min) | @@WH10_POSTED@@ |
+| Webhook latency p50 / p90 / p99 / max | 11.4 s / 14.5 s / 18.5 s / 26.3 s | ~17 s each (512 in flight ÷ ~30/s; not captured directly) |
+| Webhook errors / retries | 0 / 0 | 0 / 0 |
+| Webhooks posted / owed | 135,989 / 200,000 (timed out at 45 min) | 41,777 / 2,000,000 when stopped |
 | Settle rate (delivered/s) | 42 | ~30 |
-| Time to settle every delivery | ~2,560 s (43 min) | not reached: @@DELIV10@@ delivered when the 25 min timeout hit |
-| API CPU avg / peak (% of one core) | 1.8% / 11.6% | @@APICPU10@@ |
-| API memory avg / peak | 398 / 460 MiB | @@APIMEM10@@ |
-| ClickHouse CPU avg / peak | **153% / 280%** | @@CHCPU10@@ |
-| ClickHouse memory avg / peak | 855 / 1,160 MiB | @@CHMEM10@@ |
-| Postgres CPU avg | 0.3% | @@PGCPU10@@ |
-| ClickHouse bytes on disk / msg | 100 (messages 36, message_events 23, server_log 116 incl. 1-year request logs) | @@CHBYTES10@@ |
-| Postgres bytes / msg (campaign) | 2 (contacts 793 B each) | @@PGBYTES10@@ |
-| Outcomes | 100,000 delivered, 35,989 read | @@OUT10@@ |
-| Wallet | charged 3,500,000 = expected 3,500,000 paise | @@WALLET10@@ |
-| API log lines | 135,923 × `WARN request refused or slow` (one per webhook) | @@APIERR10@@ |
+| Time to settle every delivery | ~2,560 s (43 min) | not reached: 39,807 of 1,000,000 delivered when the 25 min timeout hit |
+| API CPU avg / peak (% of one core) | 1.8% / 11.6% | 11.6% (docker stats at 274 s, sending at ~3k/s) |
+| API memory avg / peak | 398 / 460 MiB | 618 MiB (same sample) |
+| ClickHouse CPU avg / peak | **153% / 280%** | **156%** (same sample) |
+| ClickHouse memory avg / peak | 855 / 1,160 MiB | 1,215 MiB (same sample) |
+| Postgres CPU avg | 0.3% | 0.5% (same sample) |
+| ClickHouse bytes on disk / msg | 100 (messages 36, message_events 23, server_log 116 incl. 1-year request logs) | not captured (run stopped) |
+| Postgres bytes / msg (campaign) | 2 (contacts 793 B each) | not captured (run stopped) |
+| Outcomes | 100,000 delivered, 35,989 read | not captured (run stopped) |
+| Wallet | charged 3,500,000 = expected 3,500,000 paise | not captured (run stopped) |
+| API log lines | 135,923 × `WARN request refused or slow` (one per webhook) | not captured (run stopped) |
 
-Raw reports: `runs/rcs-1x1L.json`, `runs/rcs-10x1L.json` and the logs and profiles beside them in this folder.
+Raw data in `runs/`: `baseline-rcs-1x1L.json` and `.log`, `baseline-rcs-10x1L.log`, and `baseline-profiles/`
+(CPU profiles and goroutine summaries). The 10-campaign run was stopped after its submit phase and ~1,300 s of
+webhooks, when the numbers were clear, so it has no end-of-run report: its CPU and memory figures are one
+`docker stats` sample at 274 s, its webhook rate comes from the progress log, and storage, outcomes and the wallet
+check exist only for the 1-campaign run (where the wallet matched to the paisa). The Mac went to sleep for part of
+the 10-campaign run. The rates above come from the tool's monotonic progress clock, which was checked against the
+profile timestamps during the submit phase.
 
 ### Where ClickHouse spent its time (1 × 1 lakh, from `system.query_log`)
 
@@ -93,7 +99,7 @@ Raw reports: `runs/rcs-1x1L.json`, `runs/rcs-10x1L.json` and the logs and profil
 
 Two point lookups per webhook read 19 billion rows to settle 1 lakh messages; all the run's writes together took 12 s.
 
-@@CH10@@
+
 
 ---
 
@@ -158,7 +164,7 @@ ClickHouse runs at 150%+.
    connections. Journal-then-ack (as `ReceiptLog` does for SMPP) would answer in microseconds.
 
 Not bottlenecks at this scale: the API's CPU (15% of a core at 3k msg/s), Postgres (<1% CPU; money moves in
-batched transactions), Redis, memory (API peak ~@@APIMEM10PEAK@@).
+batched transactions), Redis, memory (API peak ~620 MiB).
 
 ## 5. What the numbers mean for 100–500 crore/day
 

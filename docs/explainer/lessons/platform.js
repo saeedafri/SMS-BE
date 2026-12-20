@@ -207,7 +207,7 @@ RELAY.lesson({
     { title: 'Talking to operators and vendors', short: 'Carriers', tag: 'How it works',
       show: ['nginx', 'api', 'smsc', 'rcs', 'resend', 'host'],
       focus: ['api', 'smsc', 'rcs', 'resend'], hot: ['smsc'],
-      stats: { piece: 'gosmpp, HTTPS, Resend', why: 'standard protocols', cost: { v: 'live carriers unverified', tone: 'bad' } },
+      stats: { piece: 'gosmpp, HTTPS, Resend', why: 'standard protocols', cost: { v: 'carriers unverified', tone: 'bad' } },
       flows: [
         { path: ['api', 'smsc'], kind: 'msg', n: 3 },
         { path: ['api', 'rcs'], kind: 'msg', n: 2, delay: 0.5 },
@@ -250,7 +250,7 @@ RELAY.lesson({
     { title: 'Shipping: GitHub Actions to one server', short: 'Deploy', tag: 'How it works',
       show: ['nginx', 'api', 'gha', 'pg', 'ch', 'redis', 'host'],
       focus: ['gha', 'api', 'pg', 'ch'], hot: ['gha'],
-      stats: { piece: 'GitHub Actions, compose', why: 'gated, image rollback', cost: { v: 'API restarts each deploy', tone: 'bad' } },
+      stats: { piece: 'Actions + compose', why: 'gated, image rollback', cost: { v: 'restart per deploy', tone: 'bad' } },
       flows: [
         { path: ['gha', 'api'], kind: 'ok', n: 2 },
         { path: ['api', 'pg'], kind: 'ok', n: 1, delay: 0.8 },
@@ -274,7 +274,7 @@ RELAY.lesson({
     { title: 'What is deliberately missing', short: 'Not here', tag: 'Key idea',
       show: ['users', 'nginx', 'api', 'smsc', 'disk', 'host'],
       focus: ['api', 'disk'], hot: ['disk'],
-      stats: { piece: 'no broker, no Kubernetes', why: 'one less system to run', cost: { v: 'safety on one disk', tone: 'bad' } },
+      stats: { piece: 'no broker or k8s', why: 'one less system to run', cost: { v: 'safety on one disk', tone: 'bad' } },
       flows: [
         { path: ['users', 'nginx', 'api'], kind: 'msg', n: 2 },
         { path: ['api', 'disk'], kind: 'ok', n: 2, delay: 0.9 },
@@ -549,7 +549,7 @@ RELAY.lesson({
     { title: 'Deploys and nightly backups', short: 'Deploys', tag: 'How it works',
       show: ['api', 'gha', 'pg', 'backup', 'cli'],
       focus: ['gha', 'api', 'pg', 'backup'], hot: ['backup'],
-      stats: { who: 'GitHub Actions, systemd', how: 'push to main; timer', often: 'each push; 02:30–02:40 nightly' },
+      stats: { who: 'Actions, systemd', how: 'push to main; timer', often: 'each push; 02:30 nightly' },
       flows: [
         { path: ['gha', 'api'], kind: 'ok', n: 2 },
         { path: ['pg', 'backup'], kind: 'ok', n: 2, delay: 1 },

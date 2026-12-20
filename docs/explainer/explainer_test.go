@@ -36,7 +36,9 @@ const root = "../.."
 // A Go reference may pin a value: 'internal/sending/coalesce.go::coalesceMaxBatch=1000'.
 // The declaration's right-hand side must then equal it (spaces, underscores and a
 // trailing comment ignored), so a lesson that quotes a constant fails when it changes.
-var refRe = regexp.MustCompile(`['"](\.?[A-Za-z0-9_][A-Za-z0-9_./-]*?(?:\.[a-z]+|Dockerfile|Makefile))(?:::([A-Za-z0-9_.]+)(?:=([^'"]+))?)?['"]`)
+// Operators' own documents may have spaces, '&' or brackets in their names; only those
+// (pdf, docx, xlsx, md under docs/ or documentation/) may, so prose is never read as a path.
+var refRe = regexp.MustCompile(`['"](\.?[A-Za-z0-9_][A-Za-z0-9_./-]*?(?:\.[a-z]+|Dockerfile|Makefile)|(?:docs|documentation)/[A-Za-z0-9_./ &()-]+?\.(?:pdf|docx|xlsx|md))(?:::([A-Za-z0-9_.]+)(?:=([^'"]+))?)?['"]`)
 
 // contentFiles are the files whose references are checked.
 func contentFiles(t *testing.T) map[string]string {

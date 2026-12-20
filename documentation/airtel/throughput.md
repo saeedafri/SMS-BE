@@ -1,7 +1,7 @@
 # Airtel throughput: what TPS, TRX and the window mean, and what Relay does with them
 
-Written 20 Dec 2026, checked against `main` at `793bff9` (production still runs
-`41f56a0`; see "Live or not" below). Sources: Airtel's written answers (quoted in
+Written 20 Dec 2026, checked against `main` at `793bff9`; the live server ran
+`2c4ddcb` (same send path) later that day. Sources: Airtel's written answers (quoted in
 full below), Airtel IQ's RCS API document v1.8 (`source/Airtel IQ - RCS API
 Documentation.docx`, section "Rate Limits & Throughput (TPS)"), Airtel's SMS error
 sheet (`source/Airtel SMS Error Code Sheet Updated.xlsx`) and the SMPP v3.4
@@ -142,12 +142,11 @@ measure the real round trip on the first live bind.
   set to the TPS Airtel grants (40 by default, 200–300 after approval) and a retry
   with backoff on 429. Neither is built.
 
-### Live or not
+### Live
 
-Production runs `41f56a0`. Parallel submission across binds (`d0828a9`) is on
-`main` but not deployed, because every deploy since 19 Dec has failed at its upload
-step (`documentation/hardening-2026-12-20/REPORT.md`). On `41f56a0` a page goes to
-an operator's binds one after another.
+Parallel submission across binds (`d0828a9`) is live: on 20 Dec 2026 `/healthz`
+reported commit `2c4ddcb`. Before `d0828a9` a page went to an operator's binds one
+after another.
 
 ## Settings for the first Airtel SMS bind
 
