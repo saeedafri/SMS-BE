@@ -275,3 +275,39 @@ func TestNewKafkaNeedsBrokers(t *testing.T) {
 		t.Fatal("built a Kafka adapter with no brokers")
 	}
 }
+
+// An event whose own time is older than the delivery timeout must still be
+// produced. Record.Timestamp used to carry the event time, and franz-go
+// measures RecordDeliveryTimeout from a set Timestamp, so a replayed or
+// backlogged event failed at once with "records have timed out before they
+// were able to be produced" (the conformance fixture's fixed time exposed it
+// once the clock passed it).
+func TestAnOldEventIsStillProducedAndKeepsItsTime(t *testing.T) {
+	cluster := newCluster(t)
+	k := newKafka(t, cluster, "")
+	when := time.Now().Add(-24 * time.Hour).UTC().Truncate(time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := k.Publish(ctx, bus.Record{Topic: bus.TopicMessagesSettled, Event: bus.Event{
+		ID: "old-1", Key: []byte("k"), Type: "test.v1", Payload: []byte("x"), Time: when}}); err != nil {
+		t.Fatalf("publishing a day-old event: %v", err)
+	}
+	var got time.Time
+	consumeCtx, stop := context.WithCancel(ctx)
+	err := k.Consume(consumeCtx, bus.ConsumeOptions{Group: "old-event", Topics: []bus.Topic{bus.TopicMessagesSettled}},
+		func(_ context.Context, events []bus.Event) error {
+			for _, e := range events {
+				if e.ID == "old-1" {
+					got = e.Time
+					stop()
+				}
+			}
+			return nil
+		})
+	if err != nil && consumeCtx.Err() == nil {
+		t.Fatalf("consume: %v", err)
+	}
+	if !got.Equal(when) {
+		t.Fatalf("event time = %v, want %v", got, when)
+	}
+}

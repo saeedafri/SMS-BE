@@ -129,6 +129,7 @@ func (k *Kafka) Close() error {
 const (
 	headerID   = "relay-id"
 	headerType = "relay-type"
+	headerTime = "relay-time"
 )
 
 func (k *Kafka) Publish(ctx context.Context, records ...Record) error {
@@ -146,11 +147,21 @@ func (k *Kafka) Publish(ctx context.Context, records ...Record) error {
 	out := make([]*kgo.Record, len(records))
 	for i, r := range records {
 		e := r.Event
-		out[i] = &kgo.Record{Topic: k.Name(r.Topic), Key: e.Key, Value: e.Payload,
-			Timestamp: e.Time, Headers: []kgo.RecordHeader{
-				{Key: headerID, Value: []byte(e.ID)},
-				{Key: headerType, Value: []byte(e.Type)},
-			}}
+		// The event's own time travels in a header, not in Record.Timestamp:
+		// franz-go measures RecordDeliveryTimeout from a set Timestamp, so any
+		// event older than the timeout (a replay, an outcome for an old
+		// message, a backlog after an outage) failed at once with "records
+		// have timed out before they were able to be produced". Left zero,
+		// the client stamps the record when it is produced.
+		headers := []kgo.RecordHeader{
+			{Key: headerID, Value: []byte(e.ID)},
+			{Key: headerType, Value: []byte(e.Type)},
+		}
+		if !e.Time.IsZero() {
+			headers = append(headers, kgo.RecordHeader{Key: headerTime,
+				Value: []byte(e.Time.UTC().Format(time.RFC3339Nano))})
+		}
+		out[i] = &kgo.Record{Topic: k.Name(r.Topic), Key: e.Key, Value: e.Payload, Headers: headers}
 	}
 	if k.opts.TransactionalID == "" {
 		return k.producer.ProduceSync(ctx, out...).FirstErr()
@@ -279,6 +290,12 @@ func (k *Kafka) event(r *kgo.Record) Event {
 			e.ID = string(h.Value)
 		case headerType:
 			e.Type = string(h.Value)
+		case headerTime:
+			// Records written before the header existed keep their record
+			// timestamp as the event time.
+			if t, err := time.Parse(time.RFC3339Nano, string(h.Value)); err == nil {
+				e.Time = t
+			}
 		}
 	}
 	return e
