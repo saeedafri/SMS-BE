@@ -129,6 +129,7 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 	frequencyCap := s.frequencyCapFor(ctx, identity, context.sender.Channel)
 	entityRegistered := store.CachedEntityRegistered(ctx, s.DB, s.Hot, identity, context.sender.Country)
 	plans := make([]sendPlan, 0, len(contacts))
+	linkVerdicts := map[string]string{}
 	var holdTotal int64
 	// A campaign's {{link}} is decided on, priced and gated with a stand-in of
 	// the finished link's exact length. The links themselves are made after the
@@ -190,10 +191,19 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 		}
 
 		dndBlocked, dndUnavailable := s.dndStatus(ctx, context.sender.Channel, msisdn, context.template)
-		unapproved, err := s.unapprovedLink(ctx, identity, context.sender.Channel,
-			context.sender.Country, body)
-		if err != nil {
-			return nil, 0, 0, err
+		// Once per distinct text on the page: the tenant, channel and country
+		// are the page's, so the same text gets the same verdict, and a
+		// campaign without personalisation repeats one text 500 times.
+		unapproved, known := linkVerdicts[body]
+		if !known {
+			unapproved, err = s.unapprovedLink(ctx, identity, context.sender.Channel,
+				context.sender.Country, body)
+			if err != nil {
+				return nil, 0, 0, err
+			}
+			if len(linkVerdicts) < 1024 {
+				linkVerdicts[body] = unapproved
+			}
 		}
 		gateErr := messaging.Check(messaging.GateInput{
 			TenantStatus: context.tenantStatus, ChannelUnavailable: context.disposition != SendLive,
