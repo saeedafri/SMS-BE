@@ -140,12 +140,29 @@ func (r *RCSRouter) Submit(ctx context.Context, submissions []Submission) ([]Rec
 		}
 		grouped[account] = append(grouped[account], s)
 	}
+	// Accounts in parallel: a page split across Jio and Airtel used to wait
+	// for Jio's share before Airtel's started (carrier-apis.md §6 item 3).
+	type answer struct {
+		receipts []Receipt
+		err      error
+	}
+	answers := make(chan answer, len(grouped))
 	for account, batch := range grouped {
-		got, err := r.submitAccount(ctx, account, batch)
-		if err != nil {
-			return nil, err
+		go func() {
+			got, err := r.submitAccount(ctx, account, batch)
+			answers <- answer{got, err}
+		}()
+	}
+	var failed error
+	for range grouped {
+		got := <-answers
+		if got.err != nil && failed == nil {
+			failed = got.err
 		}
-		receipts = append(receipts, got...)
+		receipts = append(receipts, got.receipts...)
+	}
+	if failed != nil {
+		return nil, failed
 	}
 	return receipts, nil
 }
@@ -153,6 +170,11 @@ func (r *RCSRouter) Submit(ctx context.Context, submissions []Submission) ([]Rec
 // submitAccount sends one account's share of a batch. A gateway that sends one
 // message per request is paced and retried here; any other is handed the
 // batch as it is.
+//
+// The workers here only carry the batch: what bounds the account is its
+// in-flight slots and rate, shared with every other caller, so the batch may
+// start as many workers as the account allows at all. One campaign alone can
+// then use the whole account, and many cannot exceed it.
 //
 // A message the router handed to its retry queue gets no receipt: it stays
 // queued with its hold and its outcome arrives through Late, which is what
@@ -164,7 +186,8 @@ func (r *RCSRouter) submitAccount(ctx context.Context, account *rcsAccount,
 	if !single {
 		return account.gateway.Submit(ctx, batch)
 	}
-	const workers = 8
+	limit, _ := account.inFlight.snapshot()
+	workers := min(len(batch), max(limit, rcsMinInFlight))
 
 	results := make([]*Receipt, len(batch))
 	jobs := make(chan int, len(batch))
@@ -173,7 +196,7 @@ func (r *RCSRouter) submitAccount(ctx context.Context, account *rcsAccount,
 	}
 	close(jobs)
 	var wg sync.WaitGroup
-	for range min(workers, len(batch)) {
+	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -203,6 +226,19 @@ func (r *RCSRouter) submitAccount(ctx context.Context, account *rcsAccount,
 		}
 	}
 	return out, nil
+}
+
+// InFlight is each account's in-flight bound and use, by account key: what
+// an operator reads to see whether an account is the limit.
+func (r *RCSRouter) InFlight() map[string][2]int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string][2]int, len(r.accounts))
+	for _, account := range r.accounts {
+		limit, inFlight := account.inFlight.snapshot()
+		out[account.key] = [2]int{limit, inFlight}
+	}
+	return out
 }
 
 // RCSAccount is one account the router should hold: Version changes whenever

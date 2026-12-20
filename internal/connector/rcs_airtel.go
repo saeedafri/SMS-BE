@@ -348,7 +348,8 @@ func (a *AirtelRCS) TemplateStatus(ctx context.Context, agentID, carrierTemplate
 //
 // Concurrency is capped well under the default 40 TPS. Exceeding it earns a 429
 // for the whole customer id, which would take down every tenant's sending on
-// this deployment, not just the campaign that caused it.
+// this deployment, not just the campaign that caused it. Behind the RCSRouter
+// the account's limiter and in-flight slots do this instead (SendOne).
 func (a *AirtelRCS) Submit(ctx context.Context, submissions []Submission) ([]Receipt, error) {
 	if !a.sendConfigured() {
 		return nil, ErrRCSNotConfigured

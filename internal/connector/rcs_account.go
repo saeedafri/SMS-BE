@@ -59,6 +59,10 @@ type rcsAccount struct {
 	// rate is the contracted pace and limiter enforces it; nil is unpaced.
 	rate    RCSRate
 	limiter RateLimiter
+	// inFlight bounds the account's requests on the wire, sized from rate and
+	// the measured round trip (rcs_slots.go), shared by every caller.
+	inFlight *slots
+	rtt      latency
 
 	// pausedUntil is the unix-nano time before which no request may leave:
 	// set by a throttled answer, honoured by every sender on the account.
@@ -68,7 +72,8 @@ type rcsAccount struct {
 }
 
 func newRCSAccount(key, carrier string, gateway RCSGateway, rate RCSRate, limiter RateLimiter) *rcsAccount {
-	return &rcsAccount{key: key, carrier: carrier, gateway: gateway, rate: rate, limiter: limiter}
+	return &rcsAccount{key: key, carrier: carrier, gateway: gateway, rate: rate, limiter: limiter,
+		inFlight: newSlots(inFlightFor(rate, rcsInitialLatency))}
 }
 
 // waitTurn waits out the account's pause, or ctx. It reports whether the
@@ -116,13 +121,19 @@ func (a *rcsAccount) accepted() { a.throttles.Store(0) }
 // under send, so a slow carrier answer is never cut short into a transport
 // refusal. ok is false when wait ended before the request could leave.
 func (a *rcsAccount) attempt(wait, send context.Context, sender rcsSender, s Submission) (Receipt, bool) {
+	if a.inFlight.acquire(wait, s.Priority) != nil {
+		return Receipt{}, false
+	}
+	defer a.inFlight.release()
 	if !a.waitTurn(wait) {
 		return Receipt{}, false
 	}
 	if a.limiter != nil && a.limiter.Wait(wait) != nil {
 		return Receipt{}, false
 	}
+	started := time.Now()
 	receipt := sender.SendOne(send, s)
+	a.inFlight.setLimit(inFlightFor(a.rate, a.rtt.observe(time.Since(started))))
 	receipt.MessageID = s.MessageID
 	if receipt.ErrorCode == RCSThrottled {
 		a.throttled(receipt.RetryAfter)

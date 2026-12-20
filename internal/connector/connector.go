@@ -203,6 +203,11 @@ type LateSubmit struct {
 // One campaign fanning out unbounded would stop every other tenant on the same
 // deployment from sending, so the limit here is deliberately conservative.
 //
+// Only a gateway called directly uses this: the environment-configured
+// carrier and tests. Accounts behind the RCSRouter are paced, bounded and
+// retried per ACCOUNT instead (rcs_account.go, rcs_slots.go), which is what
+// lets one campaign use the whole contract and no number of them exceed it.
+//
 // A failure becomes a rejected receipt rather than an error, because the batch
 // as a whole did not fail — one message did, and the caller has to be able to
 // tell those apart to know whether money moved.
