@@ -482,24 +482,11 @@ func (s *Service) acceptBatch(ctx context.Context, plans []*mixedPlan, holds map
 		if s.Logger != nil {
 			s.Logger.Error("send journal unavailable; batch sent synchronously", "error", err)
 		}
-		plans = s.holdForBatch(ctx, plans, holds, uuid.Nil)
-		if len(plans) == 0 {
-			return
-		}
-		if err := s.recordMixedQueued(ctx, plans); err != nil {
-			failAll(plans, err)
-			return
-		}
-		receipts, err := s.submitMixedBatch(ctx, plans)
-		if err != nil {
-			failAll(plans, err)
-			return
-		}
-		s.settleMixedBatch(ctx, plans, receipts)
+		s.sendUnjournalled(ctx, plans, holds)
 		return
 	}
 
-	plans = s.holdForBatch(ctx, plans, holds, batch)
+	plans, _ = s.holdForBatch(ctx, plans, holds, batch)
 	kept := make(map[uuid.UUID]bool, len(plans))
 	for _, plan := range plans {
 		kept[plan.messageID] = true

@@ -446,9 +446,23 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 		return
 	}
 
+	s.sendUnjournalled(ctx, plans, holds)
+}
+
+// sendUnjournalled is the batch without a journal: no SEND_JOURNAL_DIR, or the
+// journal's disk refused the write. Held, recorded, submitted and settled
+// before anyone is answered.
+//
+// The holds are recorded in pending_holds, as a campaign page's are, and
+// cleared once the queued rows land. A row write that failed after the hold
+// used to keep the money for good: no row, so the reconciler (which finds
+// messages) never found it (review-sendpath-money, finding 7). Now the
+// unrecorded-hold sweep gives it back.
+func (s *Service) sendUnjournalled(ctx context.Context, plans []*mixedPlan, holds map[walletKey]int64) {
+	stampCreatedAt(plans)
 	// One ledger entry per tenant and currency. The per-message path took a row
 	// lock per message, which serialised every send for a tenant behind one row.
-	plans = s.holdForBatch(ctx, plans, holds, uuid.Nil)
+	plans, pending := s.holdForBatch(ctx, plans, holds, uuid.Nil)
 	if len(plans) == 0 {
 		return
 	}
@@ -457,6 +471,7 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 		failAll(plans, err)
 		return
 	}
+	s.clearPendingHolds(ctx, pending)
 
 	receipts, err := s.submitMixedBatch(ctx, plans)
 	if err != nil {
@@ -465,6 +480,35 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 	}
 
 	s.settleMixedBatch(ctx, plans, receipts)
+}
+
+// pendingHold names one wallet's hold recorded in pending_holds.
+type pendingHold struct {
+	tenantID, id uuid.UUID
+}
+
+// clearPendingHolds forgets holds whose messages' rows are written. Left
+// pending by a failure here, the sweep finds every message and releases
+// nothing.
+func (s *Service) clearPendingHolds(ctx context.Context, holds []pendingHold) {
+	for _, hold := range holds {
+		if err := store.ClearPendingHold(ctx, s.DB, hold.tenantID, hold.id); err != nil && s.Logger != nil {
+			s.Logger.Warn("pending hold not cleared", "hold", hold.id, "error", err)
+		}
+	}
+}
+
+// stampCreatedAt fixes the batch's created_at before its money moves, so the
+// pending hold and the rows name the same instant: the sweep finds a hold's
+// messages by (tenant, id, created_at).
+func stampCreatedAt(plans []*mixedPlan) {
+	// To the millisecond ClickHouse keeps: see SendBatch.
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	for _, plan := range plans {
+		if plan.createdAt.IsZero() {
+			plan.createdAt = now
+		}
+	}
 }
 
 // planMixedBatch resolves each message far enough to be gated, answering the
@@ -682,10 +726,13 @@ func (s *Service) loadTenantStates(ctx context.Context, plans []*mixedPlan,
 //
 // Under a batch id each hold has its own id (holdID), which is how a journal
 // replayed after a crash tells a batch whose money was taken from one whose
-// process died first.
+// process died first. Without one there is no journal to replay, so each hold
+// is recorded in pending_holds with its messages (store.HoldPage) and returned
+// for the caller to clear once their rows are written.
 func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
-	holds map[walletKey]int64, batch uuid.UUID) []*mixedPlan {
+	holds map[walletKey]int64, batch uuid.UUID) ([]*mixedPlan, []pendingHold) {
 
+	var pending []pendingHold
 	failed := map[walletKey]error{}
 	for key, total := range holds {
 		if total <= 0 {
@@ -693,10 +740,14 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 		}
 		var identity store.Identity
 		count := 0
+		var messages store.PendingHold
 		for _, plan := range plans {
 			if plan.refusal == "" && plan.walletKey() == key {
 				identity = plan.pending.identity
 				count++
+				messages.MessageIDs = append(messages.MessageIDs, plan.messageID)
+				messages.Costs = append(messages.Costs, plan.cost)
+				messages.CreatedAt = plan.createdAt
 			}
 		}
 		entry := store.LedgerEntry{
@@ -705,13 +756,20 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 		}
 		if batch != uuid.Nil {
 			entry.ID = holdID(batch, key)
+			if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, entry); err != nil {
+				failed[key] = err
+			}
+			continue
 		}
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, entry); err != nil {
+		held, err := store.HoldPage(ctx, s.DB, identity, entry, messages)
+		if err != nil {
 			failed[key] = err
+			continue
 		}
+		pending = append(pending, pendingHold{tenantID: identity.TenantID, id: held.ID})
 	}
 	if len(failed) == 0 {
-		return plans
+		return plans, pending
 	}
 
 	kept := plans[:0]
@@ -729,7 +787,7 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 		}
 		plan.pending.answer(SendResult{}, err)
 	}
-	return kept
+	return kept, pending
 }
 
 // recordMixedQueued writes every message in the batch — queued and refused
@@ -742,8 +800,9 @@ func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) err
 // queuedWrite is the batch's rows as first recorded: queued, or rejected by
 // the gate.
 func queuedWrite(plans []*mixedPlan) store.MessageWrite {
-	// To the millisecond ClickHouse keeps: see SendBatch.
-	now := time.Now().UTC().Truncate(time.Millisecond)
+	// Stamped once per batch, before any hold, and kept if already set: the
+	// unjournalled path's pending holds were recorded with it.
+	stampCreatedAt(plans)
 	records := make([]store.MessageRecord, 0, len(plans))
 	events := make([]store.MessageEvent, 0, len(plans))
 	rollups := make([]store.RollupRow, 0, len(plans))
@@ -763,7 +822,7 @@ func queuedWrite(plans []*mixedPlan) store.MessageWrite {
 			// send to — the same choice the single-send path makes.
 			msisdn = plan.pending.request.Msisdn
 		}
-		plan.createdAt = now
+		now := plan.createdAt
 		sentByKind, sentByID := plan.pending.identity.Sender()
 		// A refused message was sent nothing, so there is no text to show.
 		var text *string

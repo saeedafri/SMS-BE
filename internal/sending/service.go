@@ -500,7 +500,9 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	}
 
 	messageID := uuid.New()
-	now := time.Now().UTC()
+	// To the millisecond ClickHouse keeps, so the pending hold below and the
+	// row name the same created_at: the sweep finds the message by it.
+	now := time.Now().UTC().Truncate(time.Millisecond)
 	sentByKind, sentByID := identity.Sender()
 
 	if gateErr != nil {
@@ -525,17 +527,26 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	// 6. Hold the money. The hold is taken before submission so a carrier can
 	// never receive a message we have not reserved payment for. A simulated
 	// message costs nothing, so it holds nothing: the ledger has no zero row.
+	//
+	// Recorded in pending_holds with the message, and cleared once its queued
+	// row lands. A row write that failed after the hold used to keep the money
+	// for good, because the reconciler finds messages and there was none
+	// (review-sendpath-money, finding 7); the unrecorded-hold sweep now gives
+	// it back.
+	var pendingHoldID uuid.UUID
 	if cost > 0 {
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
+		held, err := store.HoldPage(ctx, s.DB, identity, store.LedgerEntry{
 			Currency: rate.Currency, Type: "charge", AmountMinor: cost,
 			Description: "Message hold " + messageID.String(),
-		}); err != nil {
+		}, store.PendingHold{MessageIDs: []uuid.UUID{messageID}, Costs: []int64{cost}, CreatedAt: now})
+		if err != nil {
 			if errors.Is(err, store.ErrInsufficientFunds) {
 				return SendResult{Status: "rejected", FailureCode: "insufficient_balance"},
 					messaging.ErrInsufficientFunds
 			}
 			return SendResult{}, err
 		}
+		pendingHoldID = held.ID
 	}
 
 	// 7. Pick the path, record as queued, then submit.
@@ -558,6 +569,9 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 		RenderedText: storedText(sentText, request.OneTimeCode), Simulated: simulated,
 	}, "", string(messaging.StateQueued), ""); err != nil {
 		return SendResult{}, err
+	}
+	if pendingHoldID != uuid.Nil {
+		s.clearPendingHolds(ctx, []pendingHold{{tenantID: identity.TenantID, id: pendingHoldID}})
 	}
 
 	carrierTemplateID := ""

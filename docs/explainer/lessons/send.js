@@ -964,7 +964,7 @@ RELAY.lesson({
         { sign: '~', text: 'Other paths: other guards, random ids' },
       ],
       body: ['On the journal path, a hold’s id is a UUIDv5 of the batch id and <code>hold:tenant:currency</code>. An entry naming its own id is applied once, checked under the wallet lock, so a replayed batch cannot be charged twice.',
-        'Refunds are kept to once per message on every path: <code>store.ReleaseHolds</code> records each released message in <code>message_releases</code> in the same transaction that moves the money, so the batch, a replay and the reconciler can all ask and only the first one pays.'],
+        'Refunds are kept to once per message on every path: <code>store.ReleaseHolds</code> records each released message in <code>message_releases</code> in the same transaction that moves the money, so the batch, a replay and the reconciler can all ask and only the first one pays. Holds outside the journal (<code>sendOne</code>, the batch without a journal) are recorded in <code>pending_holds</code> until their rows land, so a failed write never strands money.'],
       refs: ['internal/sending/coalesce.go::holdID', 'internal/sending/send_journal.go::Service.journalReleases', 'internal/store/holds.go::ReleaseHolds', 'internal/store/wallet.go::LedgerEntryExists'] },
 
     { title: 'Nothing is ever edited', short: 'Append-only', tag: 'How it works',
