@@ -161,8 +161,13 @@ type reconcileRun struct {
 func newReconcileRun(s *Service, sweep *ReconcileSweep, now time.Time, window time.Duration,
 	limit int) *reconcileRun {
 
+	// The budget is how long this run may take, so it is measured on the real
+	// clock it is checked against (stopped), not from now: with an injected or
+	// past now every run believed it was already out of time and did nothing
+	// (TestTheCatchUpFindsAMessageBehindTheFront failed once the wall clock
+	// passed its fixed now).
 	run := &reconcileRun{sweep: sweep, now: now, cutoff: now.Add(-window), window: window,
-		limit: limit, deadline: now.Add(reconcileBudget)}
+		limit: limit, deadline: time.Now().Add(reconcileBudget)}
 	run.read = func(ctx context.Context, from, to time.Time, after *store.MessageKey,
 		limit int) ([]store.MessageRecord, uint64, error) {
 		return store.HeldMessages(ctx, s.ClickHouse, from, to, after, limit)
