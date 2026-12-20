@@ -177,6 +177,12 @@ type agentBody struct {
 
 func (h *harness) createAgent(acct account, name string) agentBody {
 	h.t.Helper()
+	// An agent can only be created in a country with an RCS corridor. The tests
+	// used to rely on a corridor some LATER test had left behind in the shared
+	// database, so on a fresh database (or with -run) every agent test failed
+	// with "RCS is not available in any country yet". Seed what we need here.
+	h.seedRcsRoute("IN", "AIRTEL")
+	h.seedRcsRoute("IN", "JIO")
 	res := h.do(http.MethodPost, "/v1/rcs/agents", acct.Token, map[string]any{
 		"displayName": name, "country": "IN", "useCase": "TRANSACTIONAL",
 	})
