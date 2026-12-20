@@ -133,11 +133,15 @@ func (w *MessageWriter) Run(ctx context.Context) {
 			return
 		}
 		// A ClickHouse blip is retried before anyone is told: every writer
-		// in the process is waiting on this flush.
-		err := w.flush(context.WithoutCancel(ctx), pending)
+		// in the process is waiting on this flush. The batch is assembled
+		// once, so every attempt sends the same blocks under the same
+		// deduplication tokens, and a table that already took its rows is not
+		// sent them again (see flushBatch).
+		batch := newFlushBatch(pending)
+		err := w.flush(context.WithoutCancel(ctx), batch)
 		for wait := time.Second; err != nil && wait <= 4*time.Second; wait *= 2 {
 			time.Sleep(wait)
-			err = w.flush(context.WithoutCancel(ctx), pending)
+			err = w.flush(context.WithoutCancel(ctx), batch)
 		}
 		for _, request := range pending {
 			request.done <- err
@@ -199,13 +203,42 @@ func (w *MessageWriter) Run(ctx context.Context) {
 	}
 }
 
-func (w *MessageWriter) flush(ctx context.Context, pending []writeRequest) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	conn, err := w.conn(ctx)
-	if err != nil {
-		return err
-	}
+// flushBatch is one flush: every waiting request's rows gathered into one
+// write, the deduplication token of each table's insert, and which tables have
+// already taken their rows.
+//
+// The whole flush used to be rebuilt and re-inserted on every retry. If events
+// had landed and rollups then failed, or if Send timed out after the server had
+// committed, the retry inserted the events and rollups a second time:
+// message_events is a plain MergeTree and message_rollup_hourly a
+// SummingMergeTree, so campaign_counts (summed from events by a materialised
+// view) and the hourly usage and cost rollups counted those messages twice
+// (documentation/architecture-study/code-fixes.md item 2). Two things now stop
+// that:
+//
+//   - a table whose insert succeeded is skipped on the retry;
+//   - each insert carries an insert_deduplication_token derived from its rows,
+//     so when the client cannot tell whether the server committed (a timeout
+//     after the data was sent), the server drops the repeat itself. Migration
+//     014 gives these tables the deduplication window that makes the token
+//     count on a non-replicated MergeTree.
+type flushBatch struct {
+	write  MessageWrite // Rollups already folded by SumRollups
+	tokens flushTokens
+	landed [flushTables]bool
+}
+
+// The tables a flush writes, in the order they must land: refs last, so a
+// receipt that finds its ref always finds its row.
+const (
+	flushMessages = iota
+	flushEvents
+	flushRollups
+	flushRefs
+	flushTables
+)
+
+func newFlushBatch(pending []writeRequest) *flushBatch {
 	var all MessageWrite
 	var records, events, rollups, refs int
 	for _, request := range pending {
@@ -224,21 +257,47 @@ func (w *MessageWriter) flush(ctx context.Context, pending []writeRequest) error
 		all.Rollups = append(all.Rollups, request.write.Rollups...)
 		all.Refs = append(all.Refs, request.write.Refs...)
 	}
-	if err := InsertMessages(ctx, conn, all.Records); err != nil {
+	all.Rollups = SumRollups(all.Rollups)
+	return &flushBatch{write: all, tokens: dedupTokens(all)}
+}
+
+// flushInsert writes one table's share of a flush. A variable so a test can
+// fail one table and watch the retry skip the others.
+var flushInsert = func(ctx context.Context, conn driver.Conn, table int, b *flushBatch) error {
+	switch table {
+	case flushMessages:
+		return InsertMessages(dedupContext(ctx, b.tokens.Messages), conn, b.write.Records)
+	case flushEvents:
+		return InsertMessageEvents(dedupContext(ctx, b.tokens.Events), conn, b.write.Events)
+	case flushRollups:
+		return InsertRollups(dedupContext(ctx, b.tokens.Rollups), conn, b.write.Rollups)
+	case flushRefs:
+		// EmbeddedRocksDB has no block deduplication and needs none: a key
+		// written twice holds the same value once.
+		return InsertMessageRefs(ctx, conn, b.write.Refs)
+	}
+	return fmt.Errorf("store: unknown flush table %d", table)
+}
+
+func (w *MessageWriter) flush(ctx context.Context, b *flushBatch) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	conn, err := w.conn(ctx)
+	if err != nil {
 		return err
 	}
-	if err := InsertMessageEvents(ctx, conn, all.Events); err != nil {
-		return err
-	}
-	if err := InsertRollups(ctx, conn, SumRollups(all.Rollups)); err != nil {
-		return err
-	}
-	if err := InsertMessageRefs(ctx, conn, all.Refs); err != nil {
-		return err
+	for table := range flushTables {
+		if b.landed[table] {
+			continue
+		}
+		if err := flushInsert(ctx, conn, table, b); err != nil {
+			return err
+		}
+		b.landed[table] = true
 	}
 	// Before anyone waiting is told: a settler that wrote a row reads it back
 	// from here on its next batch.
-	w.recent.landed(all.Records, all.Refs)
+	w.recent.landed(b.write.Records, b.write.Refs)
 	return nil
 }
 
