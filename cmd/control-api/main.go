@@ -567,6 +567,12 @@ func run() error {
 	if apiServer.SMPP != nil {
 		apiServer.SMPP.Sync(nil, connector.SMPPEvents{}, apiServer.SMPP.Configured())
 	}
+	// Late submit outcomes the binds answered, while the writer they need is
+	// still up. Up to 65,536 used to be dropped on every deploy; what this
+	// cannot finish in time stays in the receipt log for the next process.
+	lateCtx, cancelLate := context.WithTimeout(context.Background(), api.LateDrainTimeout)
+	apiServer.DrainLateSubmits(lateCtx)
+	cancelLate()
 	apiServer.StopSettlement()
 	return err
 }

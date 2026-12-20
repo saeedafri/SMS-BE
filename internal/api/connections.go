@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"runtime/debug"
 	"strconv"
 	"time"
 
@@ -681,98 +680,4 @@ func (s *Server) BootSMPP(ctx context.Context) string {
 	}
 	return fmt.Sprintf("smpp binds at boot: configured=%t bound=%d failed=%d",
 		s.SMPP.Configured(), bound, failed)
-}
-
-// lateSubmitQueue holds late submit outcomes until a batch applies them. Large
-// enough for several seconds of a full bind set's answers; when it is full the
-// read loop waits rather than drop one, since a dropped acceptance would later
-// be expired and refunded while the operator delivers it.
-const lateSubmitQueue = 65_536
-
-// Late outcomes are applied in batches of up to lateSubmitBatch, or whatever
-// has gathered after lateSubmitWait.
-const (
-	lateSubmitBatch = 500
-	lateSubmitWait  = 20 * time.Millisecond
-)
-
-func (s *Server) queueLateSubmit(late connector.LateSubmit) {
-	s.lateOnce.Do(func() {
-		s.lateSubmits = make(chan connector.LateSubmit, lateSubmitQueue)
-		go s.applyLateSubmits(s.lateSubmits)
-	})
-	s.lateSubmits <- late
-}
-
-func (s *Server) applyLateSubmits(queue <-chan connector.LateSubmit) {
-	for first := range queue {
-		batch := []connector.LateSubmit{first}
-		timer := time.NewTimer(lateSubmitWait)
-	gather:
-		for len(batch) < lateSubmitBatch {
-			select {
-			case late := <-queue:
-				batch = append(batch, late)
-			case <-timer.C:
-				break gather
-			}
-		}
-		timer.Stop()
-		// Retried, never dropped, while ClickHouse is away or the apply
-		// panics: a dropped acceptance is a delivered message that is later
-		// expired and refunded.
-		for attempt := 1; ; attempt++ {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			err := s.applyLateBatch(ctx, batch)
-			cancel()
-			if err == nil || !errors.Is(err, errLateRetry) {
-				if err != nil && s.Logger != nil {
-					s.Logger.Error("late submit outcomes not applied", "outcomes", len(batch),
-						"first_message", batch[0].MessageID, "error", err)
-				}
-				break
-			}
-			if s.Logger != nil {
-				s.Logger.Warn("late submit outcomes waiting to be applied", "outcomes", len(batch),
-					"attempt", attempt, "error", err)
-			}
-			time.Sleep(lateRetryDelay(attempt))
-		}
-	}
-}
-
-// errLateRetry marks a batch that could not be applied at all and must be
-// tried again: no send path (ClickHouse unreachable) or a panic.
-var errLateRetry = errors.New("late submit outcomes not applied yet")
-
-// applyLateBatch applies one batch of late outcomes.
-//
-// The service is nil whenever ClickHouse cannot be dialled. This used to call
-// straight through it, so the first late submit_sm_resp after a ClickHouse
-// blip dereferenced nil in a goroutine with no recover and took the whole
-// control-api down — API, binds and settlement — crash-looping for as long as
-// ClickHouse stayed away (review-sendpath-money finding 1). A panic in the
-// apply itself is recovered for the same reason: one bad outcome must not
-// end the process, nor the loop that applies every later one.
-func (s *Server) applyLateBatch(ctx context.Context, batch []connector.LateSubmit) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("%w: apply panicked: %v\n%s", errLateRetry, r, debug.Stack())
-		}
-	}()
-	service := s.rawSendingService(ctx)
-	if service == nil {
-		return fmt.Errorf("%w: %w", errLateRetry, errClickHouseUnavailable)
-	}
-	return service.ApplyLateSubmits(ctx, batch)
-}
-
-// lateRetryDelay backs off from 200 ms to 30 s: quick enough that a blip
-// costs little, slow enough that an outage is not a dial storm.
-func lateRetryDelay(attempt int) time.Duration {
-	delay := 200 * time.Millisecond
-	for i := 1; i < attempt && delay < 30*time.Second; i++ {
-		delay *= 2
-	}
-	return min(delay, 30*time.Second)
 }

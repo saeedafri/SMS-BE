@@ -771,7 +771,10 @@ func (s *Server) StartSettlement(receiptLogDir string) {
 	logDone := make(chan struct{})
 	close(logDone)
 	if receiptLogDir != "" {
-		receipts, replayed, err := sending.OpenReceiptLog(receiptLogDir, s.Settler, s.Logger)
+		// Late submit outcomes share the log, so one survives a crash or a
+		// deploy until it is applied.
+		receipts, replayed, err := sending.OpenReceiptLogWithLate(receiptLogDir, s.Settler,
+			s.applyLoggedLate, s.Logger)
 		if err != nil {
 			// Receipts are then answered as they are queued, as before the log:
 			// a crash loses the ones not yet settled.
