@@ -69,6 +69,10 @@ const (
 	coalesceTimeout = 30 * time.Second
 )
 
+// CoalesceTimeout is coalesceTimeout for a caller that has to outlast a batch:
+// the send API, which stores a batch's outcome on an idempotency key.
+const CoalesceTimeout = coalesceTimeout
+
 // Coalescer runs the send pipeline in batches assembled from whatever is in
 // flight. The zero value is not usable; call NewCoalescer and Start.
 type Coalescer struct {
@@ -459,10 +463,15 @@ func (s *Service) planMixedBatch(ctx context.Context, batch []*pendingSend) (
 		segments := billing.SegmentCount(request.Body)
 		rate, err := store.CachedPricingRate(ctx, s.DB, s.Hot, identity.TenantID,
 			sender.Country, sender.Channel, "")
+		// Only a missing price is no_rate, as on the single-send path.
+		if err != nil && !errors.Is(err, store.ErrNotFound) && disposition != SendRefused {
+			pending.answer(SendResult{}, err)
+			continue
+		}
 		if err != nil && disposition != SendRefused {
 			pending.answer(SendResult{Status: "rejected", FailureCode: "no_rate",
 				Currency: refusalCurrency(identity, sender.Country)},
-				fmt.Errorf("sending: no rate for %s/%s", sender.Country, sender.Channel))
+				fmt.Errorf("%w: %s/%s", messaging.ErrNoRate, sender.Country, sender.Channel))
 			continue
 		}
 		if err != nil {

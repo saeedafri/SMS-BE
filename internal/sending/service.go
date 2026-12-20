@@ -342,10 +342,16 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 		return SendResult{}, err
 	}
 	rate, err := store.CachedPricingRate(ctx, s.DB, s.Hot, identity.TenantID, sender.Country, sender.Channel, "")
+	// Only a corridor with no price is a refusal. A failed read is the send
+	// path failing, and calling it no_rate would send the customer off to
+	// price a corridor that has one.
+	if err != nil && !errors.Is(err, store.ErrNotFound) && disposition != SendRefused {
+		return SendResult{}, err
+	}
 	if err != nil && disposition != SendRefused {
 		return SendResult{Status: "rejected", FailureCode: "no_rate",
 				Currency: refusalCurrency(identity, sender.Country)},
-			fmt.Errorf("sending: no rate for %s/%s", sender.Country, sender.Channel)
+			fmt.Errorf("%w: %s/%s", messaging.ErrNoRate, sender.Country, sender.Channel)
 	}
 	if err != nil {
 		rate = store.PricingRate{Currency: refusalCurrency(identity, sender.Country)}

@@ -466,18 +466,7 @@ func run() error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// The first reload runs here, synchronously, before the server takes any
-	// traffic: until it has, the router cannot tell a deployment with operators
-	// from one without, and a minute of SMS after every deploy would be handed to
-	// the sandbox, marked delivered and charged.
-	logger.Info(apiServer.BootSMPP(ctx))
-	// With the binds up, whatever the last process answered and did not finish.
-	apiServer.RecoverSends(ctx)
-	// After the binds: a campaign the last process left half-sent continues from
-	// its cursor now, not when the stuck-campaign sweep next notices it.
-	if resumed, err := apiServer.ResumeOrphanedCampaigns(ctx); resumed > 0 || err != nil {
-		logger.Info("resumed campaigns left sending", "count", resumed, "error", err)
-	}
+	bootCarriersThenResume(ctx, apiServer, logger)
 
 	// Then keeps the binds in step with the console once a minute: a new
 	// connection goes live within a minute and a failed dial is retried without
@@ -488,7 +477,6 @@ func run() error {
 
 	// RCS operator accounts, the same way: enabled in the database, live within
 	// a minute.
-	logger.Info(apiServer.BootRCS(ctx))
 	go resilience.Supervise(ctx, "rcs-connections", time.Minute, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.ReloadRCSConnections)
@@ -604,4 +592,37 @@ func atoiOr(value string, fallback int) int {
 		return n
 	}
 	return fallback
+}
+
+// bootSteps is what the boot sequence calls on the API server, as an interface
+// so its order can be tested without a database or a carrier.
+type bootSteps interface {
+	BootSMPP(ctx context.Context) string
+	BootRCS(ctx context.Context) string
+	RecoverSends(ctx context.Context)
+	ResumeOrphanedCampaigns(ctx context.Context) (int, error)
+}
+
+// bootCarriersThenResume brings every carrier up, then finishes the work the
+// last process left. The order is load-bearing.
+func bootCarriersThenResume(ctx context.Context, server bootSteps, logger *slog.Logger) {
+	// The first reload runs here, synchronously, before the server takes any
+	// traffic: until it has, the router cannot tell a deployment with operators
+	// from one without, and a minute of SMS after every deploy would be handed to
+	// the sandbox, marked delivered and charged.
+	logger.Info(server.BootSMPP(ctx))
+	// RCS operator accounts the same way, and for the same reason, before
+	// anything below sends. This used to run after RecoverSends and the
+	// campaign resume: with RCS configured in the database the router was
+	// still empty then, so a recovered RCS batch went to the sandbox and was
+	// marked delivered and charged, and a resumed RCS campaign was refused.
+	logger.Info(server.BootRCS(ctx))
+	// With every carrier up, whatever the last process answered and did not
+	// finish.
+	server.RecoverSends(ctx)
+	// After the carriers: a campaign the last process left half-sent continues
+	// from its cursor now, not when the stuck-campaign sweep next notices it.
+	if resumed, err := server.ResumeOrphanedCampaigns(ctx); resumed > 0 || err != nil {
+		logger.Info("resumed campaigns left sending", "count", resumed, "error", err)
+	}
 }

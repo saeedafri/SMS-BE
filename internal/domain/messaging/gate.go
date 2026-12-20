@@ -110,6 +110,16 @@ var (
 	// RCS work and nobody watching for it.
 	ErrVariableUnresolved = errors.New(
 		"messaging: the message still contains a variable nothing filled")
+
+	// ErrNoRate is a send to a corridor nobody has priced yet: no published
+	// rate and no negotiated one for this country and channel.
+	//
+	// It is the customer's configuration gap (or ours), not the send path
+	// breaking, and the send path has always returned a rejected result with
+	// the code no_rate. The error beside it was a plain fmt.Errorf string,
+	// though, so IsRefusal did not know it and the API threw that result away
+	// and answered 500 "internal_error".
+	ErrNoRate = errors.New("messaging: there is no rate for this country and channel")
 )
 
 // GateInput is everything the gate needs to decide. It is a plain struct with
@@ -330,6 +340,7 @@ var refusals = []error{
 	ErrRegisteredTemplateRequired, ErrTemplateBodyMismatch,
 	ErrRCSAgentNotResolved, ErrOutsidePromotionalWindow,
 	ErrVariableUnresolved, ErrURLNotWhitelisted, ErrOnboardingIncomplete,
+	ErrNoRate,
 }
 
 // awaitingContract are refusals whose code is not yet in the contract's
@@ -385,6 +396,8 @@ func GateFailureCode(err error) string {
 		return "insufficient_balance"
 	case errors.Is(err, ErrInvalidRecipient):
 		return "invalid_recipient"
+	case errors.Is(err, ErrNoRate):
+		return "no_rate"
 	default:
 		return "rejected"
 	}
