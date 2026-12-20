@@ -159,7 +159,7 @@ RELAY.lesson({
         { sign: '~', text: 'Receiver binds are never on the list' },
         { sign: '-', text: 'No health check on the turn' },
       ],
-      body: ['The route said AIRTEL. <code>SMPPRouter.Submit</code> hands each message to the next of that carrier’s binds in turn, using one atomic counter, then submits each bind’s share. Operators contract parallel binds, and each honours its own TPS and window. A <span class="term">receiver</span> bind is never on the list.',
+      body: ['The route said AIRTEL. <code>SMPPRouter.Submit</code> hands each message to the next of that carrier’s binds in turn, using one atomic counter, then submits every bind’s share at once (on <code>main</code>, not yet live). Each bind honours its own TPS and window, but shares are equal, not weighted by TPS. A <span class="term">receiver</span> bind is never on the list.',
         'Today the turn has no health check. A bind that is down or rebinding keeps its share: those messages wait for tokens, or fail to write and go to the late path, which refuses them <code>NO_OPERATOR_BIND</code> if the bind closes.'],
       refs: ['internal/connector/smpp.go::SMPPRouter.Submit', 'internal/connector/smpp.go::SMPPRouter', 'internal/connector/smpp.go::SMPPBind.sendLater'] },
 

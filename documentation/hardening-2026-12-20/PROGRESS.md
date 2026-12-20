@@ -65,3 +65,9 @@ Facts found:
   (TestOperatorsSeeLaunchStatesPerCarrier, parallel-cleanup race, passes alone x3 + package x2) -> made sequential (2d5ef6b).
   Load: 1 campaign 14,580 msg/s (prod 3,410); 10 campaigns 22,196 / 22,280 (prod 16,498); API 6k/s 0 errors p50 39 ms p99 235; CH 56-57 B/msg (was 74).
   Re-running full suite for clean record -> scratchpad/fulltest-final2.log. Next: REPORT.md.
+- 15:30 IST wrap-up: 793bff9 on origin/main is docs-only (pushed from the user's account; integration code NOT in main).
+  9bcefab: .gitignore now covers deploy/local/*.totp (load-test operator TOTP secret was unignored).
+  Found while checking the stack: RCS DLR webhooks take ~15 s each under the fork's RCS load test - 2 ClickHouse full
+  scans per receipt (carrier_ref lookup, FINAL by (tenant,id) without created_at); measured 3.43 bn rows/10 min.
+  Handed to fork [1ca41a] (RCS scaling, item E). Full-suite re-run deferred: stack in use by that fork's load test.
+  Cron e49530c0 deleted. Hardening phase complete.

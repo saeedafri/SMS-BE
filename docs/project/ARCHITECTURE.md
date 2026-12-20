@@ -86,7 +86,7 @@ Rules the code follows:
 | `gen.StrictServerInterface` | `internal/gen/api/control.gen.go:38411` | One method per contract operation. `*api.Server` implements it, embedding `Unimplemented` for the rest. |
 | `connector.Connector` | `internal/connector/connector.go` (`Name`, `Submit([]Submission) ([]Receipt, error)`, `Health`) | Every carrier. `Receipt.Accepted` means carrier-accepted, never delivered. |
 | `connector.Registry` | `internal/connector/registry.go:16` | Picks a connector by channel: `Default` (the `SMPPRouter`) plus `ByChannel["RCS"]`. |
-| `connector.SMPPRouter` / `SMPPBind` | `internal/connector/smpp.go:860`, `:120` | One bind per operator session (round robin across sessions), per-bind TPS token bucket, window, DLT TLVs, late `submit_sm_resp` handling, receipt parsing. Falls back to `Sandbox` with no binds. |
+| `connector.SMPPRouter` / `SMPPBind` | `internal/connector/smpp.go:860`, `:120` | One bind per operator session (round robin across sessions, all binds submitted at once since `d0828a9`), per-bind TPS ticker (no saved burst), window, DLT TLVs, late `submit_sm_resp` handling, receipt parsing. Falls back to `Sandbox` with no binds. |
 | `connector.RCSRouter` / `RCSGateway` | `internal/connector/rcs_router.go` | Several RCS operator accounts from `rcs_connections` at once, synced every minute. |
 | `connector.RCSCapabilityChecker`, `RCSTemplateRegistrar` | `rcs_capability.go`, `rcs_template.go` | Can this handset do RCS; register a template with a carrier. |
 | `connector.WhatsAppProvider`, `EmailProvider`, `LineLookup`, `DomainChecker` | `whatsapp.go`, `email.go`, `lookup.go`, `domain_check.go` | Provider seams. Only fakes exist for WhatsApp and Email; Lookup is unwired. |
@@ -110,7 +110,7 @@ flowchart LR
     HTTP[net/http server<br/>goroutine per request] --> COAL[Coalescer<br/>per-tenant shards]
     COAL --> JOUR[SendJournal.Run<br/>group fsync]
     COAL --> CARR[Carrier Submit]
-    CARR --> BINDS[SMPP binds<br/>token bucket + window per bind]
+    CARR --> BINDS[SMPP binds<br/>TPS ticker + window per bind]
     BINDS -- deliver_sm --> RLOG[ReceiptLog.Run<br/>group fsync then ack]
     RLOG --> SETT[Settler.Run<br/>batched settle + retries]
     SETT --> MW[MessageWriter.Run<br/>100ms / 50k rows]
@@ -143,6 +143,39 @@ Long-lived components started explicitly: `StartSendCoalescer`, `StartSettlement
 Boot order matters (`cmd/control-api/main.go:419-462`): the settlement pipeline starts before the binds can deliver receipts. Then `BootSMPP` runs synchronously before the listener serves (otherwise the first minute of SMS would go to the sandbox). Then `RecoverSends`, then `ResumeOrphanedCampaigns`.
 
 Shutdown order (`cmd/control-api/main.go:525-544`): HTTP server, coalescer, send journal (finish answered sends), campaign runner (stop between pages, cursor saved), SMPP binds closed, then settlement drained.
+
+## Throughput limits
+
+A message passes four ceilings, and the lowest one sets the pace. Detail, Airtel's
+figures and the meaning of TPS, TRX and the window: `documentation/airtel/throughput.md`.
+Measurements: `documentation/throughput-study/REPORT.md`, `documentation/hardening-2026-12-20/REPORT.md`.
+
+```mermaid
+flowchart LR
+    API[API sends<br/>SEND_RATE_PER_SECOND 25,000/s per tenant<br/>daily cap + share, operator-admin] --> PIPE
+    CAMP[Campaigns<br/>pages of 500, 2 in flight<br/>CAMPAIGN_CONCURRENCY 32] --> PIPE
+    PIPE[Relay pipeline, 2 vCPU tested<br/>10 campaigns 12,044-16,498 msg/s<br/>1 campaign 3,410 msg/s on 41f56a0] --> ROUTER
+    ROUTER[SMPPRouter<br/>equal round robin, not weighted by TPS] --> B1
+    ROUTER --> B2
+    B1[Bind = one connections row<br/>max_tps per bind, tick max 1ms, 1s/max_tps<br/>window 10 default: at most window / RTT] --> SMSC
+    B2[More binds<br/>each approved by the operator] --> SMSC
+    SMSC[Operator SMSC<br/>Airtel: 500-600 TPS per connection, 1,000 max<br/>0x58 throttled: 6 retries then refund] --> PHONE[Handsets]
+    PIPE --> RCS[RCS gateways<br/>8 requests in flight per call, no rate limiter<br/>Airtel IQ: 40 TPS per customer id default, 429 refunded]
+```
+
+| Ceiling | Limit today | Where |
+|---|---|---|
+| Per-tenant API rate | 25,000/s live, 20/s test keys; fixed 1 s window in Redis, fails open | `internal/api/send_ratelimit.go::Server.allowSend` |
+| Daily cap and share | set per tenant by `operator-admin send-cap` / `send-share` | `internal/api/send_cap.go::Server.admitUnderSendCap` |
+| Pipeline | coalescer 8 workers, batches of 1,000; campaign pages of 500, 2 in flight; 32 campaigns at once | `internal/sending/coalesce.go`, `batch.go`, `campaign.go::pagesInFlight` |
+| One SMPP bind | `max_tps` (required, no maximum) and `window_size` (default 10); every segment takes one permission and one slot | `db/migrations/00039_operator_connections.sql`, `internal/connector/smpp.go::tokenInterval` |
+| Several binds | one row each, unique by carrier, environment, host, system id, label | `db/migrations/00092_sessions_per_account.sql` |
+| Throttling | `0x58`/`0x14`: that message waits 250 ms doubling to 4 s, 6 retries, then refunded; bind rate unchanged | `internal/connector/smpp.go::SMPPBind.exchangeThrottled` |
+| RCS | `submitEach` 8 in flight per call; one account per carrier; HTTP 429 → `carrier_throttled`, refunded, not retried | `internal/connector/connector.go::submitEach`, `rcs_airtel.go::airtelSendErrorCode` |
+
+Not built: a per-account RCS rate limiter and 429 retry, a TPS-weighted bind choice,
+lowering a bind's rate after throttling, and a maximum on `max_tps`. `ThrottleTenant`
+stores `throttled_rate_per_second`, but nothing in the send path reads it.
 
 ## Authentication, authorization and tenancy
 

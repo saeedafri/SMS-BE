@@ -278,7 +278,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'customer', text: 'the customer files', icon: 'user' },
-        { at: 'operator', text: 'the operator approves', icon: 'check' },
+        { at: [5.25, 6.25, 0], text: 'the operator approves', icon: 'check' },
         { at: 'send', text: 'skip one: refused', icon: 'x', warn: true },
       ],
       changed: [
@@ -382,7 +382,7 @@ RELAY.lesson({
       flows: [{ path: ['operator', 'wallet'], kind: 'money', n: 2 }],
       pills: [
         { at: 'wallet', text: 'topup ledger row', icon: 'coin' },
-        { at: 'operator', text: 'Issue credit + invoice', icon: 'receipt' },
+        { at: [13.5, 6.5, 0], text: 'Issue credit + invoice', icon: 'receipt' },
         { at: 'wallet', text: 'card top-up: refused', icon: 'x', warn: true, small: true },
       ],
       changed: [
@@ -479,7 +479,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'customer', text: 'files each record', icon: 'user' },
-        { at: 'operator', text: 'approves and funds', icon: 'check' },
+        { at: [9, 6, 0], text: 'approves and funds', icon: 'check' },
         { at: 'send', text: 're-checked every send', icon: 'refresh' },
       ],
       changed: [

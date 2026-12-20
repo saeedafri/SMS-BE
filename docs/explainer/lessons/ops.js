@@ -732,7 +732,7 @@ RELAY.lesson({
       flows: [{ path: ['github', 'verify', 'build', 'upload', 'stores', 'backup', 'migrate', 'swap', 'health', 'public'], kind: 'msg', n: 2 }],
       pills: [
         { at: 'health', text: 'proved by commit', icon: 'check', tone: 'green' },
-        { at: [4.75, -3, 0], text: 'old image put back', icon: 'refresh' },
+        { at: [3, 0, 0], text: 'old image put back', icon: 'refresh' },
         { at: [11.75, 4.25, 0], text: 'short outage per swap', icon: 'clock', small: true },
       ],
       changed: [
