@@ -1,0 +1,42 @@
+-- A retried flush must not count its messages twice.
+--
+-- MessageWriter (internal/store/message_writer.go) writes messages, then
+-- message_events, then message_rollup_hourly in one flush, and retries the
+-- flush up to three times. When a later table failed, or when Send timed out
+-- after the server had already committed, the retry inserted the earlier
+-- tables again. message_events is a plain MergeTree, so the events were stored
+-- twice and the campaign_counts_from_events view added them twice; the hourly
+-- rollup is a SummingMergeTree, so usage and cost were summed twice. Measured
+-- nowhere because nothing flagged it: the counts customers see were simply too
+-- high after a ClickHouse blip (code-fixes.md item 2).
+--
+-- Each flush insert now carries an insert_deduplication_token derived from its
+-- rows. A non-replicated MergeTree honours the token only when it keeps a log
+-- of recent block ids, which is off (0) by default: this sets it.
+--
+-- Window size. The writer flushes every 100 ms or every 1,000 rows. At 21,000
+-- messages a second (the measured peak) that is about 40 flushes a second, so
+-- 10,000 remembered blocks cover about 250 seconds per writer: longer than the
+-- worst retry sequence (four attempts with a one-minute timeout each plus
+-- 1+2+4 s of back-off, about 247 s), during which that writer sends nothing
+-- else. The log is a few hundred kilobytes of hashes per table.
+--
+-- Not set on campaign_counts. The materialised view is not fed again when its
+-- source block is dropped as a duplicate (the default
+-- deduplicate_blocks_in_dependent_materialized_views = 0), which is exactly the
+-- behaviour wanted. A window on campaign_counts itself would deduplicate by
+-- content and drop genuine identical deltas (two flushes that each move one
+-- message of the same campaign to delivered).
+--
+-- Not set on message_refs: EmbeddedRocksDB stores one value per key, so a
+-- repeated write is already harmless.
+--
+-- Caution for anyone inserting into these tables by hand: with a window set, a
+-- SYNCHRONOUS insert without a token is deduplicated by a hash of its data, so
+-- an identical block inserted twice lands once. Asynchronous inserts (the
+-- connection default) are not deduplicated at all.
+--
+-- Idempotent: MODIFY SETTING to the same value is a no-op.
+ALTER TABLE messages MODIFY SETTING non_replicated_deduplication_window = 10000;
+ALTER TABLE message_events MODIFY SETTING non_replicated_deduplication_window = 10000;
+ALTER TABLE message_rollup_hourly MODIFY SETTING non_replicated_deduplication_window = 10000;

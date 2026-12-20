@@ -925,6 +925,18 @@ func applyReceipt(record *store.MessageRecord, report connector.DeliveryReport) 
 		if record.OTP {
 			raw = connector.BlankReceiptText(raw)
 		}
+		// Stored empty when the row's own fields rebuild it exactly, which a
+		// standard receipt always does; kept verbatim otherwise. NULL still
+		// means "no raw receipt" (a webhook channel). Readers go through
+		// connector.ExpandReceipt.
+		var ref, text string
+		if record.CarrierRef != nil {
+			ref = *record.CarrierRef
+		}
+		if record.RenderedText != nil {
+			text = *record.RenderedText
+		}
+		raw = connector.CompactReceipt(raw, ref, stat, receiptErr, report.SubmittedAt, report.DoneAt, text)
 		record.DLRRaw = &raw
 	}
 }

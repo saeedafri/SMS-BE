@@ -430,6 +430,7 @@ func run() error {
 			PerTokenMinute: cfg.AbuseTokenPerMinute, PerKeyMinute: cfg.AbuseKeyPerMinute,
 			Ignore: cfg.AbuseIgnore},
 		SendRatePerSecond: cfg.SendRatePerSecond,
+		RetentionFloor:    store.LegalFloor{Days: cfg.MessageLogLegalMinDays, From: cfg.MessageLogLegalMinFrom},
 		OperatorDB:        operatorPool, AppBaseURL: cfg.AppBaseURL, LinkBaseURL: cfg.LinkBaseURL,
 		ConfigKeys:               presentKeys(api.ChannelConfigKeyNames()),
 		EmailRegion:              strings.TrimSpace(os.Getenv("SES_REGION")),

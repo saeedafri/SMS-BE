@@ -61,6 +61,11 @@ type Server struct {
 	// SendRatePerSecond is each tenant's live send budget; zero is none. The
 	// harness leaves it zero, the binary sets it from SEND_RATE_PER_SECOND.
 	SendRatePerSecond int
+	// RetentionFloor is the shortest time a per-message record is kept,
+	// whatever the tenant's own setting (DPDP Rules r.8(3)). The binary sets
+	// it from MESSAGE_LOG_LEGAL_MIN_DAYS and MESSAGE_LOG_LEGAL_MIN_FROM; the
+	// harness leaves it zero, which is no floor.
+	RetentionFloor store.LegalFloor
 	// SendJournal lets the send API answer once a batch is on disk; nil
 	// answers after the operator. See StartSendJournal.
 	SendJournal     *sending.SendJournal

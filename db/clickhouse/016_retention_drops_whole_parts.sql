@@ -1,0 +1,21 @@
+-- Erase the message log by dropping whole day-parts, not by rewriting them.
+--
+-- messages (365-day TTL, 004) and message_events (90-day TTL, 012) are both
+-- partitioned by day. Without ttl_only_drop_parts a TTL is enforced row by row
+-- in merges: every part holding an expired row is rewritten to remove it. With
+-- it, a part is dropped as a whole once every row in it has expired, which on
+-- day partitions happens within a day of the TTL. That is no I/O at all at
+-- 100 crore messages a day instead of rewriting a day's parts (about 165 GB of
+-- messages with ZSTD, storage-lab.md §5) every day. server_log already does
+-- this (012). code-fixes.md item 15.
+--
+-- Law. DPDP Rules 2025 r.8(3) (in force 13 May 2027) requires the per-message
+-- record kept at least one year from the processing, then erased. From that
+-- date the retention worker (internal/api/retention.go) no longer deletes rows
+-- before 365 days whatever a tenant chose, it only erases their content at the
+-- tenant's setting, and this TTL is what erases the record after the year:
+-- whole parts, up to one day after the 365th, never before.
+--
+-- Idempotent: MODIFY SETTING to the same value is a no-op.
+ALTER TABLE messages MODIFY SETTING ttl_only_drop_parts = 1;
+ALTER TABLE message_events MODIFY SETTING ttl_only_drop_parts = 1;
