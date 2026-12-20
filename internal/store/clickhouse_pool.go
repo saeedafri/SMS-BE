@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	"github.com/saeedafri/sms-be/internal/platform/telemetry"
 )
 
 // ClickHousePool is a self-healing handle to ClickHouse.
@@ -75,7 +77,12 @@ func (p *ClickHousePool) Conn(ctx context.Context) (driver.Conn, error) {
 			// The real reason, logged. Reporting only "clickhouse unavailable"
 			// to the caller is correct, but discarding WHY makes this
 			// undiagnosable — which cost real time on this exact bug.
-			p.logger.Warn("clickhouse dial failed", "url", p.url, "error", err)
+			// Without its password: CLICKHOUSE_URL carries one, and this
+			// line reaches docker's logs and server_log (review 2026-12-20,
+			// finding 12). The redactor would catch "url" too; this does not
+			// rely on it.
+			safe, _ := telemetry.RedactURL(p.url)
+			p.logger.Warn("clickhouse dial failed", "url", safe, "error", err)
 		}
 		return nil, err
 	}
