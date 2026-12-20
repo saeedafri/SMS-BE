@@ -32,6 +32,10 @@ type RCSConnection struct {
 	BurstPercent       int
 	BurstWindowSeconds int
 
+	// Agents are the carrier agent ids this account sends for; empty means
+	// any agent no other account of the operator claims (migration 00105).
+	Agents []string
+
 	Status        string
 	HealthStatus  string
 	LastError     *string
@@ -42,14 +46,14 @@ type RCSConnection struct {
 
 const rcsConnectionColumns = `id, label, vendor, environment, settings, secrets_sealed,
 	secrets_set_at, status, health_status, last_error, last_checked_at, created_at, updated_at,
-	max_tps, burst_percent, burst_window_seconds`
+	max_tps, burst_percent, burst_window_seconds, agents`
 
 func scanRCSConnection(row pgx.Row) (RCSConnection, error) {
 	var c RCSConnection
 	var settings []byte
 	err := row.Scan(&c.ID, &c.Label, &c.Vendor, &c.Environment, &settings, &c.SecretsSealed,
 		&c.SecretsSetAt, &c.Status, &c.HealthStatus, &c.LastError, &c.LastCheckedAt,
-		&c.CreatedAt, &c.UpdatedAt, &c.MaxTPS, &c.BurstPercent, &c.BurstWindowSeconds)
+		&c.CreatedAt, &c.UpdatedAt, &c.MaxTPS, &c.BurstPercent, &c.BurstWindowSeconds, &c.Agents)
 	if err != nil {
 		return c, err
 	}
@@ -146,8 +150,29 @@ func SetRCSConnectionRate(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID,
 	return updated, nil
 }
 
-// SetRCSConnectionStatus enables or disables an account. Enabling a second
-// account for the same operator and environment is ErrConflict.
+// SetRCSConnectionAgents replaces the carrier agent ids an account sends for;
+// empty makes it serve any agent no other account claims. It moves
+// updated_at, so the next reload routes by it.
+func SetRCSConnectionAgents(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID,
+	agents []string) (RCSConnection, error) {
+
+	if agents == nil {
+		agents = []string{}
+	}
+	updated, err := scanRCSConnection(pool.QueryRow(ctx, `UPDATE rcs_connections
+		SET agents = $2, updated_at = now() WHERE id = $1 RETURNING `+rcsConnectionColumns, id, agents))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return RCSConnection{}, ErrNotFound
+	}
+	if err != nil {
+		return RCSConnection{}, fmt.Errorf("store: set rcs connection agents: %w", err)
+	}
+	return updated, nil
+}
+
+// SetRCSConnectionStatus enables or disables an account. Several accounts of
+// one operator may be active at once since migration 00105; ErrConflict is
+// kept for a unique rule a later migration may add.
 func SetRCSConnectionStatus(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, status string) (RCSConnection, error) {
 	updated, err := scanRCSConnection(pool.QueryRow(ctx, `UPDATE rcs_connections
 		SET status = $2, updated_at = now() WHERE id = $1 RETURNING `+rcsConnectionColumns, id, status))

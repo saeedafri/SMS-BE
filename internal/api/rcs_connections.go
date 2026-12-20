@@ -163,6 +163,8 @@ func (s *Server) ReloadRCSConnections(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Every active account is held, several per operator (migration 00105),
+	// each keyed by its own id.
 	var accounts []connector.RCSAccount
 	active := map[string]store.RCSConnection{}
 	for _, c := range connections {
@@ -171,19 +173,19 @@ func (s *Server) ReloadRCSConnections(ctx context.Context) error {
 		}
 		c := c
 		carrier := connector.RCSIntegrations[c.Vendor]
-		active[carrier] = c
+		active[c.ID.String()] = c
 		accounts = append(accounts, connector.RCSAccount{ID: c.ID.String(), Carrier: carrier,
 			Version: c.ID.String() + "@" + c.UpdatedAt.String(),
-			Rate:    RCSConnectionRate(c),
-			Build:   func() (connector.RCSGateway, error) { return s.RCSGateway(c) }})
+			Rate:    RCSConnectionRate(c), Agents: c.Agents,
+			Build: func() (connector.RCSGateway, error) { return s.RCSGateway(c) }})
 	}
 	failures := s.RCS.Sync(accounts)
 
-	for carrier, c := range active {
+	for key, c := range active {
 		health, detail := "ok", ""
-		if err := failures[carrier]; err != nil {
+		if err := failures[key]; err != nil {
 			health, detail = "error", err.Error()
-		} else if gateway, ok := s.RCS.For(carrier); ok {
+		} else if gateway, ok := s.RCS.Gateway(key); ok {
 			if h := gateway.Health(ctx); !h.Healthy {
 				health, detail = "error", h.Detail
 			}

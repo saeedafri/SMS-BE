@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,6 +40,11 @@ func rcsConnectionUsage() error {
       The account's contracted requests per second, from the carrier's letter
       (Airtel 40 per customer id by default; Jio at least 200 per account).
       Vi allows +20% over a 30 s window: --burst-percent 20 --burst-window 30.
+  rcs-connection agents <connection-uuid> <agent-id[,agent-id...]|any>
+      The carrier agent ids this account sends for. An operator may have
+      several active accounts; a send goes out on one that lists its agent,
+      shared by TPS when several do. "any" serves every agent no other
+      account lists. Jio accounts also claim the assistants they hold.
   rcs-connection test <connection-uuid> <assistant-or-agent-id> <+91number>
 
 Secrets are prompted for, never passed as arguments, and never printed.
@@ -75,6 +81,11 @@ func runRCSConnection(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box,
 		}
 		return setRCSConnectionRate(ctx, pool, args[1], args[2],
 			flagValue(args[3:], "--burst-percent", "0"), flagValue(args[3:], "--burst-window", "1"))
+	case "agents":
+		if len(args) < 3 {
+			return rcsConnectionUsage()
+		}
+		return setRCSConnectionAgents(ctx, pool, args[1], args[2])
 	case "test":
 		if len(args) < 4 {
 			return rcsConnectionUsage()
@@ -105,6 +116,11 @@ func listRCSConnections(ctx context.Context, pool *pgxpool.Pool, server *api.Ser
 		fmt.Printf("%s  %-8s %-6s %-9s %-9s %s%s\n", c.ID, c.Vendor, c.Environment,
 			c.Status, c.HealthStatus, c.Label, detail)
 		fmt.Printf("    rate: %s\n", describeRCSRate(c))
+		if len(c.Agents) > 0 {
+			fmt.Printf("    agents: %s\n", strings.Join(c.Agents, ", "))
+		} else {
+			fmt.Println("    agents: any not listed on another account")
+		}
 		if c.Vendor == "jio" {
 			if assistants := jioAssistants(server, c); len(assistants) > 0 {
 				fmt.Printf("    assistants: %s\n", strings.Join(assistants, ", "))
@@ -283,7 +299,7 @@ func setRCSConnectionStatus(ctx context.Context, pool *pgxpool.Pool, server *api
 	}
 	updated, err := store.SetRCSConnectionStatus(ctx, pool, connection.ID, status)
 	if errors.Is(err, store.ErrConflict) {
-		return fmt.Errorf("another %s account is already active in %s; disable it first",
+		return fmt.Errorf("the database refused a second active %s account in %s; run the migrations (00105)",
 			connection.Vendor, connection.Environment)
 	}
 	if err != nil {
@@ -294,6 +310,36 @@ func setRCSConnectionStatus(ctx context.Context, pool *pgxpool.Pool, server *api
 		fmt.Printf("point %s's webhook at /v1/carrier-webhooks/rcs/%s/<RCS_WEBHOOK_TOKEN>\n",
 			updated.Vendor, updated.Vendor)
 	}
+	return nil
+}
+
+// setRCSConnectionAgents stores which carrier agents the account sends for.
+func setRCSConnectionAgents(ctx context.Context, pool *pgxpool.Pool, id, list string) error {
+	connection, err := rcsConnectionByID(ctx, pool, id)
+	if err != nil {
+		return err
+	}
+	agents := []string{}
+	if strings.TrimSpace(list) != "any" {
+		for _, agent := range strings.Split(list, ",") {
+			if agent = strings.TrimSpace(agent); agent != "" && !slices.Contains(agents, agent) {
+				agents = append(agents, agent)
+			}
+		}
+		if len(agents) == 0 {
+			return errors.New(`give agent ids separated by commas, or "any"`)
+		}
+	}
+	updated, err := store.SetRCSConnectionAgents(ctx, pool, connection.ID, agents)
+	if err != nil {
+		return err
+	}
+	if len(updated.Agents) == 0 {
+		fmt.Printf("%s now serves any agent no other %s account lists; the API picks it up within a minute\n",
+			updated.Label, updated.Vendor)
+		return nil
+	}
+	fmt.Printf("%s now serves %s; the API picks it up within a minute\n", updated.Label, strings.Join(updated.Agents, ", "))
 	return nil
 }
 

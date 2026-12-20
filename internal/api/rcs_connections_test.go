@@ -158,19 +158,35 @@ func TestRCSSecretsAreSealedAtRest(t *testing.T) {
 	}
 }
 
-// Two live accounts for one operator would leave "which account sent this" to
-// chance, and a delivery report could not say.
-func TestOnlyOneAccountPerOperatorCanBeActive(t *testing.T) {
-	t.Parallel()
+// Several live accounts per operator (migration 00105): a carrier's TPS is per
+// account, so capacity grows only by holding more of them. Both are held, and
+// each sends for the agents it lists.
+func TestSeveralAccountsPerOperatorCanBeActive(t *testing.T) {
 	h := rcsHarness(t)
 	ctx := context.Background()
-	h.seedRCSConnection(t, "jio", "active", nil,
+	first := h.seedRCSConnection(t, "jio", "active", nil,
 		api.RCSSecrets{Assistants: map[string]string{"a": "b"}})
 	second := h.seedRCSConnection(t, "jio", "disabled", nil,
 		api.RCSSecrets{Assistants: map[string]string{"c": "d"}})
 
-	if _, err := store.SetRCSConnectionStatus(ctx, h.operatorPool, second.ID, "active"); err != store.ErrConflict {
-		t.Fatalf("enabling a second jio account = %v, want a conflict", err)
+	if _, err := store.SetRCSConnectionStatus(ctx, h.operatorPool, second.ID, "active"); err != nil {
+		t.Fatalf("enabling a second jio account = %v, want it allowed", err)
+	}
+	listed, err := store.SetRCSConnectionAgents(ctx, h.operatorPool, second.ID, []string{"c", "e"})
+	if err != nil || strings.Join(listed.Agents, ",") != "c,e" {
+		t.Fatalf("agents = %v (%v), want c,e stored", listed.Agents, err)
+	}
+	if err := h.server.ReloadRCSConnections(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []store.RCSConnection{first, second} {
+		if _, held := h.server.RCS.Gateway(c.ID.String()); !held {
+			t.Errorf("account %s is not held", c.ID)
+		}
+	}
+	if gateway, ok := h.server.RCS.ForAgent("JIO", "e"); !ok ||
+		gateway != func() connector.RCSGateway { g, _ := h.server.RCS.Gateway(second.ID.String()); return g }() {
+		t.Error("agent e is not served by the account that lists it")
 	}
 }
 

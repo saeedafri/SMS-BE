@@ -64,6 +64,11 @@ type rcsAccount struct {
 	inFlight *slots
 	rtt      latency
 
+	// agents are the carrier agent ids it was told it serves; current is its
+	// place in the weighted round robin, under RCSRouter.pick.
+	agents  map[string]bool
+	current int
+
 	// pausedUntil is the unix-nano time before which no request may leave:
 	// set by a throttled answer, honoured by every sender on the account.
 	pausedUntil atomic.Int64
@@ -115,6 +120,33 @@ func (a *rcsAccount) throttled(asked time.Duration) time.Duration {
 }
 
 func (a *rcsAccount) accepted() { a.throttles.Store(0) }
+
+// agentHolder is a gateway that knows which agents it can send for: Jio holds
+// one secret per assistant, so an account claims exactly those.
+type agentHolder interface {
+	HoldsAgent(agent string) bool
+}
+
+// claims reports whether the account serves this agent by name.
+func (a *rcsAccount) claims(agent string) bool {
+	if agent == "" {
+		return false
+	}
+	if a.agents[agent] {
+		return true
+	}
+	holder, ok := a.gateway.(agentHolder)
+	return ok && holder.HoldsAgent(agent)
+}
+
+// weight is the account's share when several serve one agent: its TPS, or
+// a nominal 100 when unpaced.
+func (a *rcsAccount) weight() int {
+	if a.rate.TPS > 0 {
+		return a.rate.TPS
+	}
+	return 100
+}
 
 // attempt sends one message once, after the account's pause and at its
 // contracted rate. wait bounds only the waiting; the request itself runs
@@ -360,6 +392,14 @@ func (a *AirtelRCS) SendOne(ctx context.Context, s Submission) Receipt {
 		return Receipt{MessageID: s.MessageID, ErrorCode: "carrier_unavailable"}
 	}
 	return a.submitOne(ctx, s)
+}
+
+// HoldsAgent is true for an assistant this account holds a secret for: Jio
+// issues one per assistant, and a send under any other is refused before it
+// leaves (errJioNoAssistant).
+func (j *JioRCS) HoldsAgent(agent string) bool {
+	_, ok := j.Assistants[agent]
+	return ok
 }
 
 func (j *JioRCS) SendOne(ctx context.Context, s Submission) Receipt {

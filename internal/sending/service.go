@@ -197,6 +197,21 @@ func (s *Service) gatewayFor(channel, carrier string) (connector.Connector, bool
 	return dedicated, true
 }
 
+// rcsGatewayFor is the RCS gateway that can answer for an agent on a
+// carrier: with several accounts per operator (migration 00105) only an
+// account the agent is launched under can check capability for it.
+func (s *Service) rcsGatewayFor(carrier, agentID string) (connector.Connector, bool) {
+	dedicated, ok := s.Carriers.Dedicated("RCS")
+	if !ok {
+		return nil, false
+	}
+	if router, several := dedicated.(*connector.RCSRouter); several {
+		gateway, found := router.ForAgent(carrier, agentID)
+		return gateway, found
+	}
+	return dedicated, true
+}
+
 // rcsAgentFor is the agent identity one message goes out under.
 //
 // Non-RCS channels have none: no other channel reaches a carrier through an

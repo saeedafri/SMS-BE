@@ -24,6 +24,11 @@ type RCSGateway interface {
 // Each account paces and retries its own sends (rcs_account.go): a carrier's
 // "too fast" pauses every sender on that account and the message is sent
 // again, instead of being refused and refunded as it was until Dec 2026.
+//
+// An operator may have several accounts (migration 00105), because a
+// carrier's TPS is granted per account and capacity grows only by holding
+// more of them. A message goes out on an account that serves its agent
+// (eligible), spread across several in proportion to their TPS.
 type RCSRouter struct {
 	// Late receives the outcome of a message the router finished after its
 	// caller stopped waiting: one the carrier throttled past the caller's
@@ -37,9 +42,14 @@ type RCSRouter struct {
 	// limiter for several nodes plugs in here (see RateLimiter).
 	NewLimiter func(key string, rate RCSRate) RateLimiter
 
-	mu       sync.RWMutex
-	accounts map[string]*rcsAccount // by operator name, upper case
-	versions map[string]string
+	mu        sync.RWMutex
+	accounts  map[string]*rcsAccount   // by account key
+	byCarrier map[string][]*rcsAccount // by operator name, upper case, sorted by key
+	versions  map[string]string        // by account key
+	routes    *sync.Map                // carrier+agent -> []*rcsAccount, reset by Sync
+
+	// pick serialises the weighted round robin among an agent's accounts.
+	pick sync.Mutex
 
 	retry laterQueue
 }
@@ -54,11 +64,34 @@ func (r *RCSRouter) Empty() bool {
 	return len(r.accounts) == 0
 }
 
-// For returns the operator's gateway.
+// For returns the operator's gateway: its first account's, for what any of
+// them can answer (the vendor's name, template review).
 func (r *RCSRouter) For(carrier string) (RCSGateway, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	account, ok := r.accounts[strings.ToUpper(carrier)]
+	accounts := r.byCarrier[strings.ToUpper(carrier)]
+	if len(accounts) == 0 {
+		return nil, false
+	}
+	return accounts[0].gateway, true
+}
+
+// ForAgent returns the gateway of an account that serves this agent on the
+// operator, for questions only that account can answer: a capability check
+// through an Airtel customer id the agent is not linked to is refused.
+func (r *RCSRouter) ForAgent(carrier, agent string) (RCSGateway, bool) {
+	eligible := r.eligible(carrier, agent)
+	if len(eligible) == 0 {
+		return nil, false
+	}
+	return eligible[0].gateway, true
+}
+
+// Gateway returns one account's gateway by its key (connection id).
+func (r *RCSRouter) Gateway(key string) (RCSGateway, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	account, ok := r.accounts[key]
 	if !ok {
 		return nil, false
 	}
@@ -67,10 +100,67 @@ func (r *RCSRouter) For(carrier string) (RCSGateway, bool) {
 
 // accountFor is the account a message goes out on.
 func (r *RCSRouter) accountFor(s Submission) (*rcsAccount, bool) {
+	eligible := r.eligible(s.Carrier, s.AgentID)
+	switch len(eligible) {
+	case 0:
+		return nil, false
+	case 1:
+		return eligible[0], true
+	}
+	return r.weighted(eligible), true
+}
+
+// eligible is the operator's accounts that serve an agent: those that claim
+// it, or failing any, those that claim no agent at all. A single account that
+// lists nothing therefore serves everything, as before migration 00105.
+func (r *RCSRouter) eligible(carrier, agent string) []*rcsAccount {
+	carrier = strings.ToUpper(carrier)
 	r.mu.RLock()
-	defer r.mu.RUnlock()
-	account, ok := r.accounts[strings.ToUpper(s.Carrier)]
-	return account, ok
+	routes, accounts := r.routes, r.byCarrier[carrier]
+	r.mu.RUnlock()
+	if routes == nil || len(accounts) == 0 {
+		return nil
+	}
+	key := carrier + "\x00" + agent
+	if cached, ok := routes.Load(key); ok {
+		return cached.([]*rcsAccount)
+	}
+	var claimed, open []*rcsAccount
+	for _, account := range accounts {
+		switch {
+		case account.claims(agent):
+			claimed = append(claimed, account)
+		case len(account.agents) == 0:
+			open = append(open, account)
+		}
+	}
+	if len(claimed) == 0 {
+		claimed = open
+	}
+	routes.Store(key, claimed)
+	return claimed
+}
+
+// weighted picks among several accounts by smooth weighted round robin (the
+// nginx upstream algorithm), weighted by TPS: an account granted 300 carries
+// three times the share of one granted 100, and no account gets two in a row
+// while another is owed its turn. Chosen per message rather than by load,
+// because a whole page is routed before any of it is in flight.
+func (r *RCSRouter) weighted(accounts []*rcsAccount) *rcsAccount {
+	r.pick.Lock()
+	defer r.pick.Unlock()
+	var best *rcsAccount
+	total := 0
+	for _, account := range accounts {
+		weight := account.weight()
+		total += weight
+		account.current += weight
+		if best == nil || account.current > best.current {
+			best = account
+		}
+	}
+	best.current -= total
+	return best
 }
 
 // Unpaced lists the accounts sending with no rate, by key, sorted: an
@@ -81,7 +171,7 @@ func (r *RCSRouter) Unpaced() []string {
 	var keys []string
 	for _, account := range r.accounts {
 		if account.rate.TPS <= 0 {
-			keys = append(keys, account.carrier)
+			keys = append(keys, account.carrier+" "+account.key)
 		}
 	}
 	sort.Strings(keys)
@@ -103,8 +193,8 @@ func (r *RCSRouter) Rates() map[string]RCSRate {
 func (r *RCSRouter) Carriers() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	carriers := make([]string, 0, len(r.accounts))
-	for carrier := range r.accounts {
+	carriers := make([]string, 0, len(r.byCarrier))
+	for carrier := range r.byCarrier {
 		carriers = append(carriers, carrier)
 	}
 	sort.Strings(carriers)
@@ -252,6 +342,9 @@ type RCSAccount struct {
 	// Rate is the account's contracted pace; zero TPS sends unpaced. A change
 	// must change Version, which rebuilds the account.
 	Rate RCSRate
+	// Agents are the carrier agent ids this account sends for; empty serves
+	// any agent no other account of the operator claims.
+	Agents []string
 }
 
 func (r *RCSRouter) limiter(key string, rate RCSRate) RateLimiter {
@@ -263,36 +356,47 @@ func (r *RCSRouter) limiter(key string, rate RCSRate) RateLimiter {
 
 // Sync makes the router hold exactly these accounts. An account whose version
 // is unchanged keeps its gateway, and with it the tokens that gateway has
-// cached; the rest are built again. It returns the build error of each
-// operator whose account could not be built, which is then left out.
+// cached and its pacing state; the rest are built again. It returns the build
+// error of each account that could not be built, by key (its ID, or its
+// carrier when it has none), which is then left out.
 func (r *RCSRouter) Sync(accounts []RCSAccount) map[string]error {
 	r.mu.RLock()
 	current, versions := r.accounts, r.versions
 	r.mu.RUnlock()
 
 	next := map[string]*rcsAccount{}
+	byCarrier := map[string][]*rcsAccount{}
 	nextVersions := map[string]string{}
 	failures := map[string]error{}
 	for _, account := range accounts {
 		carrier := strings.ToUpper(account.Carrier)
-		if live, ok := current[carrier]; ok && versions[carrier] == account.Version {
-			next[carrier], nextVersions[carrier] = live, account.Version
-			continue
-		}
-		gateway, err := account.Build()
-		if err != nil {
-			failures[carrier] = err
-			continue
-		}
 		key := account.ID
 		if key == "" {
 			key = carrier
 		}
-		next[carrier] = newRCSAccount(key, carrier, gateway, account.Rate, r.limiter(key, account.Rate))
-		nextVersions[carrier] = account.Version
+		live, ok := current[key]
+		if !ok || versions[key] != account.Version {
+			gateway, err := account.Build()
+			if err != nil {
+				failures[key] = err
+				continue
+			}
+			live = newRCSAccount(key, carrier, gateway, account.Rate, r.limiter(key, account.Rate))
+			live.agents = make(map[string]bool, len(account.Agents))
+			for _, agent := range account.Agents {
+				if agent = strings.TrimSpace(agent); agent != "" {
+					live.agents[agent] = true
+				}
+			}
+		}
+		next[key], nextVersions[key] = live, account.Version
+		byCarrier[carrier] = append(byCarrier[carrier], live)
+	}
+	for _, list := range byCarrier {
+		sort.Slice(list, func(i, j int) bool { return list[i].key < list[j].key })
 	}
 	r.mu.Lock()
-	r.accounts, r.versions = next, nextVersions
+	r.accounts, r.byCarrier, r.versions, r.routes = next, byCarrier, nextVersions, &sync.Map{}
 	r.mu.Unlock()
 	return failures
 }
