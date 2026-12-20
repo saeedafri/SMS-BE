@@ -102,8 +102,17 @@ func (a *rcsAccount) waitTurn(ctx context.Context) bool {
 
 // throttled records a carrier's "too fast" and returns the pause it set: the
 // carrier's own Retry-After when it gave one, else the doubling backoff.
+//
+// Only a throttle after the current pause has ended escalates it. The
+// requests already in flight when the carrier started refusing all come back
+// 429 together, and counting each would turn one burst of 50 into a 30 s
+// stop of the whole account.
 func (a *rcsAccount) throttled(asked time.Duration) time.Duration {
-	n := a.throttles.Add(1)
+	n := a.throttles.Load()
+	if time.Now().UnixNano() >= a.pausedUntil.Load() {
+		n = a.throttles.Add(1)
+	}
+	n = max(n, 1)
 	wait := rcsThrottleBackoff << min(n-1, 16)
 	wait = min(wait, rcsThrottleBackoffMax)
 	if asked > 0 {

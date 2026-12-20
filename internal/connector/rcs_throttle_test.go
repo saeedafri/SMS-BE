@@ -239,3 +239,20 @@ func TestCarriersThrottlesAreToldApartFromQuotaRefusals(t *testing.T) {
 	jio = jioStub(t, &fakeJio{send: answer(429, "4", `{"error":{"errCode":6}}`)})
 	check("jio monthly", jio.SendOne(context.Background(), jioSubmission()), "recipient_monthly_limit", 0)
 }
+
+// The requests in flight when a carrier starts refusing all come back 429
+// together; that is one throttle, not fifty, and must not stop the account
+// for the 30 s maximum.
+func TestABurstOf429sInFlightTogetherIsOneThrottle(t *testing.T) {
+	fastRetries(t, 5*time.Second)
+	rcsThrottleBackoff, rcsThrottleBackoffMax = 10*time.Millisecond, 10*time.Second
+	account := newRCSAccount("a", "AIRTEL", &scriptedSender{}, RCSRate{}, nil)
+	var longest time.Duration
+	for range 50 {
+		longest = max(longest, account.throttled(0))
+	}
+	if longest > 10*time.Millisecond || account.throttles.Load() != 1 {
+		t.Errorf("50 simultaneous 429s paused %v after %d steps, want one 10ms step",
+			longest, account.throttles.Load())
+	}
+}
