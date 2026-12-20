@@ -792,7 +792,7 @@ func (e *smppEncoder) body(text string) *encodedBody {
 		body.encoding = data.GSM7BIT
 	}
 	for _, segment := range texts {
-		encoded, err := body.encoding.Encode(segment)
+		encoded, err := encodeSegment(body.encoding, segment)
 		if err == nil && len(encoded) > data.SM_MSG_LEN {
 			// What pdu.ShortMessage refuses; checked here because the
 			// message is now set from bytes.
@@ -811,6 +811,42 @@ func (e *smppEncoder) body(text string) *encodedBody {
 }
 
 var errShortMessageTooLong = errors.New("smpp: segment longer than short_message allows")
+
+// gsm7ASCII is gosmpp's own GSM7BIT encoding of each ASCII character, taken
+// from the library once at start, so the fast path below cannot disagree with
+// it; nil where the library has none.
+var gsm7ASCII = func() (table [128][]byte) {
+	for c := range 128 {
+		if encoded, err := data.GSM7BIT.Encode(string(rune(c))); err == nil && len(encoded) > 0 {
+			table[c] = encoded
+		}
+	}
+	return table
+}()
+
+// encodeSegment is encoding.Encode with a table lookup for plain-ASCII GSM-7
+// text, the usual Indian transactional SMS.
+//
+// gosmpp encodes through x/text's transform, which costs about a microsecond
+// and several allocations per message. A memo cannot help a personalised body
+// ({{name}}, {{amount}}), which is new for every recipient. Unpacked GSM-7 maps
+// each character on its own, so per-character lookups give the same bytes;
+// TestTheGSM7FastPathMatchesTheLibrary holds that for every ASCII character
+// and random strings. Anything else goes to the library.
+func encodeSegment(encoding data.Encoding, text string) ([]byte, error) {
+	if encoding != data.GSM7BIT {
+		return encoding.Encode(text)
+	}
+	out := make([]byte, 0, len(text)+8)
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c >= 0x80 || gsm7ASCII[c] == nil {
+			return encoding.Encode(text)
+		}
+		out = append(out, gsm7ASCII[c]...)
+	}
+	return out, nil
+}
 
 // chainHash is DLTChainHash, once per entity per call rather than once per
 // segment (a SHA-256 and a hex format each).

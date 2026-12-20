@@ -3,6 +3,7 @@ package connector
 import (
 	"bytes"
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"strings"
 	"testing"
@@ -186,4 +187,44 @@ func BenchmarkBuildPage(b *testing.B) {
 			}
 		})
 	}
+}
+
+// The ASCII fast path is the library's encoder, byte for byte.
+func TestTheGSM7FastPathMatchesTheLibrary(t *testing.T) {
+	inputs := []string{"", "Your OTP is 482913.", "@$_ {}[]~^|\\ €", "tab\there\r\nnew"}
+	for c := range 128 {
+		inputs = append(inputs, string(rune(c)), "a"+string(rune(c))+"z")
+	}
+	random := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		n := random.IntN(200)
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = byte(random.IntN(128))
+		}
+		inputs = append(inputs, string(b))
+	}
+	for _, in := range inputs {
+		want, wantErr := data.GSM7BIT.Encode(in)
+		got, gotErr := encodeSegment(data.GSM7BIT, in)
+		if (wantErr == nil) != (gotErr == nil) || !bytes.Equal(got, want) {
+			t.Fatalf("%q: got %x (%v), library %x (%v)", in, got, gotErr, want, wantErr)
+		}
+	}
+}
+
+func BenchmarkEncodeSegment(b *testing.B) {
+	text := "Dear customer 4711, your order 70421 has shipped and arrives tomorrow. - ACME"
+	b.Run("library", func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			_, _ = data.GSM7BIT.Encode(text)
+		}
+	})
+	b.Run("fast", func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			_, _ = encodeSegment(data.GSM7BIT, text)
+		}
+	})
 }
