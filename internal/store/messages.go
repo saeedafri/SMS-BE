@@ -604,8 +604,10 @@ func HeldMessages(ctx context.Context, conn driver.Conn, from, to time.Time, aft
 	// the second (see loadMessageStateChunk).
 	cursor := ""
 	if after != nil {
-		cursor = fmt.Sprintf(`AND (tenant_id > '%[1]s' OR (tenant_id = '%[1]s' AND
-		       (created_at > %[2]s OR (created_at = %[2]s AND id > '%[3]s'))))`,
+		// ClickHouse's own UUID order on both sides (it is not the text's),
+		// so the cursor and the ORDER BY always agree.
+		cursor = fmt.Sprintf(`AND (tenant_id > toUUID('%[1]s') OR (tenant_id = toUUID('%[1]s') AND
+		       (created_at > %[2]s OR (created_at = %[2]s AND id > toUUID('%[3]s')))))`,
 			after.TenantID, clickhouseMillis(after.CreatedAt), after.ID)
 	}
 	progress := clickhouse.Context(ctx, clickhouse.WithProgress(func(p *clickhouse.Progress) {
