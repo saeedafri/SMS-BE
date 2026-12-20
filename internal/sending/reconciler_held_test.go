@@ -16,8 +16,9 @@ import (
 func TestHeldMessagesPagesASliceOnceInKeyOrder(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	// A slice of its own, an hour wide, far enough back to hold no one else's.
-	from := time.Now().UTC().Add(-400 * 24 * time.Hour).Truncate(time.Hour).
+	// A slice of its own, an hour wide, far enough back to hold no one else's
+	// and inside the 365-day TTL, which would drop the rows.
+	from := time.Now().UTC().Add(-300 * 24 * time.Hour).Truncate(time.Hour).
 		Add(time.Duration(time.Now().UnixNano()%1000) * time.Hour)
 	to := from.Add(time.Hour)
 	want := map[uuid.UUID]bool{}
