@@ -152,6 +152,13 @@ type pendingSubmit struct {
 	createdAt time.Time
 	// ref is the operator's id for segment one, when this is a later segment.
 	ref string
+	// rest is the message's segments after this one, and submission the
+	// message, kept so a late acceptance of this segment carries on sending
+	// them. Without it a 3-part message whose part 2 timed out was reported
+	// accepted on part 2's late OK with part 3 never sent, and charged for
+	// three segments (review-sendpath-money.md finding 10).
+	rest       []*pdu.SubmitSM
+	submission Submission
 	// late is set once the send path stopped waiting. The response is then
 	// reported through LateSubmit instead of to the waiter.
 	late  atomic.Bool
@@ -417,7 +424,15 @@ func (b *SMPPBind) handle(p pdu.PDU) (pdu.PDU, bool) {
 			entry.waiter <- v
 			return nil, false
 		}
-		b.events.LateSubmit(b.lateOutcome(entry, v))
+		outcome := b.lateOutcome(entry, v)
+		if outcome.Accepted && len(entry.rest) > 0 {
+			// Accepted only once EVERY segment is: send the rest, and let
+			// sendLater report the whole message. Off the read loop, which
+			// must keep reading the responses those segments wait for.
+			go b.sendLater(entry.submission, entry.rest, outcome.CarrierRef)
+			return nil, false
+		}
+		b.events.LateSubmit(outcome)
 		return nil, false
 	case *pdu.DeliverSM:
 		if report, ok := parseDeliveryReceipt(v); ok {
@@ -557,7 +572,7 @@ func (b *SMPPBind) submitOne(ctx context.Context, s Submission, parts []*pdu.Sub
 	}
 	ref := ""
 	for i, part := range parts {
-		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref)
+		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref, parts[i+1:])
 		switch {
 		case err != nil && !sent:
 			go b.sendLater(s, parts[i:], ref)
@@ -593,10 +608,11 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 		case <-ctx.Done():
 		}
 	}()
-	for _, part := range parts {
-		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref)
+	for i, part := range parts {
+		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref, parts[i+1:])
 		if err != nil && sent {
-			// Sent and unanswered: handle reports the late response.
+			// Sent and unanswered: handle reports the late response, and on
+			// an acceptance sends the segments after this one.
 			return
 		}
 		if err != nil {
@@ -624,8 +640,11 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 // exchange waits for room, writes one submit_sm and waits for its response.
 // sent reports whether the submit reached the socket: a wait that ends first is
 // not a submit, and a timeout after writing is not a refusal.
+//
+// rest is the message's segments after part, which a late acceptance of part
+// still has to send.
 func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, s Submission,
-	ref string) (resp pdu.PDU, sent bool, err error) {
+	ref string, rest []*pdu.SubmitSM) (resp pdu.PDU, sent bool, err error) {
 
 	tokens := b.priorityTokens
 	if !s.Priority {
@@ -651,6 +670,9 @@ func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, s Submissio
 
 	entry := &pendingSubmit{waiter: make(chan pdu.PDU, 1), messageID: s.MessageID,
 		tenantID: s.TenantID, createdAt: s.CreatedAt, ref: ref, since: time.Now()}
+	if len(rest) > 0 {
+		entry.rest, entry.submission = rest, s
+	}
 	part.AssignSequenceNumber()
 	seq := part.GetSequenceNumber()
 	b.pending.Store(seq, entry)
@@ -694,11 +716,11 @@ var (
 // failed and its hold was released — which turned every burst over an
 // operator's rate into failures the customer saw.
 func (b *SMPPBind) exchangeThrottled(ctx context.Context, part *pdu.SubmitSM, s Submission,
-	ref string) (pdu.PDU, bool, error) {
+	ref string, rest []*pdu.SubmitSM) (pdu.PDU, bool, error) {
 
 	wait := throttleBackoff
 	for attempt := 0; ; attempt++ {
-		resp, sent, err := b.exchange(ctx, part, s, ref)
+		resp, sent, err := b.exchange(ctx, part, s, ref, rest)
 		if err != nil || attempt == throttleRetries {
 			return resp, sent, err
 		}
