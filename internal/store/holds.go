@@ -140,12 +140,6 @@ func releaseTenantHolds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, releas
 		return 0, err
 	}
 
-	type entryKey struct {
-		currency  string
-		campaign  uuid.UUID
-		journey   uuid.UUID
-		journeyAs string
-	}
 	type group struct {
 		entry LedgerEntry
 		ids   []string
@@ -178,6 +172,12 @@ func releaseTenantHolds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, releas
 		g.entry.AmountMinor += release.AmountMinor
 		g.ids = append(g.ids, release.MessageID.String())
 	}
+	// Each entry locks its tenant's wallet row for its currency. In order of
+	// first appearance, two batches for one tenant could lock [INR, USD] and
+	// [USD, INR] and deadlock (40P01), failing one of them (review-sendpath-
+	// money finding 11). Tenants are already locked in id order; within one,
+	// currencies — and the entries of one currency — go in a fixed order too.
+	sort.Slice(order, func(i, j int) bool { return entryLess(order[i], order[j]) })
 	released := 0
 	for _, key := range order {
 		g := groups[key]
@@ -190,6 +190,30 @@ func releaseTenantHolds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, releas
 		released += len(g.ids)
 	}
 	return released, nil
+}
+
+// entryKey is one refund entry of a release: what it is grouped by.
+type entryKey struct {
+	currency  string
+	campaign  uuid.UUID
+	journey   uuid.UUID
+	journeyAs string
+}
+
+// entryLess orders refund entries by currency first — the wallet row each
+// locks — then by what else groups them, so the order never depends on the
+// order messages were named in.
+func entryLess(a, b entryKey) bool {
+	if a.currency != b.currency {
+		return a.currency < b.currency
+	}
+	if a.campaign != b.campaign {
+		return a.campaign.String() < b.campaign.String()
+	}
+	if a.journey != b.journey {
+		return a.journey.String() < b.journey.String()
+	}
+	return a.journeyAs < b.journeyAs
 }
 
 // MessageReleased reports whether a message's hold has been given back.

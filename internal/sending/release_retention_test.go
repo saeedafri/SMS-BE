@@ -68,3 +68,36 @@ func TestOldReleaseRecordsArePrunedAndRecentOnesKept(t *testing.T) {
 		t.Error("a recent release record was pruned: its message could be refunded twice")
 	}
 }
+
+// review-sendpath-money finding 11: two releases for one tenant naming its
+// currencies in opposite orders, at once, many times. Locked in order of first
+// appearance they deadlocked (40P01) and one failed.
+func TestConcurrentReleasesInOppositeCurrencyOrderDoNotDeadlock(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	release := func(first, second string) error {
+		_, err := store.ReleaseHolds(ctx, f.service.DB, []store.HoldRelease{
+			{TenantID: f.identity.TenantID, MessageID: uuid.New(), Currency: first, AmountMinor: 1},
+			{TenantID: f.identity.TenantID, MessageID: uuid.New(), Currency: second, AmountMinor: 1},
+		}, func(int) string { return "lock order test" })
+		return err
+	}
+	errs := make(chan error, 400)
+	done := make(chan struct{})
+	for _, order := range [][2]string{{"INR", "USD"}, {"USD", "INR"}} {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			for range 200 {
+				if err := release(order[0], order[1]); err != nil {
+					errs <- err
+				}
+			}
+		}()
+	}
+	<-done
+	<-done
+	close(errs)
+	for err := range errs {
+		t.Errorf("release failed: %v", err)
+	}
+}
