@@ -33,7 +33,7 @@ type fakeSMSC struct {
 	throttleFirst int
 }
 
-func startFakeSMSC(t *testing.T) *fakeSMSC {
+func startFakeSMSC(t testing.TB) *fakeSMSC {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

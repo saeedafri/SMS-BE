@@ -345,12 +345,20 @@ func (b *SMPPBind) forgetAbandonedSubmits() {
 	}
 }
 
+// smppCoalesceWrites batches a bind's PDU writes (coalescingConn). A variable
+// so a test or benchmark can compare against one write(2) per PDU.
+var smppCoalesceWrites = true
+
 // smppConnector opens the session the connection is configured for. Some
 // operators issue a transmitter and a receiver as separate binds rather than
 // one transceiver, and a bind of the wrong kind is refused at login.
 func smppConnector(ctx context.Context, bindType string, auth gosmpp.Auth) gosmpp.Connector {
 	dialer := func(addr string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: smppDialTimeout}).DialContext(ctx, "tcp", addr)
+		conn, err := (&net.Dialer{Timeout: smppDialTimeout}).DialContext(ctx, "tcp", addr)
+		if err != nil || !smppCoalesceWrites {
+			return conn, err
+		}
+		return newCoalescingConn(conn), nil
 	}
 	switch bindType {
 	case "transmitter":
