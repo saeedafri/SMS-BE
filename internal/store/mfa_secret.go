@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -71,6 +72,7 @@ type queryExecer interface {
 // instead of having it overwritten with a sealed copy of the old one.
 func SealLegacyMfaSecrets(ctx context.Context, pool queryExecer, box *secrets.Box) (int, error) {
 	sealed := 0
+	var failures []error
 	for _, table := range []string{"users", "operator_users"} {
 		rows, err := pool.Query(ctx, `SELECT id, mfa_secret FROM `+table+
 			` WHERE mfa_secret IS NOT NULL AND mfa_secret NOT LIKE '`+sealedMfaPrefix+`%'`)
@@ -94,19 +96,24 @@ func SealLegacyMfaSecrets(ctx context.Context, pool queryExecer, box *secrets.Bo
 		if err := rows.Err(); err != nil {
 			return sealed, fmt.Errorf("store: read plaintext mfa secrets: %w", err)
 		}
+		// One row that cannot be sealed no longer stops the rest: it returned
+		// early and left every later row plaintext until the next boot
+		// (review 2026-12-20, finding 5). Its error is reported with the others.
 		for _, row := range pending {
 			value, err := SealMfaSecret(box, row.secret)
 			if err != nil {
-				return sealed, err
+				failures = append(failures, fmt.Errorf("%s %s: %w", table, row.id, err))
+				continue
 			}
 			tag, err := pool.Exec(ctx, `UPDATE `+table+
 				` SET mfa_secret = $1 WHERE id = $2 AND mfa_secret = $3`,
 				value, row.id, row.secret)
 			if err != nil {
-				return sealed, fmt.Errorf("store: seal mfa secret in %s: %w", table, err)
+				failures = append(failures, fmt.Errorf("store: seal mfa secret in %s %s: %w", table, row.id, err))
+				continue
 			}
 			sealed += int(tag.RowsAffected())
 		}
 	}
-	return sealed, nil
+	return sealed, errors.Join(failures...)
 }
