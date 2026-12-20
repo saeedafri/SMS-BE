@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,16 +92,21 @@ func (s *Service) ApplyLateSubmit(ctx context.Context, late connector.LateSubmit
 	return s.ApplyLateSubmits(ctx, []connector.LateSubmit{late})
 }
 
-// lateApplyConcurrency is how many late outcomes of one batch are applied at
-// once. Each waits on a writer flush, which they then share.
-const lateApplyConcurrency = 64
-
-// ApplyLateSubmits applies a batch of late outcomes. Their messages are read in
-// one ClickHouse query, not one each: under load a bind can answer thousands of
-// submits late a second, and a query per answer emptied the connection pool,
-// which made more submits late — the API path collapsed at 7,500 msg/s
-// (throughput study, 20 Dec 2026). It returns the first error; the rest of the
-// batch is still applied.
+// ApplyLateSubmits applies a batch of late outcomes as one unit of work: one
+// ClickHouse read for their messages, one refund transaction for the ones
+// refused, one writer call for every new row, ref and event.
+//
+// One query each emptied the ClickHouse pool under load, which made more
+// submits late — the API path collapsed at 7,500 msg/s (throughput study,
+// 20 Dec 2026). After that, each outcome was still its own refund transaction
+// and its own writer round trip, 64 at a time: about 600-1,200 outcomes a
+// second, while a bind hiccup at 10 k msg/s produces 3,000 a second and the
+// full queue then stops the binds' read loops (review-sendpath-money finding
+// 6). Now a batch costs three round trips whatever its size.
+//
+// It is all or nothing for the caller: an error means retry the batch, which
+// is safe — a message already moved is skipped by its state, and a refund is
+// once per message — so nothing is dropped on a failed read any more.
 func (s *Service) ApplyLateSubmits(ctx context.Context, lates []connector.LateSubmit) error {
 	var keys []store.MessageKey
 	for _, late := range lates {
@@ -119,72 +123,99 @@ func (s *Service) ApplyLateSubmits(ctx context.Context, lates []connector.LateSu
 			return err
 		}
 	}
+
 	var (
-		mu       sync.Mutex
-		firstErr error
-		wg       sync.WaitGroup
-		slots    = make(chan struct{}, lateApplyConcurrency)
+		releases []store.HoldRelease
+		write    store.MessageWrite
+		moved    []store.MessageRecord
+		seen     = make(map[uuid.UUID]bool, len(lates))
+		now      = time.Now().UTC()
 	)
 	for _, late := range lates {
 		messageID, err := uuid.Parse(late.MessageID)
-		if err != nil {
+		if err != nil || seen[messageID] {
+			// The same message twice in one batch (a replayed log entry next
+			// to the live one): the first decides; the second would be judged
+			// against the row the first is about to replace.
 			continue
 		}
-		wg.Add(1)
-		slots <- struct{}{}
-		go func() {
-			defer func() { <-slots; wg.Done() }()
-			if err := s.applyLateSubmit(ctx, late, messageID, loaded); err != nil {
-				mu.Lock()
-				if firstErr == nil {
-					firstErr = err
-				}
-				mu.Unlock()
-			}
-		}()
+		seen[messageID] = true
+		current, err := s.lateSubmitted(ctx, late, messageID, loaded)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		change, ok := lateChange(current, late, now)
+		if !ok {
+			continue
+		}
+		if change.release > 0 {
+			releases = append(releases, change.holdRelease(current))
+		}
+		write = appendWrite(write, messageWrite(store.Identity{TenantID: current.TenantID},
+			change.record, change.from, change.to, change.errorCode))
+		moved = append(moved, change.record)
 	}
-	wg.Wait()
-	return firstErr
-}
 
-func (s *Service) applyLateSubmit(ctx context.Context, late connector.LateSubmit, messageID uuid.UUID,
-	loaded map[uuid.UUID]store.MessageRecord) error {
-
-	current, err := s.lateSubmitted(ctx, late, messageID, loaded)
-	if errors.Is(err, store.ErrNotFound) {
+	// Refunds first, then the rows: a crash between the two leaves rows that
+	// still look pending, and the retry or the reconciler finds the refund
+	// already made (message_releases) and moves no money again.
+	if len(releases) > 0 {
+		if _, err := store.ReleaseHolds(ctx, s.DB, releases, describeRelease(
+			"Released hold for a message the operator refused",
+			"Released holds for %d messages the operator refused")); err != nil {
+			return err
+		}
+	}
+	if len(moved) == 0 {
 		return nil
 	}
-	if err != nil {
+	if err := store.WriteMessages(ctx, s.Writer, s.ClickHouse, write); err != nil {
 		return err
 	}
-	identity := store.Identity{TenantID: current.TenantID}
+	notified := map[[2]uuid.UUID]bool{}
+	for _, record := range moved {
+		if record.CampaignID == nil || notified[[2]uuid.UUID{record.TenantID, *record.CampaignID}] {
+			continue
+		}
+		notified[[2]uuid.UUID{record.TenantID, *record.CampaignID}] = true
+		s.campaignProgressed(ctx, store.Identity{TenantID: record.TenantID}, record.CampaignID)
+	}
+	return nil
+}
+
+// lateChange decides what a late outcome does to the message it is for. ok is
+// false when it does nothing.
+//
+// Only a message still queued or submitted moves. One the reconciler has
+// already expired stays expired — its hold is back — and anything further on
+// has been settled by a receipt already. Pure, so it is tested without a
+// database.
+func lateChange(current store.MessageRecord, late connector.LateSubmit, now time.Time) (settlement, bool) {
 	from := messaging.State(current.Status)
 	if from != messaging.StateQueued && from != messaging.StateSubmitted {
-		return nil
+		return settlement{}, false
 	}
-
 	outcome := outcomeOf(connector.Receipt{MessageID: late.MessageID, Accepted: late.Accepted,
 		CarrierRef: late.CarrierRef, ErrorCode: late.ErrorCode}, true)
 	// The lifecycle's own rule, as every settlement applies it. And the
 	// message may still have been settled elsewhere — the reconciler expired
 	// it, and its row had not landed when this one was read — so the release
-	// below is once per message: a second one moves no money.
+	// is once per message: a second one moves no money.
 	if !messaging.CanReach(from, outcome.state) {
-		return nil
+		return settlement{}, false
 	}
-	if outcome.release {
-		if err := s.release(ctx, identity, current.Currency, current.CostMinor, messageID); err != nil {
-			return err
-		}
-	}
-	now := time.Now().UTC()
 	record := current
 	record.Status, record.CarrierRef, record.UpdatedAt = string(outcome.state), outcome.ref, now
 	record.ErrorCode, record.ErrorClass = outcome.codes()
 	if record.SentAt == nil {
 		record.SentAt = &now
 	}
+	var release int64
 	if outcome.release {
+		release = current.CostMinor
 		record.CostMinor = 0
 	}
 	// Two versions ahead of a queued row, not one. The send path writes its own
@@ -194,11 +225,14 @@ func (s *Service) applyLateSubmit(ctx context.Context, late connector.LateSubmit
 	if from == messaging.StateQueued {
 		record.Version = current.Version + 2
 	}
-	if err := s.record(ctx, identity, record, string(from), string(outcome.state), outcome.code); err != nil {
-		return err
-	}
-	s.campaignProgressed(ctx, identity, record.CampaignID)
-	return nil
+	return settlement{record: record, from: string(from), to: string(outcome.state),
+		errorCode: outcome.code, release: release}, true
+}
+
+// holdRelease is the refund of a settlement's release, naming the message's
+// campaign or journey like every other refund of it.
+func (c settlement) holdRelease(current store.MessageRecord) store.HoldRelease {
+	return recordRelease(current, c.release)
 }
 
 // lateSubmitted reads the message a late outcome is for: by primary key from

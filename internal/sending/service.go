@@ -613,7 +613,8 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	// A refusal or a carrier rejection releases the hold immediately: nothing
 	// was delivered, so nothing is owed.
 	if outcome.release {
-		if err := s.release(ctx, identity, rate.Currency, cost, messageID); err != nil {
+		if err := s.release(ctx, store.HoldRelease{TenantID: identity.TenantID, MessageID: messageID,
+			Currency: rate.Currency, AmountMinor: cost, CampaignID: request.CampaignID}); err != nil {
 			return SendResult{}, err
 		}
 	}
@@ -736,36 +737,50 @@ func (s *Service) ApplyDeliveryReport(ctx context.Context, identity store.Identi
 func (s *Service) settle(ctx context.Context, identity store.Identity,
 	report connector.DeliveryReport, to messaging.State) error {
 
+	if s.Settler != nil {
+		if _, err := uuid.Parse(report.MessageID); err != nil {
+			return fmt.Errorf("sending: bad message id in report: %w", err)
+		}
+		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
+	}
+	_, err := s.settleDirect(ctx, identity, report, to)
+	return err
+}
+
+// settleDirect settles one report without a Settler. changed reports whether
+// the message moved.
+func (s *Service) settleDirect(ctx context.Context, identity store.Identity,
+	report connector.DeliveryReport, to messaging.State) (changed bool, err error) {
+
 	messageID, err := uuid.Parse(report.MessageID)
 	if err != nil {
-		return fmt.Errorf("sending: bad message id in report: %w", err)
-	}
-	if s.Settler != nil {
-		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
+		return false, fmt.Errorf("sending: bad message id in report: %w", err)
 	}
 	current, err := store.LoadMessageState(ctx, s.ClickHouse, identity.TenantID, messageID)
 	if errors.Is(err, store.ErrNotFound) {
 		// A report for a message we never sent is dropped rather than trusted.
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	change, ok := settlementFor(current, report, to)
 	if !ok {
-		return nil
+		return false, nil
 	}
 	if change.release > 0 {
-		if err := s.release(ctx, identity, current.Currency, change.release, messageID); err != nil {
-			return err
+		release := recordRelease(current, change.release)
+		release.TenantID, release.MessageID = identity.TenantID, messageID
+		if err := s.release(ctx, release); err != nil {
+			return false, err
 		}
 	}
 	if err := store.WriteMessages(ctx, s.Writer, s.ClickHouse, change.write(identity)); err != nil {
-		return err
+		return false, err
 	}
 	s.afterSettlement(ctx, identity, change, nil)
 	s.campaignProgressed(ctx, identity, change.record.CampaignID)
-	return nil
+	return true, nil
 }
 
 // settlement is what one report does to one message: the row that replaces
@@ -981,22 +996,39 @@ func applyReceipt(record *store.MessageRecord, report connector.DeliveryReport) 
 // has no wallet left to credit, and is skipped rather than failed — its
 // messages outlive it in ClickHouse, and failing here would fail them on every
 // sweep, forever.
-func (s *Service) release(ctx context.Context, identity store.Identity,
-	currency string, amount int64, messageID uuid.UUID) error {
-
-	if amount <= 0 {
+//
+// The release names the message's campaign or journey, so a spend view that
+// nets charges against refunds by campaign_id does not overstate a campaign
+// by every refund made here (review-sendpath-money finding 13).
+func (s *Service) release(ctx context.Context, release store.HoldRelease) error {
+	if release.AmountMinor <= 0 {
 		return nil
 	}
-	_, err := store.ReleaseHolds(ctx, s.DB, []store.HoldRelease{{TenantID: identity.TenantID,
-		MessageID: messageID, Currency: currency, AmountMinor: amount}},
-		func(int) string { return "Released hold for undelivered message " + messageID.String() })
+	_, err := store.ReleaseHolds(ctx, s.DB, []store.HoldRelease{release},
+		func(int) string { return "Released hold for undelivered message " + release.MessageID.String() })
 	return err
+}
+
+// recordRelease is the release of amount held for record's message.
+func recordRelease(record store.MessageRecord, amount int64) store.HoldRelease {
+	return store.HoldRelease{TenantID: record.TenantID, MessageID: record.ID,
+		Currency: record.Currency, AmountMinor: amount, CampaignID: record.CampaignID,
+		JourneyID: record.JourneyID, JourneyName: record.JourneyName}
 }
 
 // record writes the message row, its transition event, and the rollup in one
 // place, so the three can never disagree about what happened.
 func (s *Service) record(ctx context.Context, identity store.Identity,
 	record store.MessageRecord, from, to, errorCode string) error {
+
+	return store.WriteMessages(ctx, s.Writer, s.ClickHouse,
+		messageWrite(identity, record, from, to, errorCode))
+}
+
+// messageWrite is one message's row, its transition event and its rollup, as
+// record writes them.
+func messageWrite(identity store.Identity, record store.MessageRecord,
+	from, to, errorCode string) store.MessageWrite {
 
 	record.TenantID = identity.TenantID
 	if record.FraudFlag == "" {
@@ -1008,7 +1040,7 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 	}
 	// Rollups are permanent while raw rows age out, so they are written on the
 	// same path rather than derived later from data that may be gone.
-	return store.WriteMessages(ctx, s.Writer, s.ClickHouse, store.MessageWrite{
+	return store.MessageWrite{
 		Records: []store.MessageRecord{record},
 		Refs:    refsFor([]store.MessageRecord{record}),
 		Events: []store.MessageEvent{{
@@ -1021,7 +1053,17 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 			MessageCount: 1, SegmentCount: uint64(record.Segments),
 			CostMinor: record.CostMinor, Currency: record.Currency,
 		}},
-	})
+	}
+}
+
+// appendWrite adds b's rows to a's, so many messages go to the writer as one
+// request.
+func appendWrite(a, b store.MessageWrite) store.MessageWrite {
+	a.Records = append(a.Records, b.Records...)
+	a.Events = append(a.Events, b.Events...)
+	a.Rollups = append(a.Rollups, b.Rollups...)
+	a.Refs = append(a.Refs, b.Refs...)
+	return a
 }
 
 // carrierTemplateStatusFor returns the carrier's verdict on a template, and

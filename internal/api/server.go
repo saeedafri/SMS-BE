@@ -46,10 +46,10 @@ type Server struct {
 	// already scheduled in this process; see CampaignProgressed.
 	progressPending sync.Map
 
-	// lateSubmits feeds late SMPP submit outcomes to one batching goroutine,
-	// started on first use; see queueLateSubmit.
-	lateSubmits chan connector.LateSubmit
-	lateOnce    sync.Once
+	// late applies late SMPP submit outcomes in batches, started on first
+	// use; see queueLateSubmit.
+	late     *lateApplier
+	lateOnce sync.Once
 
 	// Hot caches the configuration rows the send path re-reads per message.
 	// Nil disables it and every send goes to Postgres for all of them.

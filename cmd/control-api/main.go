@@ -202,9 +202,9 @@ func run() error {
 				return err
 			})
 
-		// One catch-up for the life of the process: each run reads on from
-		// where the last one stopped.
-		sweep := &sending.ReconcileSweep{}
+		// One sweep for the life of the process. Its front is saved in
+		// Postgres, so the next process reads on from where this one stopped.
+		sweep := &sending.ReconcileSweep{Watermarks: store.ReconcilerWatermarks{Pool: operatorPool}}
 		// Releases money held against messages a carrier accepted and never
 		// reported on. Without it a lost report means a tenant is charged
 		// forever for a message nobody can prove arrived.
@@ -220,21 +220,13 @@ func run() error {
 				if server := liveServer.Load(); server != nil {
 					reconciler.Settler, reconciler.Writer = server.Settler, server.Writer
 				}
-				// Batches until one comes back short. A single batch of 50,000
-				// every 15 minutes expires at most ~55 messages a second; at
-				// 100 crore a day the rest aged out of the 6 h lookback and kept
-				// their hold for good. The cap keeps one tick bounded (40 x
-				// 50,000 = 20 lakh, ~2,200/s over the interval).
-				const reconcileBatch, reconcileBatches = 50_000, 40
-				var expired int
-				for range reconcileBatches {
-					n, rerr := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, reconcileBatch)
-					expired += n
-					if err = rerr; err != nil || n < reconcileBatch || ctx.Err() != nil {
-						break
-					}
-				}
-				if err != nil {
+				// One call drains everything due: it walks forward from its saved
+				// place in pages of 50,000, within its own time budget. It used
+				// to be called up to 40 times, each re-reading a 6 h band.
+				expired, err := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, 50_000)
+				// Only a failed ClickHouse read says anything about the handle;
+				// a Postgres error while refunding used to drop it as well.
+				if errors.Is(err, sending.ErrReconcileRead) {
 					clickhouse.Drop()
 				}
 				if expired > 0 {
@@ -534,6 +526,19 @@ func run() error {
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.PurgeExpiredSendKeys)
 	// Holds each tenant's message log to the retention it chose.
+	// Release records older than any window in which a second refund of
+	// their message is possible. Kept forever they grew 10-20 GB a day at
+	// 100 crore messages.
+	go resilience.Supervise(ctx, "release-retention", 10*time.Minute, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		func(ctx context.Context) error {
+			deleted, err := sending.PruneMessageReleases(ctx, operatorPool, time.Now())
+			if deleted > 0 {
+				logger.Info("pruned message release records", "deleted", deleted)
+			}
+			return err
+		})
+
 	go resilience.Supervise(ctx, "message-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.EnforceMessageRetention)
@@ -592,6 +597,12 @@ func run() error {
 	if apiServer.SMPP != nil {
 		apiServer.SMPP.Sync(nil, connector.SMPPEvents{}, apiServer.SMPP.Configured())
 	}
+	// Late submit outcomes the binds answered, while the writer they need is
+	// still up. Up to 65,536 used to be dropped on every deploy; what this
+	// cannot finish in time stays in the receipt log for the next process.
+	lateCtx, cancelLate := context.WithTimeout(context.Background(), api.LateDrainTimeout)
+	apiServer.DrainLateSubmits(lateCtx)
+	cancelLate()
 	apiServer.StopSettlement()
 	return err
 }

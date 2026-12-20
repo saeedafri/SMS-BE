@@ -45,6 +45,7 @@ func (s *Service) ReleaseUnrecordedHolds(ctx context.Context, operator *pgxpool.
 	if err != nil {
 		return 0, err
 	}
+	holds = notLive(holds)
 	released, failures := 0, []error(nil)
 	for _, hold := range holds {
 		n, err := s.resolvePendingHold(ctx, hold)
@@ -58,15 +59,41 @@ func (s *Service) ReleaseUnrecordedHolds(ctx context.Context, operator *pgxpool.
 	return released, errors.Join(failures...)
 }
 
+// livePageHolds are the pending holds of pages this process is preparing
+// right now: taken, rows not yet written. Neither a resume nor the sweep
+// resolves one of them — it belongs to a page that is alive, not one that died
+// (review-sendpath-money finding 8: a page stalled past the sweep's age had
+// its hold released under it).
+//
+// An age filter alone could not do this job. Short, it still catches a page
+// stalled on a slow write; long, a campaign resumed right after a crash holds
+// its page twice until the sweep, and a tight wallet then refuses recipients
+// it can afford. A hold of ANOTHER process cannot be known live here; for that
+// the guard is in Postgres: whichever deletes the pending row first wins, and
+// a page that finds its row gone does not submit (ClearPendingHold).
+var livePageHolds sync.Map
+
+// notLive drops the holds of pages this process is still preparing.
+func notLive(holds []store.PendingHold) []store.PendingHold {
+	out := holds[:0]
+	for _, hold := range holds {
+		if _, live := livePageHolds.Load(hold.ID); !live {
+			out = append(out, hold)
+		}
+	}
+	return out
+}
+
 // releaseCampaignHolds resolves a campaign's pending holds before it resumes
 // after a crash, so the page it sends again is held for once, not twice.
 func (s *Service) releaseCampaignHolds(ctx context.Context, identity store.Identity,
 	campaignID uuid.UUID) error {
 
-	holds, err := store.CampaignPendingHolds(ctx, s.DB, identity, campaignID)
+	holds, err := store.CampaignPendingHolds(ctx, s.DB, identity, campaignID, time.Now())
 	if err != nil {
 		return err
 	}
+	holds = notLive(holds)
 	for _, hold := range holds {
 		if _, err := s.resolvePendingHold(ctx, hold); err != nil {
 			return err
@@ -102,56 +129,45 @@ func (s *Service) resolvePendingHold(ctx context.Context, hold store.PendingHold
 	return released, err
 }
 
-// ReconcileSweep is the reconciler's place in its catch-up through older
-// messages, carried from one run to the next. The zero value starts at the
-// newest band the regular sweep does not read.
-type ReconcileSweep struct {
-	mu sync.Mutex
-	// next is the upper end of the next band to read; zero to start over.
-	next time.Time
-}
+// MessageReleaseRetention is how long a message's release record is kept: the
+// record that stops a second refund of it.
+//
+// It must outlive every window in which a second path can settle the same
+// message. All of them end within the validity window of the message's
+// creation or send: the reconciler expires a message DefaultValidityWindow
+// (48 h) after it last moved, plus its 10 min lag and 15 min tick; a late
+// submit outcome arrives at most 48 h after the send (the bind's
+// lateSubmitWindow); a pending hold is resolved 10 minutes after it is taken;
+// and a crash between a refund and its row is repaired by the next boot's
+// receipt-log and journal replay. Four days is that, plus room for the
+// process or the reconciler to be down for about two days. Kept forever, the
+// table grew 10-20 GB a day at 100 crore messages (review-sendpath-money
+// finding 4).
+const MessageReleaseRetention = 4 * 24 * time.Hour
 
 const (
-	// reconcileCatchUpBands is how many bands of ReconcileLookback one run
-	// reads beyond the regular one: two days of history every fifteen minutes,
-	// so the whole of a year's table is walked in under two days.
-	reconcileCatchUpBands = 8
-	// reconcileHorizon is as far back as the catch-up looks: ClickHouse keeps
-	// a message 365 days at most.
-	reconcileHorizon = 366 * 24 * time.Hour
+	// releasePruneBatch is one DELETE: small enough not to hold up the settle
+	// path's inserts.
+	releasePruneBatch = 20_000
+	// releasePruneBudget bounds one run. At 100 crore a day and 20% refunded,
+	// about 14 lakh rows age out every 10 minutes: 70 batches.
+	releasePruneBudget = 5 * time.Minute
 )
 
-// catchUp reads stale messages older than the regular band, from where the
-// last run stopped, walking back toward the horizon and then starting over. A
-// band that fills the run's room is read again next run rather than passed.
-func (sweep *ReconcileSweep) catchUp(ctx context.Context, s *Service, cutoff time.Time,
-	room int) ([]store.MessageRecord, error) {
-
-	sweep.mu.Lock()
-	defer sweep.mu.Unlock()
-	newest, oldest := cutoff.Add(-ReconcileLookback), cutoff.Add(-reconcileHorizon)
-	end := sweep.next
-	if end.IsZero() || end.After(newest) || !end.After(oldest) {
-		end = newest
-	}
-	var out []store.MessageRecord
-	for band := 0; band < reconcileCatchUpBands && room > 0; band++ {
-		from := end.Add(-ReconcileLookback)
-		found, err := store.FindStaleMessagesBetween(ctx, s.ClickHouse, from, end, cutoff, room)
-		if err != nil {
-			return out, err
-		}
-		out = append(out, found...)
-		room -= len(found)
-		if room <= 0 {
-			break // this band may hold more: start here next run
-		}
-		end = from
-		if !end.After(oldest) {
-			end = newest
-			break
+// PruneMessageReleases deletes release records older than
+// MessageReleaseRetention, a batch at a time, until none are left or its
+// budget is spent. operator must be the operator pool. It returns how many it
+// deleted.
+func PruneMessageReleases(ctx context.Context, operator *pgxpool.Pool, now time.Time) (int, error) {
+	olderThan := now.Add(-MessageReleaseRetention)
+	deadline := time.Now().Add(releasePruneBudget)
+	deleted := 0
+	for ctx.Err() == nil && time.Now().Before(deadline) {
+		n, err := store.PruneMessageReleases(ctx, operator, olderThan, releasePruneBatch)
+		deleted += n
+		if err != nil || n < releasePruneBatch {
+			return deleted, err
 		}
 	}
-	sweep.next = end
-	return out, nil
+	return deleted, nil
 }

@@ -32,6 +32,9 @@ type SettleRequest struct {
 	// finish is called once the request is done with for good — settled,
 	// found to change nothing, or given up on — and never for a retry.
 	finish func()
+	// changed is called once the request has moved its message: its new row
+	// is written. Not for a report that found nothing to change.
+	changed func()
 }
 
 func (r SettleRequest) finished() {
@@ -428,6 +431,11 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 			}
 			return has
 		})
+	}
+	for _, a := range changes {
+		if changed := ready[a.request].changed; changed != nil {
+			changed()
+		}
 	}
 	t.Settled.Add(int64(len(changes)))
 	for i, request := range ready {
