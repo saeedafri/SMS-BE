@@ -9,13 +9,14 @@
  * '#screens-<key>'.
  */
 {
-const R = window.RELAY;
+const R = window.RELAY, PR = window.RELAY_PRODUCT || {};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const strip = h => String(h ?? '').replace(/<[^>]+>/g, '');
+const KEY = (PR.storeKey || String(R.name || 'explainer').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + ':';
 const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem('smsbe-arch:' + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('smsbe-arch:' + k, JSON.stringify(v)); } catch {} },
+  get(k, d) { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} },
 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ico = (name, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ISO.icon(name, 12, 12, 24)}</svg>`;
@@ -30,6 +31,10 @@ const byLesson = Object.fromEntries(lessons.map(l => [l.id, l]));
 const chOf = l => chapters.find(c => c.id === l.chapter);
 const seen = id => store.get('seen:' + id, -1);
 const done = l => seen(l.id) >= l.steps.length - 1;
+
+/* ---------- brand ---------- */
+if (PR.brand) $('.brand span').innerHTML = PR.brand;
+if (!R.menus) document.querySelector('.tab[data-tab="screens"]')?.remove();
 
 /* ---------- theme ---------- */
 const root = document.documentElement;
@@ -152,31 +157,26 @@ function renderHome() {
   document.title = R.name;
   tabs('learn');
   const first = lessons[0], next = lessons.find(l => !done(l)) || first;
-  const hero = byLesson['at-a-glance'] || first;
+  const H = PR.home || {}, hero = byLesson[H.heroLesson] || first;
   const heroStep = hero.steps[hero.steps.length - 1];
   const minutes = lessons.reduce((a, l) => a + (l.minutes || 0), 0);
   view.innerHTML = `<main class="panel lesson home">
     <section class="hero">
       <div class="hero-text">
         <div class="crumb">Course · ${lessons.length} lessons · about ${minutes} minutes</div>
-        <h1>How Relay sends a message, and proves it arrived</h1>
-        <p>Relay is the multi-tenant messaging backend in this repository: SMS over operator SMPP binds, RCS through five vendors, and WhatsApp and email behind the same API (simulated only, today). Each lesson follows real messages through the real code, one hop at a time, and names the code behind every step.</p>
-        <div class="hero-cta"><a class="btn next big" href="#${next.id}">${done(first) ? 'Continue' : 'Start'}: ${esc(next.title)}${ARROW_R}</a><a class="btn big" href="#screens">${ico('layers')}Every screen, traced</a></div>
+        <h1>${esc(H.title || R.name)}</h1>
+        ${H.intro ? `<p>${esc(H.intro)}</p>` : ''}
+        <div class="hero-cta"><a class="btn next big" href="#${next.id}">${done(first) ? 'Continue' : 'Start'}: ${esc(next.title)}${ARROW_R}</a>${R.menus ? `<a class="btn big" href="#screens">${ico('layers')}Every screen, traced</a>` : ''}</div>
       </div>
       <div class="stagecard hero-stage"><div id="stage"></div><div class="legend" id="legend"></div></div>
     </section>
-    <section class="facts">
-      <div><b>12,044–13,733</b><span>messages a second, two runs on a 2-CPU copy of production (commit 41f56a0)</span></div>
-      <div><b>1</b><span>Go process: the API, the send pipeline, the binds and every worker</span></div>
-      <div><b>4</b><span>places data lives: Postgres, ClickHouse, Redis and disk</span></div>
-      <div><b>Delivered</b><span>is the only outcome that keeps the money; the lessons show where that can slip</span></div>
-    </section>
+    ${(H.facts || []).length ? `<section class="facts">${H.facts.map(f => `<div><b>${esc(f.value)}</b><span>${esc(f.label)}</span></div>`).join('')}</section>` : ''}
     <section class="chapters">${chapters.map((c, i) => {
       const ls = lessons.filter(l => l.chapter === c.id);
       return `<article class="chapter"><header><span class="folder" style="background:var(--t-${c.tone}-right)"></span><h2>${String(i + 1).padStart(2, '0')}. ${esc(c.title)}</h2><span class="cnt">${ls.filter(done).length}/${ls.length}</span></header><p>${esc(c.blurb)}</p>
         <ol>${ls.map(l => `<li><a href="#${l.id}"><span class="n ${done(l) ? 'done' : ''}">${done(l) ? '✓' : lessons.indexOf(l) + 1}</span><b>${esc(l.title)}</b><em>${l.minutes} min</em></a></li>`).join('')}</ol></article>`;
     }).join('')}</section>
-    <footer class="foot">Every code reference and pinned constant on these pages is checked against the repository by <code>docs/explainer/explainer_test.go</code>, which runs in <code>go test ./...</code> before every deploy.</footer>
+    ${H.footer ? `<footer class="foot">${H.footer}</footer>` : ''}
   </main>`;
   active = Stage($('#stage'), { ...hero.scene, top: 20 }, $('#legend'));
   active.set({ ...heroStep, pills: [] });
@@ -249,29 +249,12 @@ function pauseBtn(p) {
 }
 
 /* ---------- every screen ---------- */
-const SIDES = [['tenant', 'Customer app', 'Customer'], ['operator', 'Operator console', 'Operator'], ['api', 'API & callbacks', 'API']];
+const SC = PR.screens || {};
+const SIDES = SC.sides || [['tenant', 'Customer app', 'Customer'], ['operator', 'Operator console', 'Operator'], ['api', 'API & callbacks', 'API']];
 const NOT_BUILT = { new: 'Not in the backend yet (404)', stub: 'In the contract, answers 501' };
-const STORE_NODE = { Postgres: 'pg', ClickHouse: 'ch', Redis: 'redis', Disk: 'disk', Carrier: 'carrier' };
-const mapState = { side: store.get('side', 'tenant'), op: 0 };
-function screenScene(side) {
-  // A fixed little world: who calls, nginx, the handler, and the five places it can reach.
-  const who = side === 'api'
-    ? { id: 'who', kind: 'server', at: [0.2, 6.7], tone: 'slate', icon: 'key', label: 'Customer\nserver', sub: 'API key' }
-    : { id: 'who', kind: 'crowd', at: [0.2, 6.7], size: [2.6, 2], count: 8, tone: side === 'operator' ? 'slate' : 'mint', label: side === 'operator' ? 'Operators' : 'Customers', sub: side === 'operator' ? 'operator console' : 'dashboard' };
-  return { label: 'Request path', top: 30, nodes: [
-    who,
-    { id: 'nginx', kind: 'block', at: [0.9, 4.4], tone: 'sand', icon: 'shield', label: 'nginx', sub: 'TLS :443', size: 1.7, height: .9 },
-    { id: 'api', kind: 'block', at: [3.2, 2], tone: 'blue', icon: 'cpu', label: 'control-api', sub: 'handler', size: 2 },
-    { id: 'pg', kind: 'db', at: [3.7, 9.3], tone: 'violet', icon: 'database', label: 'Postgres' },
-    { id: 'ch', kind: 'db', at: [5.6, 7.4], tone: 'orange', icon: 'layers', label: 'ClickHouse' },
-    { id: 'redis', kind: 'db', at: [7.5, 5.5], tone: 'rose', icon: 'gauge', label: 'Redis' },
-    { id: 'disk', kind: 'disk', at: [9.4, 3.6], tone: 'sand', icon: 'disk', label: 'Disk' },
-    { id: 'carrier', kind: 'tower', at: [11, 1.7], tone: 'orange', icon: 'antenna', label: 'Carrier' },
-  ], wires: [
-    { from: 'who', to: 'nginx' }, { from: 'nginx', to: 'api' },
-    ...['pg', 'ch', 'redis', 'disk', 'carrier'].map(t => ({ from: 'api', to: t, dash: true })),
-  ] };
-}
+const STORE_NODE = SC.storeNodes || {};
+const mapState = { side: store.get('side', SIDES[0][0]), op: 0 };
+const screenScene = side => SC.scene(side);
 function renderScreens(key) {
   const M = R.menus; document.title = `Every screen · ${R.name}`; tabs('screens');
   if (key) for (const [side] of SIDES) if ((M[side] || []).some(g => g.items.some(it => it.key === key))) mapState.side = side;
@@ -299,11 +282,11 @@ function renderScreens(key) {
   const scene = screenScene(mapState.side), built = op && !NOT_BUILT[op.impl];
   const touched = (op?.stores || []).map(x => STORE_NODE[x.split(' ')[0]]).filter(Boolean);
   active = Stage($('#stage'), { ...scene, legend: { fail: 'answered 404 / 501' } }, $('#legend'));
-  active.set({ focus: ['who', 'nginx', 'api', ...touched], hot: built ? ['api'] : [],
-    pills: op ? [{ at: 'api', text: `${op.m} ${op.p}`.slice(0, 34), icon: 'send', small: true }, ...(built ? [] : [{ at: 'nginx', text: op.impl === 'new' ? '404 not built' : '501 stub', warn: true }])] : [],
+  active.set({ focus: ['who', 'edge', 'api', ...touched], hot: built ? ['api'] : [],
+    pills: op ? [{ at: 'api', text: `${op.m} ${op.p}`.slice(0, 34), icon: 'send', small: true }, ...(built ? [] : [{ at: 'edge', text: op.impl === 'new' ? '404 not built' : '501 stub', warn: true }])] : [],
     flows: !op ? [] : built
-      ? [{ path: ['who', 'nginx', 'api'], kind: 'msg', n: 2 }, ...touched.map((t, i) => ({ path: ['api', t], kind: 'ok', n: 1, delay: .9 + i * .2 })), { path: ['api', 'nginx', 'who'], kind: 'ok', n: 1, delay: 1.9 }]
-      : [{ path: ['who', 'nginx', 'api'], kind: 'msg', n: 2 }, { path: ['api', 'nginx', 'who'], kind: 'fail', n: 1, delay: 1 }] });
+      ? [{ path: ['who', 'edge', 'api'], kind: 'msg', n: 2 }, ...touched.map((t, i) => ({ path: ['api', t], kind: 'ok', n: 1, delay: .9 + i * .2 })), { path: ['api', 'edge', 'who'], kind: 'ok', n: 1, delay: 1.9 }]
+      : [{ path: ['who', 'edge', 'api'], kind: 'msg', n: 2 }, { path: ['api', 'edge', 'who'], kind: 'fail', n: 1, delay: 1 }] });
   view.querySelectorAll('[data-side]').forEach(b => b.onclick = () => { mapState.side = b.dataset.side; mapState.op = 0; store.set('side', mapState.side); nav('#screens'); });
   view.querySelectorAll('[data-op]').forEach(r => { const pick = () => { mapState.op = +r.dataset.op; renderScreens(item.key); }; r.onclick = pick; r.onkeydown = e => { if (e.key === 'Enter') pick(); }; });
   drawTree(null);
@@ -312,14 +295,14 @@ function renderScreens(key) {
 
 /* ---------- router ---------- */
 let rendered = null;
-function nav(hash) { if (location.hash !== hash) history.pushState(null, '', hash || location.pathname); render(); }
+function nav(hash) { hash = hash || '#'; if (location.hash !== hash && !(hash === '#' && !location.hash)) history.pushState(null, '', hash); render(); }
 function go(L, i) { nav(`#${L.id}-${i + 1}`); }
 function render() {
   rendered = location.hash;
   const h = decodeURIComponent(location.hash.slice(1));
   const m = h.match(/^(.*?)-(\d+)$/);
   closeDrawer();
-  if (h === 'screens' || h.startsWith('screens-')) { const k = h.slice(8) || null; if (k) mapState.op = 0; renderScreens(k); return; }
+  if (R.menus && (h === 'screens' || h.startsWith('screens-'))) { const k = h.slice(8) || null; if (k) mapState.op = 0; renderScreens(k); return; }
   let L = byLesson[h], si = 0;
   if (!L && m && byLesson[m[1]]) { L = byLesson[m[1]]; si = +m[2] - 1; }
   if (L) renderLesson(L, si); else { view.dataset.lesson = ''; renderHome(); window.scrollTo({ top: 0 }); }

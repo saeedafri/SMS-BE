@@ -22,6 +22,7 @@ no server; the only thing it loads from the internet is the JetBrains Mono font.
 | `iso.js` | The isometric drawing kit: blocks, databases, disks, crowds, phones, masts, lanes, wires, pills, icons. |
 | `layout.js` | Measures what `iso.js` draws on screen: frames each scene, places callouts where nothing is, and lists every overlap. Shared by the page and the lint. |
 | `lib.js` | The course name and the chapters, in order. |
+| `product.js` | The home page (headline, intro, key facts, hero lesson, footer) and the screen explorer's settings. Everything product-specific outside the lessons. |
 | `lessons/<chapter>.js` | The lessons of one chapter, one `RELAY.lesson({...})` each. |
 | `menus.js` | Every screen and route, traced to its handler. Strict JSON after `RELAY.menus =`. |
 | `CONTRACT.md` | The scene format: grid, node kinds, palette, the `ISO` API. |
@@ -71,3 +72,9 @@ Update the course in the same change, so the deploy goes through:
    - `"new"`: only in the frontend's contract so far.
 3. **Changed how something works** (a new step in the send path, a new worker, a new limit)?
    The test cannot see that. Edit the lesson that describes it, following `WRITING_LESSONS.md`.
+
+## Building one for another product
+
+The whole setup is the `product-explainer` skill (`~/.agents/skills/product-explainer`): the engine
+template, a scaffold script, the agent briefs (mapping, research, LLM council, writing, layout,
+fact-checking) and the browser test. This course is its reference instance.

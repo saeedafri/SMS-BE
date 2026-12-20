@@ -6,7 +6,7 @@
 // overlaps on screen in any step: two nodes, a label and a node, two labels, a lane under a node,
 // a wire through a node it does not connect, a callout with no clear spot.
 // Warnings: crowded nodes, long pills and paragraphs.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -93,6 +93,35 @@ for (const l of R.lessons) {
     l.steps.forEach((st, i) => { for (const p of ctx.LAYOUT.problems(S, st, vb)) err(`${W} step ${i + 1}`, p); });
   } catch (e) { err(W, 'layout could not be measured: ' + e.message); }
 }
+// Code references, for any language: the file still exists, the symbol still appears in it,
+// and a pinned value ('path::Name=value') still matches. (Go repos also run explainer_test.go,
+// which checks declarations exactly.) The repository root is two folders up, or EXPLAINER_ROOT.
+const ROOT = process.env.EXPLAINER_ROOT || join(here, '..', '..');
+const squash = s => String(s).replace(/[\s_]/g, '');
+const fileCache = new Map();
+const readRepo = p => { if (!fileCache.has(p)) { const f = join(ROOT, p); fileCache.set(p, existsSync(f) ? (statSync(f).isDirectory() ? '' : readFileSync(f, 'utf8')) : null); } return fileCache.get(p); };
+for (const l of R.lessons) {
+  if (only && l.id !== only) continue;
+  (l.steps || []).forEach((s, i) => {
+    for (const r of s.refs || []) {
+      const [path, rest] = r.split('::'), [sym, pin] = (rest || '').split('=');
+      const src = readRepo(path), w = `lesson ${l.id} step ${i + 1}`;
+      if (src === null) { err(w, `ref ${path} does not exist in the repository`); continue; }
+      if (!sym || src === '') continue;
+      const names = sym.split('.');
+      const missing = names.filter(n => !new RegExp(`(^|[^A-Za-z0-9_])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_]|$)`).test(src));
+      if (missing.length) { err(w, `ref ${path} no longer mentions ${missing.join(', ')}`); continue; }
+      if (pin) {
+        // Name = v, Name := v, Name: v, Name Type = v (Go), Name: Type = v (TS), NAME=v (env/YAML)
+        const last = names[names.length - 1];
+        const re = new RegExp(`(?:^|[^A-Za-z0-9_])${last}(?:\\s+[A-Za-z_][\\w.\\[\\]*]*)?(?:\\s*:\\s*[^=\\n,]+)?\\s*(?::=|=|:)\\s*([^\\n]+)`, 'g');
+        const vals = [...src.matchAll(re)].map(m => m[1].replace(/\/\/.*$|#.*$/, '').replace(/[,;]\s*$/, '').trim());
+        if (!vals.some(v => squash(v).startsWith(squash(pin)))) err(w, `ref ${path}::${last} is now ${vals.length ? JSON.stringify(vals[0]) : 'not assigned'}; the lesson says ${JSON.stringify(pin)}`);
+      }
+    }
+  });
+}
+
 for (const c of R.chapters) if (!R.lessons.some(l => l.chapter === c.id)) warn(`chapter ${c.id}`, 'has no lessons');
 for (const f of readdirSync(join(here, 'lessons')).filter(f => f.endsWith('.js'))) if (!scripts.includes('lessons/' + f)) err(`lessons/${f}`, 'not loaded by index.html');
 
