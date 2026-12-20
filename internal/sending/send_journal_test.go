@@ -184,17 +184,29 @@ func TestARefusalRecordedBeforeACrashIsRefundedExactlyOnce(t *testing.T) {
 	}
 	_ = broken.Close() // every write the first process attempts fails
 	old, _ := startJournal(t, dir)
-	f.withJournal(old, refusingGateway{}, broken)
+	gate := gatedGateway{Connector: refusingGateway{}, release: make(chan struct{})}
+	f.withJournal(old, gate, broken)
 	before := f.balance()
 
 	result, err := f.send("9876543212", "Hello")
 	if err != nil || result.Status != "queued" {
 		t.Fatalf("answer = %+v, %v", result, err)
 	}
+	if f.balance() == before {
+		close(gate.release)
+		t.Fatal("no hold was taken")
+	}
+	close(gate.release)
 	waitForEntry(t, dir, `"k":"verdicts"`)
 	old.Drain()
-	if f.balance() == before {
-		t.Fatal("no hold was taken")
+	// The reconciler expiring the still-queued message and refunding it, as it
+	// does once the settled row has been missing 48 h. Through message_releases,
+	// like every refund now, so this and the batch's own refund are one refund
+	// (review-sendpath-money, finding 5).
+	if _, err := store.ReleaseHolds(context.Background(), f.service.DB, []store.HoldRelease{{
+		TenantID: f.identity.TenantID, MessageID: result.MessageID, Currency: result.Currency,
+		AmountMinor: result.CostMinor}}, func(int) string { return "reconciler expiry" }); err != nil {
+		t.Fatal(err)
 	}
 
 	journal, recovered := startJournal(t, dir)
@@ -358,4 +370,16 @@ func TestRecoveryStoresAKeyedSendsAnswerOnItsKey(t *testing.T) {
 	if reports := f.sandbox.TakeReportsFor(result.MessageID.String()); len(reports) != 1 {
 		t.Fatalf("the message reached the carrier %d times, want once", len(reports))
 	}
+}
+
+// gatedGateway holds every submission until release is closed, so a test can
+// look at the wallet between the hold and the carrier's verdict.
+type gatedGateway struct {
+	connector.Connector
+	release chan struct{}
+}
+
+func (g gatedGateway) Submit(ctx context.Context, submissions []connector.Submission) ([]connector.Receipt, error) {
+	<-g.release
+	return g.Connector.Submit(ctx, submissions)
 }

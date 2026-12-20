@@ -691,7 +691,26 @@ func (s *Service) finishBatch(batch uuid.UUID, accepted acceptedBatch,
 		}
 	}
 
-	write, releases, _ := settledRows(queued, verdicts, time.Now().UTC())
+	write, _ := settledRows(queued, verdicts, time.Now().UTC())
+	// Refunds per message through message_releases, each at most once ever,
+	// whoever gets there first. They were one ledger row per batch and wallet
+	// keyed by the batch id, which a replay could not repeat but the
+	// reconciler could: a settled-row write that failed left the refused
+	// messages queued, the reconciler expired and refunded them after 48 h,
+	// and the next boot's replay refunded them again (review-sendpath-money,
+	// finding 5). Before the rows now, as on the unjournalled path: a refusal's
+	// money comes back even while ClickHouse is down.
+	releases, err := s.journalReleases(ctx, batch, queued, write, recovering)
+	if err != nil {
+		fail("refunds", err)
+		return
+	}
+	if _, err := store.ReleaseHolds(ctx, s.DB, releases, describeRelease(
+		"Released hold for a message that was not sent",
+		"Released holds for %d messages that were not sent")); err != nil {
+		fail("refunds", err)
+		return
+	}
 	write = rowsNotIn(write, current, 2)
 	if err := s.writeBatch(ctx, write.Records, write.Events, write.Rollups); err != nil {
 		fail("settled rows", err)
@@ -699,13 +718,6 @@ func (s *Service) finishBatch(batch uuid.UUID, accepted acceptedBatch,
 	}
 	if err := <-firstWritten; err != nil {
 		fail("first rows", err)
-		return
-	}
-	// After the rows, so the reconciler never finds a refused message still
-	// queued and refunds it a second time; under the batch's id, so a replay
-	// cannot either.
-	if err := s.releaseHolds(ctx, batch, releases); err != nil {
-		fail("refunds", err)
 		return
 	}
 	// The answers its callers were given go on their idempotency keys before
@@ -718,6 +730,54 @@ func (s *Service) finishBatch(batch uuid.UUID, accepted acceptedBatch,
 		return
 	}
 	s.Journal.finished(batch)
+}
+
+// journalReleases is the hold to give back for each message the gateways
+// refused, built from the row it was queued with.
+//
+// A batch a process before this one already refunded the old way — one ledger
+// row per wallet, its id derived from the batch — is not refunded again: those
+// refunds are not in message_releases, so only that ledger row says they
+// happened. Looked up only when replaying, where such a batch can exist.
+func (s *Service) journalReleases(ctx context.Context, batch uuid.UUID,
+	queued []store.MessageRecord, settled store.MessageWrite, recovering bool) ([]store.HoldRelease, error) {
+
+	held := make(map[uuid.UUID]store.MessageRecord, len(queued))
+	for _, row := range queued {
+		held[row.ID] = row
+	}
+	refundedTheOldWay := map[walletKey]bool{}
+	var releases []store.HoldRelease
+	for _, record := range settled.Records {
+		if messaging.EffectOf(messaging.State(record.Status)) != messaging.EffectRelease {
+			continue
+		}
+		row := held[record.ID]
+		key := walletKey{tenantID: row.TenantID, currency: row.Currency}
+		if recovering {
+			done, checked := refundedTheOldWay[key]
+			if !checked {
+				var err error
+				if done, err = store.LedgerEntryExists(ctx, s.DB, key.tenantID,
+					legacyRefundID(batch, key)); err != nil {
+					return nil, err
+				}
+				refundedTheOldWay[key] = done
+			}
+			if done {
+				continue
+			}
+		}
+		releases = append(releases, store.HoldRelease{TenantID: row.TenantID, MessageID: row.ID,
+			Currency: row.Currency, AmountMinor: row.CostMinor, CampaignID: row.CampaignID})
+	}
+	return releases, nil
+}
+
+// legacyRefundID is the id the journal path gave a batch's refund on one
+// wallet before refunds went through message_releases.
+func legacyRefundID(batch uuid.UUID, key walletKey) uuid.UUID {
+	return uuid.NewSHA1(batch, []byte(key.tenantID.String()+":"+key.currency))
 }
 
 // currentRows reads what ClickHouse already holds for the batch's messages.

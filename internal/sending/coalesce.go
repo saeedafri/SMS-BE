@@ -897,7 +897,7 @@ func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 			accepted = append(accepted, plan.queued)
 		}
 	}
-	write, _, results := settledRows(accepted, receipts, time.Now().UTC())
+	write, results := settledRows(accepted, receipts, time.Now().UTC())
 
 	// Refunds before the callers are told anything, so a caller that reads its
 	// balance the instant it gets a rejection sees the money back. By message,
@@ -951,14 +951,13 @@ func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 }
 
 // settledRows is what the carriers' verdicts make of a batch's queued rows:
-// the rows to write, the holds to release per wallet, and each message's
-// result. A message no verdict names is still queued with its hold; the bind
+// the rows to write and each message's result. The holds to release are read
+// off the rows, per message (store.ReleaseHolds). A message no verdict names is still queued with its hold; the bind
 // reports it later, and it gets no row here.
 func settledRows(queued []store.MessageRecord, receipts map[string]connector.Receipt,
-	settled time.Time) (store.MessageWrite, map[walletKey]int64, map[uuid.UUID]SendResult) {
+	settled time.Time) (store.MessageWrite, map[uuid.UUID]SendResult) {
 
 	var write store.MessageWrite
-	releases := map[walletKey]int64{}
 	results := make(map[uuid.UUID]SendResult, len(queued))
 	for _, row := range queued {
 		receipt, found := receipts[row.ID.String()]
@@ -973,7 +972,6 @@ func settledRows(queued []store.MessageRecord, receipts map[string]connector.Rec
 		errorCode, errorClass := outcome.codes()
 		if outcome.release {
 			cost = 0
-			releases[walletKey{tenantID: row.TenantID, currency: row.Currency}] += row.CostMinor
 		}
 		record := row
 		record.Status, record.ErrorCode, record.ErrorClass = string(state), errorCode, errorClass
@@ -999,30 +997,7 @@ func settledRows(queued []store.MessageRecord, receipts map[string]connector.Rec
 		}
 		results[row.ID] = result
 	}
-	return write, releases, results
-}
-
-// releaseHolds refunds each wallet what the carriers refused. Under a batch
-// id, each refund is recorded once whoever applies it, so a journal replayed
-// after a crash cannot refund the same messages twice.
-func (s *Service) releaseHolds(ctx context.Context, batch uuid.UUID,
-	releases map[walletKey]int64) error {
-
-	for key, amount := range releases {
-		if amount <= 0 {
-			continue
-		}
-		entry := store.LedgerEntry{Currency: key.currency, Type: "refund", AmountMinor: amount,
-			Description: "Released holds for messages that were not sent"}
-		if batch != uuid.Nil {
-			entry.ID = uuid.NewSHA1(batch, []byte(key.tenantID.String()+":"+key.currency))
-		}
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, store.Identity{TenantID: key.tenantID},
-			entry); err != nil {
-			return err
-		}
-	}
-	return nil
+	return write, results
 }
 
 // holdID is the ledger id of a batch's hold on one wallet.
