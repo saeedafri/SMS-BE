@@ -105,7 +105,19 @@ type Receipt struct {
 	Accepted   bool
 	CarrierRef string
 	ErrorCode  string
+
+	// RetryAfter is how long the carrier asked us to wait before trying again,
+	// from a throttled answer's Retry-After header. Zero when it named none.
+	// Only meaningful with ErrorCode RCSThrottled; never stored.
+	RetryAfter time.Duration
 }
+
+// RCSThrottled is the receipt code for a carrier saying "too fast": HTTP 429
+// on every RCS gateway, Jio's errCodes 9 and 28 ("Account Level TPS limit
+// Exceeded", JBM guide v2.3 PDF pp.32-33). It is not a refusal of the message:
+// the RCS router sends it again after a pause (rcs_account.go), and only a
+// message still throttled when its retry window closes is refused with it.
+const RCSThrottled = "carrier_throttled"
 
 var ErrConnectorUnavailable = errors.New("connector: unavailable")
 
@@ -190,6 +202,11 @@ type LateSubmit struct {
 // message: Airtel returns 429 for the whole customer id at 40 TPS by default.
 // One campaign fanning out unbounded would stop every other tenant on the same
 // deployment from sending, so the limit here is deliberately conservative.
+//
+// Only a gateway called directly uses this: the environment-configured
+// carrier and tests. Accounts behind the RCSRouter are paced, bounded and
+// retried per ACCOUNT instead (rcs_account.go, rcs_slots.go), which is what
+// lets one campaign use the whole contract and no number of them exceed it.
 //
 // A failure becomes a rejected receipt rather than an error, because the batch
 // as a whole did not fail — one message did, and the caller has to be able to

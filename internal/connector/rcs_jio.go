@@ -141,7 +141,12 @@ func (j *JioRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 		// webhook.
 		return Receipt{MessageID: submission.MessageID, Accepted: true, CarrierRef: submission.MessageID}
 	}
-	return refuse(jioResponseCode(response))
+	code := jioResponseCode(response)
+	if code == RCSThrottled {
+		// errCode 9 or 28, or a bare 429: the account's TPS, retried.
+		return throttledReceipt(submission.MessageID, retryAfter(response.Header, time.Now()))
+	}
+	return refuse(code)
 }
 
 func (j *JioRCS) Capability(ctx context.Context, agentID, msisdn string) (RCSCapability, error) {
@@ -365,7 +370,7 @@ func jioResponseCode(response *http.Response) string {
 	case http.StatusNotFound:
 		return "unreachable_handset"
 	case http.StatusTooManyRequests:
-		return "carrier_throttled"
+		return RCSThrottled
 	}
 	if response.StatusCode >= 500 {
 		return "carrier_unavailable"
@@ -386,7 +391,7 @@ func JioErrorCode(code int) string {
 	case 6:
 		return "recipient_monthly_limit"
 	case 9, 28:
-		return "carrier_throttled"
+		return RCSThrottled
 	case 7, 11, 12, 13, 14, 20:
 		return "carrier_unavailable"
 	case 23:

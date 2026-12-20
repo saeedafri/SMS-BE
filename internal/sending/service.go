@@ -197,6 +197,21 @@ func (s *Service) gatewayFor(channel, carrier string) (connector.Connector, bool
 	return dedicated, true
 }
 
+// rcsGatewayFor is the RCS gateway that can answer for an agent on a
+// carrier: with several accounts per operator (migration 00105) only an
+// account the agent is launched under can check capability for it.
+func (s *Service) rcsGatewayFor(carrier, agentID string) (connector.Connector, bool) {
+	dedicated, ok := s.Carriers.Dedicated("RCS")
+	if !ok {
+		return nil, false
+	}
+	if router, several := dedicated.(*connector.RCSRouter); several {
+		gateway, found := router.ForAgent(carrier, agentID)
+		return gateway, found
+	}
+	return dedicated, true
+}
+
 // rcsAgentFor is the agent identity one message goes out under.
 //
 // Non-RCS channels have none: no other channel reaches a carrier through an
@@ -586,6 +601,10 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	}
 	receipts, err := gateway.Submit(ctx, []connector.Submission{{
 		MessageID: messageID.String(), Msisdn: msisdn, Sender: sender.Header,
+		// Echoed on a LateSubmit, so a message the RCS router retried after
+		// this call returned is read back by primary key, as the coalesced
+		// and campaign paths already allow.
+		TenantID: identity.TenantID.String(), CreatedAt: now,
 		Body:    sentText,
 		Channel: sender.Channel, Country: sender.Country,
 		Carrier: carrier, DLTEntityID: entityID, DLTTemplateID: dltTemplateID,
@@ -692,6 +711,9 @@ func outcomeOf(receipt connector.Receipt, found bool) receiptOutcome {
 	if code, ours := ourRefusals[receipt.ErrorCode]; ours {
 		return receiptOutcome{state: messaging.StateRejected, code: code, release: true}
 	}
+	// An RCS carrier_throttled reaching here is final: the RCS router retried
+	// it (connector/rcs_account.go) until its validity closed, or handed it to
+	// its retry queue and returned no receipt, which is the pending case above.
 	code := receipt.ErrorCode
 	if code == "" {
 		code = "SUBMIT_FAILED"

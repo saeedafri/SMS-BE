@@ -263,7 +263,7 @@ func (s *Service) handsetsRender(ctx context.Context, primary batchContext,
 	if len(features) == 0 || primary.sender.Channel != "RCS" || primary.agentID == "" {
 		return everyone
 	}
-	gateway, dedicated := s.gatewayFor("RCS", primary.rcsCarrier)
+	gateway, dedicated := s.rcsGatewayFor(primary.rcsCarrier, primary.agentID)
 	checker, ok := gateway.(connector.RCSCapabilityChecker)
 	if !dedicated || !ok {
 		return everyone
@@ -305,7 +305,7 @@ func (s *Service) handsetsReachable(ctx context.Context, primary batchContext,
 	if !hasFallback || primary.sender.Channel != "RCS" || primary.agentID == "" {
 		return everyone
 	}
-	gateway, dedicated := s.gatewayFor("RCS", primary.rcsCarrier)
+	gateway, dedicated := s.rcsGatewayFor(primary.rcsCarrier, primary.agentID)
 	if !dedicated {
 		return everyone
 	}

@@ -156,17 +156,20 @@ func (s *Server) CreateConnection(ctx context.Context, request gen.CreateConnect
 	// shipped last time.
 	now := time.Now().UTC()
 	connection := store.Connection{
-		Label:                   body.Label,
-		Carrier:                 string(body.Carrier),
-		Environment:             string(body.Environment),
-		Host:                    body.Host,
-		Port:                    body.Port,
-		SystemID:                body.SystemId,
-		SystemType:              body.SystemType,
-		BindType:                string(body.BindType),
-		PasswordEncrypted:       &sealed,
-		PasswordSetAt:           &now,
-		MaxTps:                  body.MaxTps,
+		Label:             body.Label,
+		Carrier:           string(body.Carrier),
+		Environment:       string(body.Environment),
+		Host:              body.Host,
+		Port:              body.Port,
+		SystemID:          body.SystemId,
+		SystemType:        body.SystemType,
+		BindType:          string(body.BindType),
+		PasswordEncrypted: &sealed,
+		PasswordSetAt:     &now,
+		MaxTps:            body.MaxTps,
+		// The contract's default. A bind carries at most window ÷ response
+		// time: 10 at 100 ms is 100/s, whatever max_tps says, so an operator
+		// granting 500-1,000 TPS per bind needs 50-100 here (BootSMPP warns).
 		WindowSize:              intOrDefault(body.WindowSize, 10),
 		EnquireLinkSeconds:      intOrDefault(body.EnquireLinkSeconds, 30),
 		ReconnectBackoffSeconds: intOrDefault(body.ReconnectBackoffSeconds, 5),
@@ -678,6 +681,38 @@ func (s *Server) BootSMPP(ctx context.Context) string {
 			failed++
 		}
 	}
-	return fmt.Sprintf("smpp binds at boot: configured=%t bound=%d failed=%d",
+	line := fmt.Sprintf("smpp binds at boot: configured=%t bound=%d failed=%d",
 		s.SMPP.Configured(), bound, failed)
+	environment := s.SMPPEnvironment
+	if connections, err := store.ListConnections(bootCtx, s.operatorPool(), nil, &environment); err == nil {
+		warnings := smppWindowWarnings(connections, connector.SMPPExpectedResponse)
+		for _, warning := range warnings {
+			s.Logger.Warn("smpp window caps the bind below its max_tps", "detail", warning)
+		}
+		if len(warnings) > 0 {
+			line += fmt.Sprintf(" — %d binds' window is below max_tps × %v", len(warnings),
+				connector.SMPPExpectedResponse)
+		}
+	}
+	return line
+}
+
+// smppWindowWarnings names each active bind whose window cannot carry its
+// max_tps at the expected response time. A bind sends at most window ÷
+// response time, so its max_tps is a promise the window does not keep:
+// window 10 caps a 500-TPS Airtel bind at 100/s (carrier-apis.md §2).
+func smppWindowWarnings(connections []store.Connection, response time.Duration) []string {
+	var warnings []string
+	for _, c := range connections {
+		if c.Status != "active" || c.BindType == "receiver" {
+			continue
+		}
+		if ceiling := connector.SMPPWindowCeiling(c.WindowSize, response); ceiling < c.MaxTps {
+			warnings = append(warnings, fmt.Sprintf(
+				"%s %q: window %d carries at most %d/s at %v, below max_tps %d; set window_size to at least %d",
+				c.Carrier, c.Label, c.WindowSize, ceiling, response, c.MaxTps,
+				connector.SMPPWindowNeeded(c.MaxTps, response)))
+		}
+	}
+	return warnings
 }

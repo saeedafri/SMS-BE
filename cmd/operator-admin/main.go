@@ -341,6 +341,11 @@ func launchRCSAgent(ctx context.Context, pool *pgxpool.Pool,
 		return err
 	}
 	fmt.Printf("%q is live on %s as %s (sends pick it up within seconds)\n", name, carrier, carrierAgentID)
+	// With several accounts on one operator, a send goes out on an account
+	// that lists the agent (migration 00105); an Airtel agent works only
+	// under the customer id it was linked to.
+	fmt.Printf("if %s has several accounts, list %s on the one it was launched under: "+
+		"operator-admin rcs-connection agents <connection-uuid> %s\n", carrier, carrierAgentID, carrierAgentID)
 	return nil
 }
 

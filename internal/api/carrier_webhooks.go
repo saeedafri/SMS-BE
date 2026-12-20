@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -108,8 +109,95 @@ func (s *Server) receiveRCSWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if event.Kind == connector.RCSEventDelivery {
+		if status, queued := s.queueRCSDelivery(r.Context(), vendor, event); queued {
+			w.WriteHeader(status)
+			return
+		}
+	}
 	s.applyRCSEvent(r, event)
 	w.WriteHeader(http.StatusOK)
+}
+
+// findMessageByCarrierRef is the synchronous path's lookup, a variable so a
+// test can prove the queued path never reaches it.
+var (
+	findMessageByCarrierRef        = defaultFindMessageByCarrierRef
+	defaultFindMessageByCarrierRef = store.FindMessageByCarrierRef
+)
+
+// rcsWebhookAckWait is how long a delivery webhook waits for its receipt to
+// be on disk before answering 503, so the carrier sends it again rather than
+// us dropping it. The receipt log syncs every 2 ms in a group, so this is
+// reached only when the disk has stopped.
+const rcsWebhookAckWait = 5 * time.Second
+
+// queueRCSDelivery hands an RCS delivery report to settlement the way an SMPP
+// receipt goes (connections.go logReceipt): appended to the receipt log,
+// answered once it is on disk, settled later in batches by the Settler. It
+// returns the status to answer, and false when there is no settlement queue,
+// which leaves the synchronous path below.
+//
+// Synchronously, every webhook ran two ClickHouse reads of its own: a
+// carrier_ref match against messages, which is in no key and read the whole
+// table (803 M rows for 24,075 webhooks), then a FINAL read by tenant and id
+// with no created_at, which read the tenant's whole range (3.43 bn rows) —
+// ~15 s a webhook at ~37 a second on the load-test stack, ClickHouse at 157%
+// CPU and the API idle (RCS load test, 20 Dec 2026). The Settler resolves a
+// batch of references from RecentSends in memory, then message_refs by key
+// (written for every accepted RCS message by refsFor, keyed CARRIER:ref),
+// and reads the messages by primary key with their created_at. A reference
+// unknown to both is retried for two minutes and then looked up once per
+// batch, not once per webhook.
+//
+// The operator name is the URL's vendor mapped as the send path names the
+// carrier on the message (connector.RCSIntegrations), which is what the
+// message_refs key was written with.
+func (s *Server) queueRCSDelivery(ctx context.Context, vendor string, event connector.RCSEvent) (int, bool) {
+	carrier, known := connector.RCSIntegrations[vendor]
+	if !known || (s.Receipts == nil && s.Settler == nil) {
+		return 0, false
+	}
+	if event.CarrierRef == "" {
+		// Nothing to match it by, on any path: acknowledged so the carrier
+		// stops sending it.
+		s.Logger.Info("delivery report with no carrier reference", "vendor", vendor)
+		return http.StatusOK, true
+	}
+	report := rcsDeliveryReport(event)
+	report.Carrier = carrier
+	if s.Receipts == nil {
+		// No log on disk (RECEIPT_LOG_DIR unset): the Settler's queue, in
+		// memory, as an SMPP receipt goes without a log.
+		s.Settler.Receipt(carrier, report)
+		return http.StatusOK, true
+	}
+	logged := make(chan struct{})
+	s.Receipts.Append(carrier, report, func() { close(logged) })
+	timer := time.NewTimer(rcsWebhookAckWait)
+	defer timer.Stop()
+	select {
+	case <-logged:
+		return http.StatusOK, true
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	s.Logger.Warn("delivery report not on disk in time; asking the carrier to send it again",
+		"vendor", vendor)
+	return http.StatusServiceUnavailable, true
+}
+
+// rcsDeliveryReport is a delivery event as a receipt. A webhook has a status
+// and a time and no receipt line, so Raw stays empty.
+func rcsDeliveryReport(event connector.RCSEvent) connector.DeliveryReport {
+	return connector.DeliveryReport{
+		CarrierRef: event.CarrierRef,
+		Delivered:  event.Delivered,
+		Read:       event.Read,
+		ErrorCode:  event.ErrorCode,
+		OccurredAt: event.OccurredAt,
+		Stat:       rcsStat(event), DoneAt: event.OccurredAt,
+	}
 }
 
 // applyRCSEvent does whatever the event means, and never fails the request.
@@ -147,6 +235,9 @@ func (s *Server) applyRCSEvent(r *http.Request, event connector.RCSEvent) {
 			"template", templateID, "status", event.TemplateStatus)
 
 	case connector.RCSEventDelivery:
+		// Reached only with no settlement queue (queueRCSDelivery): a
+		// deployment still starting, or a test. Two ClickHouse reads per
+		// webhook, so it does not scale; the queue is the production path.
 		service := s.sendingService(ctx)
 		if service == nil {
 			log.Error("delivery report dropped: no data plane")
@@ -160,23 +251,14 @@ func (s *Server) applyRCSEvent(r *http.Request, event connector.RCSEvent) {
 		// Airtel's payload contains nothing we control, so the only way back to
 		// a Relay message — and to the tenant whose wallet is holding money
 		// against it — is the reference we stored at submit.
-		tenantID, messageID, err := store.FindMessageByCarrierRef(ctx, clickhouse, "", event.CarrierRef)
+		tenantID, messageID, err := findMessageByCarrierRef(ctx, clickhouse, "", event.CarrierRef)
 		if err != nil {
 			log.Info("delivery report for a message we did not send",
 				"carrier_ref", event.CarrierRef)
 			return
 		}
-		report := connector.DeliveryReport{
-			CarrierRef: event.CarrierRef,
-			MessageID:  messageID.String(),
-			Delivered:  event.Delivered,
-			Read:       event.Read,
-			ErrorCode:  event.ErrorCode,
-			OccurredAt: event.OccurredAt,
-			// A webhook has a status and a time and no receipt line, so Raw
-			// stays empty.
-			Stat: rcsStat(event), DoneAt: event.OccurredAt,
-		}
+		report := rcsDeliveryReport(event)
+		report.MessageID = messageID.String()
 		// Replays are normal — carriers retry — and settle refuses to move a
 		// terminal message, so this is idempotent without a dedupe table.
 		if err := service.ApplyDeliveryReport(ctx,

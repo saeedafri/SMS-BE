@@ -45,8 +45,13 @@ type SMPPConfig struct {
 	// BindType is transmitter, receiver or transceiver; empty means
 	// transceiver. A receiver only takes delivery receipts and is never handed
 	// a message to submit.
-	BindType    string
-	MaxTPS      int
+	BindType string
+	MaxTPS   int
+	// WindowSize is how many submit_sm may await their answer at once. It caps
+	// the bind at WindowSize ÷ response time (SMPPWindowCeiling): the schema's
+	// default of 10 is 100/s at 100 ms. Set it to what the operator allows,
+	// at least MaxTPS × response time (SMPPWindowNeeded); nothing here caps
+	// it, and the channels below are sized from it.
 	WindowSize  int
 	EnquireLink time.Duration
 	Rebind      time.Duration
