@@ -471,7 +471,22 @@ func (s *Service) sendUnjournalled(ctx context.Context, plans []*mixedPlan, hold
 		failAll(plans, err)
 		return
 	}
-	s.clearPendingHolds(ctx, pending)
+	if released := s.clearPendingHolds(ctx, pending); len(released) > 0 {
+		// A sweep resolved these tenants' holds before the rows landed and gave
+		// the money back; submitted now, their messages would go out free. Same
+		// rule as a campaign page (batch.go, ErrPageHoldReleased).
+		var keep []*mixedPlan
+		for _, plan := range plans {
+			if released[plan.pending.identity.TenantID] {
+				plan.pending.answer(SendResult{}, ErrPageHoldReleased)
+				continue
+			}
+			keep = append(keep, plan)
+		}
+		if plans = keep; len(plans) == 0 {
+			return
+		}
+	}
 
 	receipts, err := s.submitMixedBatch(ctx, plans)
 	if err != nil {
@@ -489,13 +504,26 @@ type pendingHold struct {
 
 // clearPendingHolds forgets holds whose messages' rows are written. Left
 // pending by a failure here, the sweep finds every message and releases
-// nothing.
-func (s *Service) clearPendingHolds(ctx context.Context, holds []pendingHold) {
+// nothing. It returns the tenants whose hold was already gone: resolved by the
+// sweep, which released the messages it did not find, so those messages must
+// not be submitted.
+func (s *Service) clearPendingHolds(ctx context.Context, holds []pendingHold) map[uuid.UUID]bool {
+	var released map[uuid.UUID]bool
 	for _, hold := range holds {
-		if err := store.ClearPendingHold(ctx, s.DB, hold.tenantID, hold.id); err != nil && s.Logger != nil {
-			s.Logger.Warn("pending hold not cleared", "hold", hold.id, "error", err)
+		cleared, err := store.ClearPendingHold(ctx, s.DB, hold.tenantID, hold.id)
+		switch {
+		case err != nil:
+			if s.Logger != nil {
+				s.Logger.Warn("pending hold not cleared", "hold", hold.id, "error", err)
+			}
+		case !cleared:
+			if released == nil {
+				released = map[uuid.UUID]bool{}
+			}
+			released[hold.tenantID] = true
 		}
 	}
+	return released
 }
 
 // stampCreatedAt fixes the batch's created_at before its money moves, so the
