@@ -3,4 +3,18 @@ rounds done: 0 of 100 (each 10 lakh)
 provisioned 26 tenants, 31 campaigns; seeding contacts
 last 30 min: box CPU avg 1.74 of 2 cores; used RAM now 4223MiB; root disk used 15.3 GiB; api 0.00, clickhouse 0.07, kafka 0.00, postgres 1.69, redis 0.00
 relay-local-api Up 7 hours (healthy);relay-local-kafka Up 7 hours (healthy);relay-local-postgres Up 7 hours (healthy);relay-local-clickhouse Up 4 hours (healthy);relay-local-redis Up 16 hours (healthy);
-relay-local-api 569.6MiB / 1.5GiB;relay-local-kafka 286.2MiB / 1.25GiB;relay-local-postgres 695.8MiB / 2GiB;relay-local-clickhouse 1.203GiB / 2GiB;relay-local-redis 1.293MiB / 192MiB;
+relay-local-api 569.6MiB / 1.5GiB;relay-local-kafka 286.2MiB / 1.25GiB;relay-local-postgres 695.8MiB / 2GiB;relay-local-clickhouse 1.203GiB / 2GiB;relay-local-redis 1.293MiB / 192MiB;== 2026-12-21 18:02:31 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.49 of 2 cores; used RAM now 4278MiB; root disk used 17.4 GiB; api 0.43, clickhouse 0.56, kafka 0.11, postgres 0.15, redis 0.01
+relay-local-api Up 8 hours (healthy);relay-local-kafka Up 8 hours (healthy);relay-local-postgres Up 8 hours (healthy);relay-local-clickhouse Up 5 hours (healthy);relay-local-redis Up 16 hours (healthy);
+relay-local-api 627.8MiB / 1.5GiB;relay-local-kafka 296MiB / 1.25GiB;relay-local-postgres 1.08GiB / 2GiB;relay-local-clickhouse 968.1MiB / 2GiB;relay-local-redis 1.305MiB / 192MiB;== 2026-12-21 18:32:33 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.12 of 2 cores; used RAM now 3977MiB; root disk used 16.6 GiB; api 0.29, clickhouse 0.39, kafka 0.10, postgres 0.14, redis 0.01
+relay-local-api Up 2 minutes (healthy);relay-local-postgres Up 8 hours (healthy);relay-local-clickhouse Up 5 hours (healthy);relay-local-redis Up 17 hours (healthy);
+relay-local-api 806.2MiB / 1.5GiB;relay-local-postgres 887.3MiB / 2GiB;relay-local-clickhouse 1.122GiB / 2GiB;relay-local-redis 3.395MiB / 192MiB;

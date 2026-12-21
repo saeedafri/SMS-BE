@@ -1,6 +1,6 @@
 # SMSBE architecture
 
-An interactive, illustrated course on this product, from the basics up: 52 lessons in 10
+An interactive, illustrated course on this product, from the basics up: 54 lessons in 11
 chapters. It starts with how business messaging and India's rules work, then the market,
 our customers, competitors and go-to-market plan, then follows real messages, money and
 delivery receipts through the real components, drawn as isometric scenes, one step at a

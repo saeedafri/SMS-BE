@@ -1,0 +1,5 @@
+start 1797857684 full r1-full
+end 1797858000 full r1-full exit 0
+start 1797858043 nokafka r2-nokafka
+end 1797858442 nokafka r2-nokafka exit 0
+start 1797858484 noredis r3-noredis

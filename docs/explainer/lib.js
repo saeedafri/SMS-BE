@@ -11,6 +11,7 @@ window.RELAY = {
     { id: 'send', title: 'Sending a message', tone: 'green', blurb: 'From POST /v1/messages to “accepted”, and the money held on the way.' },
     { id: 'carrier', title: 'Carriers and receipts', tone: 'violet', blurb: 'SMPP binds, RCS, delivery receipts, settlement and expiry.' },
     { id: 'scale', title: 'Volume and scale', tone: 'orange', blurb: 'How customers send in bulk, the throughput we provide, campaigns, journeys and crash safety.' },
+    { id: 'launch', title: 'The 1 January launch', tone: 'green', blurb: '10 crore Airtel RCS messages: every step on Airtel’s side and ours, and which parts of the stack the launch needs.' },
     { id: 'data', title: 'Where data lives', tone: 'blue', blurb: 'Postgres, ClickHouse, Redis and disk, and why each one.' },
     { id: 'trust', title: 'Trust and compliance', tone: 'rose', blurb: 'Accounts, keys, secrets, DLT, DND, webhooks and live updates.' },
     { id: 'ops', title: 'Running Relay', tone: 'mint', blurb: 'What the team does every day, operators, deploys, logs and health.' },

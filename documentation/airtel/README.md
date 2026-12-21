@@ -11,7 +11,7 @@ runs `41f56a0`, which has the same code).
 |---|---|---|---|
 | RCS: "can this phone take RCS?" (single and bulk) | yes | **no** | Bulk only from 500 numbers; under that it checks one by one |
 | RCS: register a text template, read its status | yes | **no** | Text only. Cards and carousels must be made in Airtel's portal |
-| RCS: send (text, text with variables) | yes | **no** | One request per message. **No rate limiter:** 8 requests in flight per call, above Airtel's default 40 TPS; a 429 is refunded, not retried. See `throughput.md` |
+| RCS: send (text, text with variables) | yes | 3 live sends (20–21 Dec, `live-sends.md`) | One request per message. Paced per connection at its `max_tps`, Airtel's documented 40 TPS when unset (`eb8802b`). A gateway 429 is retried, honouring Retry-After up to 5 min, else 250 ms doubling to 30 s, then queued for up to 6 h (`9a050bd`); a burst of 429s counts as one slowdown (`3825226`); Google's quota 429 is final. See `throughput.md` |
 | RCS: webhooks (SENT, DELIVERED, READ, FAILED, INTERNAL_ERROR, TTL, template approved/rejected, RECEIVED) | yes | **no** | Airtel must register our URL first (see below) |
 | RCS: media upload, typing indicator, brand/agent creation APIs | **no** | — | In the doc, not built |
 | RCS: HMAC auth, AES-256 payload encryption | **no** | — | Optional on Airtel's side; Basic auth is the default |
@@ -27,6 +27,7 @@ from 1 Oct chose Trustsignal, not Airtel (`docs/RCS_GO_LIVE_TRUSTSIGNAL.md`).
 
 ## Files here
 
+- `launch-readiness-2026-12-21.md`: for the 1 January 10-crore launch, what is built and configured, why the webhook is not registered and how to register it, and the next steps with owners.
 - `throughput.md`: Airtel's answers on speed, binds and sandbox; what TPS, TRX and the window mean; how Relay applies them; settings for the first bind; questions still open.
 - `sms-error-codes.md`: every code in Airtel's SMS sheet and what Relay shows.
 - `rcs-error-codes.md`: Airtel IQ's 21 validation errors and HTTP statuses.
