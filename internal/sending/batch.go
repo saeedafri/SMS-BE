@@ -594,10 +594,16 @@ func pageWrite(records []store.MessageRecord, events []store.MessageEvent,
 // refsFor records the operator's id of every message an operator has just
 // accepted, so its receipt can find it. Written in the same flush as the rows
 // and after them: a receipt that finds its ref always finds the accepted row.
+//
+// A submitted message has a ref too when its send got no answer but Relay
+// chose the id the carrier files it under (Jio, Vi, Google): the delivery
+// webhook quotes that id, and without the ref it matched no message and the
+// reconciler refunded a delivered message (audit of 21 Dec 2026, bug 1).
 func refsFor(records []store.MessageRecord) []store.MessageRef {
 	var refs []store.MessageRef
 	for _, record := range records {
-		if record.Status != string(messaging.StateAccepted) || record.CarrierRef == nil ||
+		status := messaging.State(record.Status)
+		if (status != messaging.StateAccepted && status != messaging.StateSubmitted) || record.CarrierRef == nil ||
 			*record.CarrierRef == "" || record.Carrier == "" {
 			continue
 		}

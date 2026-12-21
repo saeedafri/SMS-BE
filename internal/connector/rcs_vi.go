@@ -360,8 +360,7 @@ func (v *ViRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 
 	response, err := v.do(ctx, http.MethodPost, path, encoded)
 	if err != nil {
-		return Receipt{MessageID: submission.MessageID, Accepted: false,
-			ErrorCode: rcsSendFailure(err)}
+		return unanswered(submission.MessageID, rcsSendFailure(err), submission.MessageID)
 	}
 	defer response.Body.Close()
 

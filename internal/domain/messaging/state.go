@@ -45,8 +45,15 @@ var legalTransitions = map[State][]State{
 	// reconciler is what gives that money back.
 	StateQueued:     {StateSubmitting, StateRejected, StateExpired},
 	StateSubmitting: {StateSubmitted, StateRejected},
-	StateSubmitted:  {StateAccepted, StateCarrierRejected, StateExpired},
-	StateAccepted:   {StateDelivered, StateUndelivered, StateExpired},
+	// Submitted can be settled by a delivery report directly. It is where a
+	// send whose reply was lost waits (SUBMIT_TIMEOUT); when the carrier filed
+	// it under an id Relay chose (Jio, Vi, Google), the carrier's report finds
+	// it, and the report is proof the carrier took it. Delivered keeps the
+	// hold as the charge, as after accepted; undelivered releases it. Without
+	// these, the delivered message waited for the reconciler and was refunded.
+	StateSubmitted: {StateAccepted, StateCarrierRejected, StateExpired,
+		StateDelivered, StateUndelivered},
+	StateAccepted: {StateDelivered, StateUndelivered, StateExpired},
 	// Terminal states go nowhere.
 	StateDelivered:       {},
 	StateUndelivered:     {},

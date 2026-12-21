@@ -278,3 +278,69 @@ func TestASettlementReplayedAfterACrashRefundsOnce(t *testing.T) {
 		t.Errorf("released %d in all, want the one hold of 12: a replay refunded it again", released)
 	}
 }
+
+// seedLostReply writes an RCS message whose send got no answer, as the send
+// path does when the carrier took Relay's own id (Jio, Vi, Google): submitted,
+// holding its money, with that id as its ref.
+func (f *fixture) seedLostReply(carrier string) uuid.UUID {
+	f.t.Helper()
+	id, now := uuid.New(), time.Now().UTC()
+	ref := id.String()
+	queued := store.MessageRecord{TenantID: f.identity.TenantID, ID: id, Channel: "RCS", Country: "IN",
+		SenderHeader: "SENDCO", Msisdn: "919876543210", Status: "queued", FraudFlag: "none",
+		Segments: 1, CostMinor: 12, Currency: "INR", Carrier: carrier, CreatedAt: now, UpdatedAt: now, Version: 1}
+	submitted := queued
+	submitted.Status, submitted.CarrierRef, submitted.Version = "submitted", &ref, 2
+	write := store.MessageWrite{Records: []store.MessageRecord{queued, submitted},
+		Refs: sending.RefsFor([]store.MessageRecord{submitted})}
+	if err := store.WriteMessages(context.Background(), nil, f.service.ClickHouse, write); err != nil {
+		f.t.Fatalf("seed: %v", err)
+	}
+	return id
+}
+
+// Bug 1 of the 21 Dec 2026 audit: a delivered message whose send reply was
+// lost was refunded. Its delivery webhook now finds it and charges it.
+func TestADeliveryReportSettlesASendWhoseReplyWasLost(t *testing.T) {
+	f := newFixture(t)
+	id := f.seedLostReply("JIO")
+	before := f.balance()
+
+	settler := f.startSettler()
+	settler.Receipt("jio", connector.DeliveryReport{CarrierRef: id.String(), Delivered: true, Stat: "DELIVERED"})
+	waitFor(t, "the lost reply's delivery to settle", func() bool { return f.message(id).Status == "delivered" })
+
+	if got := f.message(id); got.CostMinor != 12 {
+		t.Errorf("cost = %d, want the hold of 12 kept as the charge", got.CostMinor)
+	}
+	if moved := f.balance() - before; moved != 0 {
+		t.Errorf("balance moved by %d, want 0: a delivery spends the hold already taken", moved)
+	}
+	if unmatched := settler.Unmatched.Load(); unmatched != 0 {
+		t.Errorf("%d receipts matched no message", unmatched)
+	}
+}
+
+// Bug 3: an intermediate receipt (ACCEPTD, ENROUTE) is not an outcome. It
+// used to settle the message undelivered and refund it, and the real DELIVRD
+// that followed could not move it back. It now settles nothing.
+func TestAnIntermediateReceiptSettlesNothing(t *testing.T) {
+	f := newFixture(t)
+	ref := uuid.NewString()
+	id := f.seedSubmitted(uuid.New(), "AIRTEL", ref, true)
+	before := f.balance()
+
+	settler := f.startSettler()
+	settler.Receipt("AIRTEL", connector.DeliveryReport{CarrierRef: ref, Stat: "ACCEPTD", ErrorCode: "ACCEPTD:000"})
+	settler.Receipt("AIRTEL", connector.DeliveryReport{CarrierRef: ref, Stat: "ENROUTE", ErrorCode: "ENROUTE:000"})
+	time.Sleep(time.Second) // both have had their batch
+	if got := f.message(id).Status; got != "accepted" {
+		t.Fatalf("after intermediate receipts the message is %s, want still accepted", got)
+	}
+
+	settler.Receipt("AIRTEL", connector.DeliveryReport{CarrierRef: ref, Delivered: true, Stat: "DELIVRD"})
+	waitFor(t, "the final receipt to settle", func() bool { return f.message(id).Status == "delivered" })
+	if moved := f.balance() - before; moved != 0 {
+		t.Errorf("balance moved by %d, want 0", moved)
+	}
+}

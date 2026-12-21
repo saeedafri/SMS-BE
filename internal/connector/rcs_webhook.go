@@ -39,7 +39,7 @@ const (
 	RCSEventInbound RCSEventKind = "inbound"
 	// RCSEventIgnored is a real event with no consequence for Relay — a typing
 	// indicator, a submit acknowledgement we already recorded, a billing
-	// re-categorisation. Named rather than dropped so the ingest handler can
+	// re-categorisation of the user's own reply. Named rather than dropped so the ingest handler can
 	// answer 200 and say why, instead of looking like it silently failed.
 	RCSEventIgnored RCSEventKind = "ignored"
 )
@@ -171,6 +171,25 @@ func ParseAirtelWebhook(payload []byte) (RCSEvent, error) {
 		event.Read = body.EventType == "READ"
 		return event, nil
 
+	case "BILLING_CATEGORY_UPDATE":
+		// Not only billing. Once an Agent -> User -> Agent cycle completes,
+		// the conversation's first two messages get this event IN PLACE OF
+		// DELIVERED and READ (Airtel IQ RCS API v2.1, p.61); only from the
+		// third do the usual events come. The first is our outbound message,
+		// which the user has replied to, so it reached the handset: delivered.
+		// Ignored, it waited for the reconciler and was refunded (audit of
+		// 21 Dec 2026, bug 2). The second is the user's reply (INBOUND), not a
+		// message of ours. A missing msgStream is read as outbound: an inbound
+		// id is Airtel's own and matches no message, so that costs nothing.
+		// On a message already delivered or read this changes nothing.
+		if strings.EqualFold(body.MsgStream, "INBOUND") {
+			event.Kind = RCSEventIgnored
+			return event, nil
+		}
+		event.Kind = RCSEventDelivery
+		event.Delivered = true
+		return event, nil
+
 	case "TTL_EXPIRATION_REVOKED", "TTL_EXPIRATION_REVOKE_FAILED":
 		// The message expired before it reached the handset. Airtel refunds
 		// these, so Relay must release its hold rather than charge for them —
@@ -206,9 +225,8 @@ func ParseAirtelWebhook(payload []byte) (RCSEvent, error) {
 		return event, nil
 
 	default:
-		// SENT is already recorded from the submit response, BILLING_CATEGORY_
-		// UPDATE changes only how Airtel invoices us, and anything new is
-		// safer ignored than guessed at.
+		// SENT is already recorded from the submit response, and anything
+		// new is safer ignored than guessed at.
 		event.Kind = RCSEventIgnored
 		return event, nil
 	}

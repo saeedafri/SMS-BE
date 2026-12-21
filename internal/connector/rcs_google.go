@@ -178,7 +178,7 @@ func (g *GoogleRBM) submitOne(ctx context.Context, submission Submission) Receip
 	response, err := g.do(ctx, http.MethodPost,
 		"/v1/phones/"+url.PathEscape(submission.Msisdn)+"/agentMessages?"+query.Encode(), encoded)
 	if err != nil {
-		return refuse(rcsSendFailure(err))
+		return unanswered(submission.MessageID, rcsSendFailure(err), submission.MessageID)
 	}
 	defer response.Body.Close()
 
