@@ -12,3 +12,46 @@ seeded in 73s; waiting for the API to load 1 accounts
    100s carrier 700579 (6731/s) backlog 299421 settled 360362 active 10 (late 0) webhooks pending 460803
    110s carrier 771631 (7105/s) backlog 228369 settled 385046 active 10 (late 0) webhooks pending 520152
    120s carrier 840376 (6874/s) backlog 159624 settled 412315 active 10 (late 0) webhooks pending 580123
+   130s carrier 911644 (7127/s) backlog 88356 settled 437418 active 10 (late 0) webhooks pending 640947
+   140s carrier 979608 (6796/s) backlog 20392 settled 465881 active 10 (late 0) webhooks pending 695188
+   150s carrier 1000000 (2039/s) backlog 0 settled 503270 active 10 (late 0) webhooks pending 695323
+   160s carrier 1000000 (0/s) backlog 0 settled 569234 active 10 (late 0) webhooks pending 666478
+   170s carrier 1000000 (0/s) backlog 0 settled 641804 active 10 (late 0) webhooks pending 635903
+   180s carrier 1000000 (0/s) backlog 0 settled 697153 active 10 (late 0) webhooks pending 608675
+   190s carrier 1000000 (0/s) backlog 0 settled 777379 active 10 (late 0) webhooks pending 580254
+   200s carrier 1000000 (0/s) backlog 0 settled 845350 active 10 (late 0) webhooks pending 552910
+   210s carrier 1000000 (0/s) backlog 0 settled 916482 active 10 (late 0) webhooks pending 529972
+ROUND 1: 218s, 4579/s settled, launch 4.6s, carrier total 1000000
+   220s carrier 1000000 (0/s) backlog 0 settled 1000000 active 0 (late 0) webhooks pending 470985
+   230s carrier 1017928 (1793/s) backlog 982072 settled 1000000 active 10 (late 0) webhooks pending 434490
+   240s carrier 1094595 (7667/s) backlog 905405 settled 1000000 active 10 (late 0) webhooks pending 471791
+   250s carrier 1170912 (7632/s) backlog 829088 settled 1000000 active 10 (late 0) webhooks pending 503096
+   260s carrier 1247996 (7708/s) backlog 752004 settled 1000000 active 10 (late 0) webhooks pending 540168
+   270s carrier 1324512 (7652/s) backlog 675488 settled 1000000 active 10 (late 0) webhooks pending 576679
+   280s carrier 1399861 (7535/s) backlog 600139 settled 1000000 active 10 (late 0) webhooks pending 612586
+   290s carrier 1474731 (7487/s) backlog 525269 settled 1000000 active 10 (late 0) webhooks pending 648627
+   300s carrier 1550403 (7567/s) backlog 449597 settled 1000000 active 10 (late 0) webhooks pending 687545
+   310s carrier 1623530 (7313/s) backlog 376470 settled 1000000 active 10 (late 0) webhooks pending 719696
+   320s carrier 1697697 (7417/s) backlog 302303 settled 1000000 active 10 (late 0) webhooks pending 754808
+   330s carrier 1773156 (7546/s) backlog 226844 settled 1000000 active 10 (late 0) webhooks pending 790228
+   340s carrier 1848184 (7503/s) backlog 151816 settled 1000000 active 10 (late 0) webhooks pending 848184
+   350s carrier 1922621 (7444/s) backlog 77379 settled 1038017 active 10 (late 0) webhooks pending 922622
+   360s carrier 1989025 (6640/s) backlog 10975 settled 1076074 active 10 (late 0) webhooks pending 989025
+   370s carrier 2000000 (1098/s) backlog 0 settled 1161091 active 10 (late 0) webhooks pending 1000000
+   380s carrier 2000000 (0/s) backlog 0 settled 1276115 active 10 (late 0) webhooks pending 1000000
+   390s carrier 2000000 (0/s) backlog 0 settled 1396154 active 10 (late 0) webhooks pending 1000000
+   400s carrier 2000000 (0/s) backlog 0 settled 1496178 active 10 (late 0) webhooks pending 1000000
+   410s carrier 2000000 (0/s) backlog 0 settled 1616220 active 10 (late 0) webhooks pending 1000000
+   420s carrier 2000000 (0/s) backlog 0 settled 1729212 active 10 (late 0) webhooks pending 1000000
+   430s carrier 2000000 (0/s) backlog 0 settled 1816304 active 10 (late 0) webhooks pending 976422
+   440s carrier 2000000 (0/s) backlog 0 settled 1895351 active 10 (late 0) webhooks pending 933302
+   450s carrier 2000000 (0/s) backlog 0 settled 1980487 active 9 (late 0) webhooks pending 868215
+ROUND 2: 234s, 4268/s settled, launch 9.9s, carrier total 2000000
+   460s carrier 2000500 (50/s) backlog 99500 settled 2000000 active 1 (late 0) webhooks pending 786171
+   470s carrier 2069972 (6947/s) backlog 930028 settled 2000000 active 10 (late 0) webhooks pending 813689
+   480s carrier 2142798 (7283/s) backlog 857202 settled 2000000 active 10 (late 0) webhooks pending 844424
+   490s carrier 2215976 (7318/s) backlog 784024 settled 2000000 active 10 (late 0) webhooks pending 879304
+   500s carrier 2292374 (7640/s) backlog 707626 settled 2000000 active 10 (late 0) webhooks pending 917300
+   510s carrier 2365912 (7354/s) backlog 634088 settled 2000000 active 10 (late 0) webhooks pending 944946
+   520s carrier 2440245 (7433/s) backlog 559755 settled 2000000 active 10 (late 0) webhooks pending 980858
+   530s carrier 2513891 (7365/s) backlog 486109 settled 2000000 active 10 (late 0) webhooks pending 1016109
