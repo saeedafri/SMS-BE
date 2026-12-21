@@ -4,10 +4,14 @@
 //
 //	go run ./cmd/loadtest --n 100000 --operator-tps 1000 --out /tmp/run.json
 //	go run ./cmd/loadtest --channel rcs --n 100000 --tenants 10 --rcs-resp-delay 50ms
+//	LOADTEST_RCS_TPS=266 go run ./cmd/loadtest --channel rcs --rcs-vendor airtel --accounts 7 \
+//	    --airtel-tps 266 --tenants 2 --n 5000
 //
 // SMS goes over SMPP to a fake operator SMSC. RCS goes to a fake Trustsignal
-// HTTP API (rcs.go), which posts a delivery webhook, and a read webhook for
-// --read-pct of them, back to the API's public carrier webhook route.
+// HTTP API (rcs.go) or, with --rcs-vendor airtel, a fake Airtel IQ gateway
+// (airtel.go), which posts a delivery webhook, and a read webhook for
+// --read-pct of them, back to the API's public carrier webhook route. Every
+// RCS run ends with strict checks (rcs_checks.go) and exits 1 on any FAIL.
 //
 // Host-side URLs come from deploy/local/test.env, and the API's own secrets
 // (webhook token, connection key) from deploy/local/api.env. It refuses to run
@@ -68,6 +72,7 @@ type options struct {
 	plan             bindPlan
 
 	// RCS
+	vendor             string // trustsignal or airtel
 	rcsListen, rcsHost string
 	rcsRespDelay       time.Duration
 	rcsFailPct         float64
@@ -103,21 +108,21 @@ func (o *operator) counters() map[string]int64 {
 }
 
 func main() {
-	channel := flag.String("channel", "sms", "sms (SMPP to a fake SMSC) or rcs (HTTP to a fake Trustsignal)")
+	channel := flag.String("channel", "sms", "sms (SMPP to a fake SMSC) or rcs (HTTP to a fake carrier, see --rcs-vendor)")
 	n := flag.Int("n", 1000, "recipients per tenant")
 	tenantCount := flag.Int("tenants", 1, "tenants, each launching one campaign of n at the same moment")
 	operatorTPS := flag.Int("operator-tps", 500, "sms: submits a second the fake operator accepts; above it ESME_RTHROTTLED")
 	dlrDelay := flag.Duration("dlr-delay", 2*time.Second, "delay before each delivery receipt (rcs: delivery webhook)")
 	respDelay := flag.Duration("resp-delay", 0, "sms: operator's delay before each submit_sm_resp (a real one takes 20-80ms)")
-	dlrFailPct := flag.Float64("dlr-fail-pct", 0, "percent of receipts that are UNDELIV (rcs: webhook status failed)")
+	dlrFailPct := flag.Float64("dlr-fail-pct", 0, "percent of receipts that are UNDELIV (rcs: webhook status failed; airtel: INTERNAL_ERROR with Google's NOT_FOUND), refunded by Relay")
 	maxTPS := flag.Int("max-tps", 0, "sms: max_tps per bind on the connection (default operator-tps / binds)")
 	window := flag.Int("window", 100, "sms: window size per bind")
 	binds := flag.Int("binds", 1, "sms: parallel binds (one connection each)")
 	listen := flag.String("listen", "0.0.0.0:2775", "sms: fake SMSC listen address")
 	smscHost := flag.String("smsc-host", "host.docker.internal", "fake carrier host as the API container reaches it")
-	rcsListen := flag.String("rcs-listen", "0.0.0.0:9090", "rcs: fake Trustsignal listen address")
-	rcsRespDelay := flag.Duration("rcs-resp-delay", 50*time.Millisecond, "rcs: fake Trustsignal's delay before answering a send")
-	rcsFailPct := flag.Float64("rcs-fail-pct", 0, "rcs: percent of sends refused in the reply (success:false)")
+	rcsListen := flag.String("rcs-listen", "0.0.0.0:9090", "rcs: fake carrier listen address")
+	rcsRespDelay := flag.Duration("rcs-resp-delay", 50*time.Millisecond, "rcs: fake carrier's delay before answering an accepted send")
+	rcsFailPct := flag.Float64("rcs-fail-pct", 0, "rcs: percent of sends refused in the reply (success:false; airtel: 400 \"Invalid Phone Number\"), refunded by Relay")
 	readPct := flag.Float64("read-pct", 100, "rcs: percent of delivered messages that also get a read webhook")
 	readDelay := flag.Duration("read-delay", time.Second, "rcs: delay from the delivery webhook to the read webhook")
 	webhookWorkers := flag.Int("webhook-concurrency", 512, "rcs: webhooks in flight to the API at once")
@@ -146,8 +151,12 @@ func main() {
 	if o.channel != "SMS" && o.channel != "RCS" {
 		log.Fatalf("--channel %q: want sms or rcs", *channel)
 	}
-	if o.channel == "RCS" && *apiSends > 0 {
-		log.Fatal("--api-sends measures the SMPP path; it has no rcs mode")
+	o.vendor = strings.ToLower(*rcsVendorFlag)
+	if o.vendor != "trustsignal" && o.vendor != "airtel" {
+		log.Fatalf("--rcs-vendor %q: want trustsignal or airtel", *rcsVendorFlag)
+	}
+	if *airtelLimiter != "window" && *airtelLimiter != "bucket" {
+		log.Fatalf("--airtel-limiter %q: want window or bucket", *airtelLimiter)
 	}
 	for _, offset := range strings.Split(*profileAt, ",") {
 		if offset = strings.TrimSpace(offset); offset == "" {
@@ -204,8 +213,12 @@ func main() {
 	} else {
 		for k, v := range map[string]any{"rcsRespDelay": rcsRespDelay.String(), "rcsFailPct": *rcsFailPct,
 			"readPct": *readPct, "readDelay": readDelay.String(), "webhookConcurrency": o.webhookWorkers,
-			"webhookRate": *webhookRate, "trustsignal": *smscHost + ":" + portOf(*rcsListen)} {
+			"webhookRate": *webhookRate, "vendor": o.vendor, "carrier": *smscHost + ":" + portOf(*rcsListen),
+			"accounts": *accountCount, "accountTPS": os.Getenv("LOADTEST_RCS_TPS")} {
 			r.Config[k] = v
+		}
+		if o.vendor == "airtel" {
+			r.Config["airtel"] = airtelConfig()
 		}
 	}
 	if *scenarioMode {
@@ -270,23 +283,46 @@ func startCarrier(ctx context.Context, o options, operator client, admin *pgxpoo
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	hookURL := strings.TrimRight(o.apiURL, "/") + "/v1/carrier-webhooks/rcs/trustsignal/" + token
-	rcs = &trustsignal{apiKey: fmt.Sprintf("lt-key-%d", time.Now().UnixNano()), respDelay: o.rcsRespDelay,
-		dlrDelay: o.dlrDelay, readDelay: o.readDelay, failPct: o.rcsFailPct, undeliveredPct: o.dlrFailPct,
-		readPct: o.readPct, hook: newWebhookPoster(hookURL, o.webhookWorkers, o.webhookRate)}
-	server, err := startTrustsignal(o.rcsListen, rcs)
-	if err != nil {
-		return nil, nil, nil, nil, nil, err
-	}
 	environment := o.apiEnv["SMPP_ENVIRONMENT"]
 	if environment == "" {
 		environment = "live"
 	}
-	baseURL := "http://" + net.JoinHostPort(o.rcsHost, portOf(o.rcsListen))
-	account, err := openRCS(ctx, operator, admin, box, baseURL, rcs.apiKey, environment)
-	stop = func() error { defer server.Close(); return closeRCS(ctx, operator, admin, account) }
-	ready = func() error { return waitRCS(ctx, admin, account, 90*time.Second) }
-	return rcs, nil, rcs, ready, stop, err
+	hook := newWebhookPoster(webhookURL(o.apiURL, o.vendor, token), o.webhookWorkers, o.webhookRate)
+	var server *http.Server
+	var specs []rcsConnectionSpec
+	if o.vendor == "airtel" {
+		fake := newAirtel(o, hook)
+		side, rcs = fake, &fake.trustsignal
+		if server, err = startAirtel(o.rcsListen, fake); err != nil {
+			return nil, nil, nil, nil, nil, err
+		}
+		specs = airtelRun(fake, o.rcsHost, portOf(o.rcsListen), *accountCount, o.tenantCount, *airtelPinAgents)
+	} else {
+		rcs = &trustsignal{apiKey: fmt.Sprintf("lt-key-%d", time.Now().UnixNano()), respDelay: o.rcsRespDelay,
+			dlrDelay: o.dlrDelay, readDelay: o.readDelay, failPct: o.rcsFailPct, undeliveredPct: o.dlrFailPct,
+			readPct: o.readPct, hook: hook}
+		side = rcs
+		if server, err = startTrustsignal(o.rcsListen, rcs); err != nil {
+			return nil, nil, nil, nil, nil, err
+		}
+		baseURL := "http://" + net.JoinHostPort(o.rcsHost, portOf(o.rcsListen))
+		specs = []rcsConnectionSpec{{settings: map[string]string{"baseUrl": baseURL},
+			secrets: map[string]string{"apiKey": rcs.apiKey}}}
+	}
+	accounts, err := openRCSAccounts(ctx, operator, admin, box, specs, environment)
+	stop = func() error {
+		defer server.Close()
+		return closeRCS(ctx, operator, admin, accounts.route, accounts.connections)
+	}
+	ready = func() error {
+		for _, connection := range accounts.connections {
+			if err := waitRCS(ctx, admin, connection, 90*time.Second); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return side, nil, rcs, ready, stop, err
 }
 
 func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, o options) error {
@@ -316,9 +352,13 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, o o
 		return err
 	}
 
+	// Funded for the larger of the campaign and its share of --api-sends:
+	// an API send the wallet cannot cover is refused at the gate, which
+	// would measure the top-up rather than the send path.
+	funding := max(r.N, (*apiSends+o.tenantCount-1)/max(o.tenantCount, 1))
 	ts := make([]tenant, o.tenantCount)
 	for i := range ts {
-		t, err := provision(ctx, api, admin, r.N, o.channel)
+		t, err := provision(ctx, api, admin, funding, o.channel)
 		ts[i] = t
 		if t.ID != "" {
 			r.Tenants = append(r.Tenants, t.ID)
@@ -356,6 +396,13 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, o o
 		before[i] = balance(t.api)
 	}
 
+	if *apiSends > 0 && o.channel == "RCS" {
+		var v *verdict
+		r.APILatency, v = measureRCSAPISends(ctx, admin, ch, ts, before, side, rcs, o)
+		r.Checks = v.lines
+		r.Errors = append(r.Errors, v.fails...)
+		return nil
+	}
 	if *apiSends > 0 {
 		r.APILatency = measureAPILatency(ts, smsc, *apiSends, *apiRate)
 		return nil
@@ -525,6 +572,14 @@ wait:
 			r.Errors = append(r.Errors, fmt.Sprintf("%d read webhooks answered 200, but %d messages have read_at",
 				rcs.hook.reads.Load(), reads))
 		}
+		counts := make([]campaignCounts, 0, len(current))
+		for _, c := range current {
+			counts = append(counts, toCounts(c.Recipients, c.Counts))
+		}
+		at, _ := side.(*airtel)
+		v := strictRCS(ctx, admin, ch, rcs, at, campaignTotals(counts), r.Tenants, r.Wallet["charged"], r.APIErrors)
+		r.Checks = v.lines
+		r.Errors = append(r.Errors, v.fails...)
 	}
 	return nil
 }
@@ -563,12 +618,20 @@ func readCount(ch clickhouse, tenants []string) int {
 }
 
 type campaign struct {
-	ID         string `json:"id"`
-	Status     string `json:"status"`
-	Recipients int    `json:"recipients"`
-	Counts     struct {
-		Queued, Sent, Delivered, Failed, Rejected, Read, Cancelled int
-	} `json:"counts"`
+	ID         string     `json:"id"`
+	Status     string     `json:"status"`
+	Recipients int        `json:"recipients"`
+	Counts     countsJSON `json:"counts"`
+}
+
+// countsJSON is a campaign's counts as GET /v1/campaigns/{id} answers them.
+type countsJSON = struct {
+	Queued, Sent, Delivered, Failed, Rejected, Read, Cancelled int
+}
+
+func toCounts(recipients int, k countsJSON) campaignCounts {
+	return campaignCounts{Recipients: recipients, Queued: k.Queued, Sent: k.Sent, Delivered: k.Delivered,
+		Failed: k.Failed, Rejected: k.Rejected, Read: k.Read}
 }
 
 type report struct {
@@ -597,6 +660,7 @@ type report struct {
 	Merges             []map[string]any  `json:"clickhouseMerges"`
 	Sizes              map[string]sizes  `json:"sizes"`
 	APIErrors          map[string]int    `json:"apiErrors"`
+	Checks             []string          `json:"checks,omitempty"`
 	Errors             []string          `json:"errors"`
 	Dropped            bool              `json:"dropped"`
 }
@@ -640,6 +704,7 @@ func (r report) print() {
 		fmt.Printf("clickhouse parts %v\n", m)
 	}
 	fmt.Printf("api errors: %v\nerrors: %v\n", r.APIErrors, r.Errors)
+	printChecks(r.Checks)
 }
 
 func top(counts map[string]int, n int) []string {

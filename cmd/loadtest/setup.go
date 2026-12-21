@@ -69,8 +69,10 @@ func (c client) call(method, path string, body, out any) error {
 
 type tenant struct {
 	ID, Email, Sender, Template, List string
-	api                               client
-	funded                            int64
+	// Agent is the carrier's id for the tenant's RCS agent.
+	Agent  string
+	api    client
+	funded int64
 }
 
 // provision builds a sending tenant through the API, with SQL only for what an

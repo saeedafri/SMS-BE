@@ -1,0 +1,290 @@
+{
+  "n": 10000,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "400",
+    "accounts": 2,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 266
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "2s",
+    "dlrFailPct": 1,
+    "rcsFailPct": 0,
+    "rcsRespDelay": "50ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 2,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "1f135118-7f12-472b-b916-08fe3dff2fde",
+    "a595a8b7-9364-4138-bfc7-d7eff418f334"
+  ],
+  "seedSeconds": 0.307309292,
+  "launchSeconds": 0.116033459,
+  "wallSeconds": 42.015462917,
+  "submitPerSecond": 535.6970860114169,
+  "settlePerSecond": 502.45970354827244,
+  "carrierRequestsPerSecond": 561.9462432259763,
+  "webhooks": {
+    "errors": {},
+    "failed": 0,
+    "latencyMax": "45ms",
+    "latencyP50": "4.2ms",
+    "latencyP90": "6.4ms",
+    "latencyP95": "7.4ms",
+    "latencyP99": "10.9ms",
+    "peakConcurrency": 37,
+    "perSecond": 673.0093314118407,
+    "posted": 25802,
+    "reads": 5802,
+    "retries": 0
+  },
+  "carrierPacing": {
+    "capTPS": 400,
+    "carrierHandlerMax": "52ms",
+    "carrierHandlerP50": "50.1ms",
+    "carrierHandlerP99": "50.8ms",
+    "max1s": 572,
+    "max30sAvg": 558.9,
+    "maxOverCap": 172,
+    "p50Second": 556,
+    "p99Second": 572,
+    "seconds": 38,
+    "secondsOverCap": 37
+  },
+  "campaigns": [
+    {
+      "id": "a5d9fb6c-2a06-4f88-baeb-247af9a975ab",
+      "status": "sent",
+      "recipients": 10000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 9888,
+        "Failed": 112,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "e185ff34-080f-4606-a1c0-dd0beb0755c5",
+      "status": "sent",
+      "recipients": 10000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 9903,
+        "Failed": 97,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "accepted": 20000,
+    "badRequests": 0,
+    "capabilityCalls": 0,
+    "peakConcurrency": 48,
+    "refused": 0,
+    "requests": 20980,
+    "retriedAfter429": 980,
+    "sentTwice": 0,
+    "throttled429": 980,
+    "throttledNeverRetried": 0,
+    "undelivered": 209,
+    "webhookFailed": 0,
+    "webhookPeakConcurrency": 37,
+    "webhookReads": 5802,
+    "webhookRetries": 0,
+    "webhooksPosted": 25802
+  },
+  "wallet": {
+    "charged": 692685,
+    "expected": 692685
+  },
+  "outcomes": {
+    "delivered": 19791,
+    "read_at set": 5802,
+    "undelivered unreachable_handset": 209
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 23,
+      "cpuPeakPct": 26.15,
+      "cpuAvgPct": 15.22173913043478,
+      "memPeakMiB": 241.9,
+      "memAvgMiB": 222.24347826086955
+    },
+    "relay-local-clickhouse": {
+      "samples": 23,
+      "cpuPeakPct": 42.33,
+      "cpuAvgPct": 28.50869565217392,
+      "memPeakMiB": 1041.408,
+      "memAvgMiB": 972.854260869565
+    },
+    "relay-local-postgres": {
+      "samples": 23,
+      "cpuPeakPct": 8.14,
+      "cpuAvgPct": 2.2,
+      "memPeakMiB": 649.6,
+      "memAvgMiB": 639.9956521739131
+    },
+    "relay-local-redis": {
+      "samples": 23,
+      "cpuPeakPct": 3.74,
+      "cpuAvgPct": 0.9495652173913045,
+      "memPeakMiB": 5.848,
+      "memAvgMiB": 5.293913043478261
+    }
+  },
+  "postgresActive": {},
+  "slowClickHouse": [
+    {
+      "avgMs": 3.7,
+      "calls": "396",
+      "readRows": "127258",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 1.5,
+      "writtenRows": "163629"
+    },
+    {
+      "avgMs": 3.3,
+      "calls": "396",
+      "readRows": "63629",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 1.3,
+      "writtenRows": "63629"
+    },
+    {
+      "avgMs": 7.2,
+      "calls": "40",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 0.3,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 1.6,
+      "calls": "193",
+      "readRows": "0",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('AIRTEL:01macdcdq40001hwt8jhmjg93k','AIRTE",
+      "seconds": 0.3,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 0.8,
+      "calls": "336",
+      "readRows": "666",
+      "sample": "INSERT INTO message_rollup_hourly FORMAT Native",
+      "seconds": 0.3,
+      "writtenRows": "666"
+    },
+    {
+      "avgMs": 3.6,
+      "calls": "46",
+      "readRows": "497",
+      "sample": " SELECT campaign_id, status, sum(delta) FROM campaign_counts WHERE tenant_id = '1f135118-7f12-472b-b916-08fe3dff2fde' AN",
+      "seconds": 0.2,
+      "writtenRows": "0"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 3,
+      "merges": "116",
+      "newParts": "396",
+      "rowsInserted": "63530",
+      "rowsMerged": "1773000",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 2,
+      "merges": "184",
+      "newParts": "396",
+      "rowsInserted": "63629",
+      "rowsMerged": "8042692",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "10",
+      "newParts": "42",
+      "rowsInserted": "25856",
+      "rowsMerged": "697529",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "67",
+      "newParts": "336",
+      "rowsInserted": "1135",
+      "rowsMerged": "493",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "67",
+      "newParts": "336",
+      "rowsInserted": "666",
+      "rowsMerged": "524",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 57547799,
+      "clickhouseBytes": {
+        "campaign_counts": 1294,
+        "message_events": 453460,
+        "message_rollup_hourly": 2094,
+        "messages": 718447,
+        "server_log": 544462658
+      }
+    },
+    "seeded": {
+      "postgresBytes": 57605143,
+      "clickhouseBytes": {
+        "server_log": 544310716
+      }
+    },
+    "start": {
+      "postgresBytes": 41540631,
+      "clickhouseBytes": {
+        "server_log": 544310242
+      }
+    }
+  },
+  "apiErrors": {},
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 980 (by customer id map[Profile_lt6929d220_00:490 Profile_lt6929d220_01:490]), Relay retries after a 429 980",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "PASS every message settled: 0 still queued or sent",
+    "PASS delivered 19791 + failed 209 + rejected 0 == recipients 20000",
+    "PASS delivered + failed (refunded) 20000 == sent to the carrier 20000 (accepted 20000 + refused 0)",
+    "PASS delivered 19791 == carrier accepted 20000 - reported failed 209",
+    "PASS every message settled exactly once: 20000 terminal events for 20000 settled messages",
+    "PASS wallets charged 692685 paise == delivered 19791 x 35",
+    "PASS refunds 7315 paise == failed 209 x 35",
+    "PASS holds 700000 paise == (delivered + failed) 20000 x 35",
+    "PASS no webhook given up after 5 attempts: 0 gave up",
+    "NOTE webhooks posted 25802 (reads 5802), retried 0, errors map[]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched"
+  ],
+  "errors": null,
+  "dropped": true
+}

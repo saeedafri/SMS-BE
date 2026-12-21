@@ -1,0 +1,294 @@
+{
+  "n": 5000,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "266",
+    "accounts": 2,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 266
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "2s",
+    "dlrFailPct": 1,
+    "rcsFailPct": 0.5,
+    "rcsRespDelay": "50ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 2,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "c79335c4-c7cd-4910-8fbd-8f587a057cf5",
+    "f49d365c-0b57-4bb1-9fe2-405136770c47"
+  ],
+  "seedSeconds": 0.145330833,
+  "launchSeconds": 0.081683333,
+  "wallSeconds": 24.021382041,
+  "submitPerSecond": 527.773629920231,
+  "settlePerSecond": 458.1228735940495,
+  "carrierRequestsPerSecond": 530.2658795541355,
+  "webhooks": {
+    "errors": {},
+    "failed": 0,
+    "latencyMax": "30ms",
+    "latencyP50": "4.6ms",
+    "latencyP90": "6.5ms",
+    "latencyP95": "7.2ms",
+    "latencyP99": "9.4ms",
+    "peakConcurrency": 16,
+    "perSecond": 648.3124621421313,
+    "posted": 12879,
+    "reads": 2926,
+    "retries": 0
+  },
+  "carrierPacing": {
+    "capTPS": 266,
+    "carrierHandlerMax": "57ms",
+    "carrierHandlerP50": "50.2ms",
+    "carrierHandlerP99": "50.9ms",
+    "max1s": 531,
+    "max30sAvg": 0,
+    "maxOverCap": 265,
+    "p50Second": 530,
+    "p99Second": 531,
+    "seconds": 20,
+    "secondsOverCap": 19
+  },
+  "campaigns": [
+    {
+      "id": "57e13a15-f641-4405-8d5f-5e77cc6d159e",
+      "status": "sent",
+      "recipients": 5000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 4920,
+        "Failed": 80,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "90ad0fa0-f8af-4f76-a5d7-ef533892d6ca",
+      "status": "sent",
+      "recipients": 5000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 4931,
+        "Failed": 69,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "accepted": 9953,
+    "badRequests": 0,
+    "capabilityCalls": 0,
+    "peakConcurrency": 32,
+    "refused": 47,
+    "requests": 10000,
+    "retriedAfter429": 0,
+    "sentTwice": 0,
+    "throttled429": 0,
+    "throttledNeverRetried": 0,
+    "undelivered": 102,
+    "webhookFailed": 0,
+    "webhookPeakConcurrency": 16,
+    "webhookReads": 2926,
+    "webhookRetries": 0,
+    "webhooksPosted": 12879
+  },
+  "wallet": {
+    "charged": 344785,
+    "expected": 344785
+  },
+  "outcomes": {
+    "carrier_rejected invalid_recipient": 47,
+    "delivered": 9851,
+    "read_at set": 2926,
+    "undelivered unreachable_handset": 102
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 13,
+      "cpuPeakPct": 26.95,
+      "cpuAvgPct": 16.171538461538464,
+      "memPeakMiB": 181.5,
+      "memAvgMiB": 154.72307692307692
+    },
+    "relay-local-clickhouse": {
+      "samples": 13,
+      "cpuPeakPct": 33.67,
+      "cpuAvgPct": 22.13230769230769,
+      "memPeakMiB": 953.5,
+      "memAvgMiB": 932.4076923076924
+    },
+    "relay-local-postgres": {
+      "samples": 13,
+      "cpuPeakPct": 3.75,
+      "cpuAvgPct": 1.276923076923077,
+      "memPeakMiB": 594.1,
+      "memAvgMiB": 592.6461538461539
+    },
+    "relay-local-redis": {
+      "samples": 13,
+      "cpuPeakPct": 1.35,
+      "cpuAvgPct": 0.6407692307692308,
+      "memPeakMiB": 5.273,
+      "memAvgMiB": 5.110076923076922
+    }
+  },
+  "postgresActive": {
+    "CPU\t WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at,": 1,
+    "IO:WALSync\tcommit": 1
+  },
+  "slowClickHouse": [
+    {
+      "avgMs": 4,
+      "calls": "202",
+      "readRows": "63422",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 0.8,
+      "writtenRows": "81617"
+    },
+    {
+      "avgMs": 3.6,
+      "calls": "202",
+      "readRows": "31711",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 0.7,
+      "writtenRows": "31711"
+    },
+    {
+      "avgMs": 7.9,
+      "calls": "20",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 0.2,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 1.8,
+      "calls": "90",
+      "readRows": "0",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('AIRTEL:01macdakkr0001hwt8gjwm6tnk','AIRTE",
+      "seconds": 0.2,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 4.9,
+      "calls": "28",
+      "readRows": "275",
+      "sample": " SELECT campaign_id, status, sum(delta) FROM campaign_counts WHERE tenant_id = 'f49d365c-0b57-4bb1-9fe2-405136770c47' AN",
+      "seconds": 0.1,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 6.8,
+      "calls": "20",
+      "readRows": "0",
+      "sample": "INSERT INTO sms.message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 0.1,
+      "writtenRows": "9953"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 1,
+      "merges": "40",
+      "newParts": "202",
+      "rowsInserted": "31665",
+      "rowsMerged": "317500",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "62",
+      "newParts": "202",
+      "rowsInserted": "31711",
+      "rowsMerged": "1302457",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "5",
+      "newParts": "23",
+      "rowsInserted": "12913",
+      "rowsMerged": "256619",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "30",
+      "newParts": "151",
+      "rowsInserted": "588",
+      "rowsMerged": "275",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "30",
+      "newParts": "151",
+      "rowsInserted": "352",
+      "rowsMerged": "290",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 49822743,
+      "clickhouseBytes": {
+        "campaign_counts": 1416,
+        "message_events": 225933,
+        "message_rollup_hourly": 2268,
+        "messages": 359839,
+        "server_log": 544306511
+      }
+    },
+    "seeded": {
+      "postgresBytes": 49576983,
+      "clickhouseBytes": {
+        "server_log": 544224357
+      }
+    },
+    "start": {
+      "postgresBytes": 41278487,
+      "clickhouseBytes": {
+        "server_log": 544226931
+      }
+    }
+  },
+  "apiErrors": {},
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 0 (by customer id map[Profile_ltb9456e50_00:0 Profile_ltb9456e50_01:0]), Relay retries after a 429 0",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "PASS every message settled: 0 still queued or sent",
+    "PASS delivered 9851 + failed 149 + rejected 0 == recipients 10000",
+    "PASS delivered + failed (refunded) 10000 == sent to the carrier 10000 (accepted 9953 + refused 47)",
+    "PASS delivered 9851 == carrier accepted 9953 - reported failed 102",
+    "PASS every message settled exactly once: 10000 terminal events for 10000 settled messages",
+    "PASS wallets charged 344785 paise == delivered 9851 x 35",
+    "PASS refunds 5215 paise == failed 149 x 35",
+    "PASS holds 350000 paise == (delivered + failed) 10000 x 35",
+    "PASS no webhook given up after 5 attempts: 0 gave up",
+    "NOTE webhooks posted 12879 (reads 2926), retried 0, errors map[]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched"
+  ],
+  "errors": null,
+  "dropped": true
+}

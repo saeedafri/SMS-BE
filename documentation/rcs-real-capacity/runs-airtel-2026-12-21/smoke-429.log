@@ -1,0 +1,72 @@
+     0s requests=0 accepted=0 refused=0 429=0 retried=0 bad=0 inflight=0 peak=0 webhooks=0/0 err=0 | done 0/2 queued=0 sent=0 delivered=0 failed=0 rejected=0
+     2s requests=1112 accepted=1064 refused=0 429=48 retried=0 bad=0 inflight=0 peak=44 webhooks=0/1064 err=0 | done 0/2 queued=3000 sent=0 delivered=0 failed=0 rejected=0
+     4s requests=2276 accepted=2142 refused=0 429=92 retried=70 bad=0 inflight=42 peak=45 webhooks=1223/2445 err=0 | done 0/2 queued=3000 sent=1133 delivered=861 failed=6 rejected=0
+     6s requests=3340 accepted=3192 refused=0 429=148 retried=124 bad=0 inflight=0 peak=45 webhooks=2591/3797 err=0 | done 0/2 queued=3000 sent=0 delivered=1981 failed=19 rejected=0
+     8s requests=4516 accepted=4278 refused=0 429=198 retried=174 bad=0 inflight=40 peak=45 webhooks=3951/5180 err=0 | done 0/2 queued=3000 sent=1041 delivered=2923 failed=36 rejected=0
+    10s requests=5578 accepted=5320 refused=0 429=258 retried=234 bad=0 inflight=0 peak=45 webhooks=5335/6535 err=0 | done 0/2 queued=3000 sent=0 delivered=3955 failed=45 rejected=0
+    12s requests=6752 accepted=6410 refused=0 429=302 retried=280 bad=0 inflight=40 peak=45 webhooks=6685/7919 err=0 | done 0/2 queued=3000 sent=739 delivered=5208 failed=53 rejected=0
+    14s requests=7813 accepted=7448 refused=0 429=365 retried=342 bad=0 inflight=0 peak=45 webhooks=8090/9264 err=0 | done 0/2 queued=3000 sent=0 delivered=5939 failed=61 rejected=0
+    16s requests=8988 accepted=8537 refused=0 429=411 retried=388 bad=0 inflight=40 peak=45 webhooks=9401/10638 err=0 | done 0/2 queued=3000 sent=642 delivered=7282 failed=76 rejected=0
+    18s requests=10045 accepted=9576 refused=0 429=469 retried=445 bad=0 inflight=0 peak=45 webhooks=10798/12009 err=0 | done 0/2 queued=3000 sent=0 delivered=7919 failed=81 rejected=0
+    20s requests=11223 accepted=10666 refused=0 429=515 retried=492 bad=0 inflight=42 peak=45 webhooks=12177/13414 err=0 | done 0/2 queued=3000 sent=489 delivered=9412 failed=99 rejected=0
+    22s requests=12280 accepted=11704 refused=0 429=576 retried=553 bad=0 inflight=0 peak=45 webhooks=13563/14772 err=0 | done 0/2 queued=3000 sent=899 delivered=9997 failed=104 rejected=0
+    24s requests=13454 accepted=12788 refused=0 429=624 retried=600 bad=0 inflight=42 peak=45 webhooks=14941/16170 err=0 | done 0/2 queued=3000 sent=90 delivered=11291 failed=119 rejected=0
+    26s requests=14515 accepted=13832 refused=0 429=683 retried=659 bad=0 inflight=0 peak=45 webhooks=16350/17539 err=0 | done 0/2 queued=3000 sent=658 delivered=12211 failed=131 rejected=0
+    28s requests=15689 accepted=14920 refused=0 429=729 retried=706 bad=0 inflight=40 peak=48 webhooks=17694/18930 err=0 | done 0/2 queued=3000 sent=26 delivered=13331 failed=143 rejected=0
+    30s requests=16751 accepted=15960 refused=0 429=791 retried=767 bad=0 inflight=0 peak=48 webhooks=19074/20282 err=0 | done 0/2 queued=3000 sent=926 delivered=14420 failed=154 rejected=0
+    32s requests=17923 accepted=17045 refused=0 429=836 retried=813 bad=0 inflight=42 peak=48 webhooks=20441/21677 err=0 | done 0/2 queued=3000 sent=380 delivered=15453 failed=167 rejected=0
+    34s requests=18984 accepted=18088 refused=0 429=896 retried=870 bad=0 inflight=0 peak=48 webhooks=21836/23038 err=0 | done 0/2 queued=2500 sent=741 delivered=16581 failed=178 rejected=0
+    36s requests=20158 accepted=19176 refused=0 429=942 retried=920 bad=0 inflight=40 peak=48 webhooks=23182/24418 err=0 | done 0/2 queued=2000 sent=162 delivered=17652 failed=186 rejected=0
+    38s requests=20980 accepted=20000 refused=0 429=980 retried=980 bad=0 inflight=0 peak=48 webhooks=24571/25550 err=0 | done 0/2 queued=0 sent=1016 delivered=18787 failed=197 rejected=0
+    40s requests=20980 accepted=20000 refused=0 429=980 retried=980 bad=0 inflight=0 peak=48 webhooks=25737/25802 err=0 | done 2/2 queued=0 sent=0 delivered=19791 failed=209 rejected=0
+    42s requests=20980 accepted=20000 refused=0 429=980 retried=980 bad=0 inflight=0 peak=48 webhooks=25802/25802 err=0 | done 2/2 queued=0 sent=0 delivered=19791 failed=209 rejected=0
+
+RCS N=10000 x 2 tenants  launch 0.1s  wall 42.0s  submit 536/s  settle 502/s
+carrier requests 562/s  peak concurrency 48
+webhooks map[errors:map[] failed:0 latencyMax:45ms latencyP50:4.2ms latencyP90:6.4ms latencyP95:7.4ms latencyP99:10.9ms peakConcurrency:37 perSecond:673.0093314118407 posted:25802 reads:5802 retries:0]
+pacing map[capTPS:400 carrierHandlerMax:52ms carrierHandlerP50:50.1ms carrierHandlerP99:50.8ms max1s:572 max30sAvg:558.9 maxOverCap:172 p50Second:556 p99Second:572 seconds:38 secondsOverCap:37]
+campaign a5d9fb6c-2a06-4f88-baeb-247af9a975ab sent: delivered 9888 failed 112 rejected 0 sent 0 queued 0
+campaign e185ff34-080f-4606-a1c0-dd0beb0755c5 sent: delivered 9903 failed 97 rejected 0 sent 0 queued 0
+carrier map[accepted:20000 badRequests:0 capabilityCalls:0 peakConcurrency:48 refused:0 requests:20980 retriedAfter429:980 sentTwice:0 throttled429:980 throttledNeverRetried:0 undelivered:209 webhookFailed:0 webhookPeakConcurrency:37 webhookReads:5802 webhookRetries:0 webhooksPosted:25802]
+wallet map[charged:692685 expected:692685]
+outcomes map[delivered:19791 read_at set:5802 undelivered unreachable_handset:209]
+relay-local-api          cpu avg  15.2% peak  26.1%  mem avg    222MiB peak    242MiB
+relay-local-postgres     cpu avg   2.2% peak   8.1%  mem avg    640MiB peak    650MiB
+relay-local-clickhouse   cpu avg  28.5% peak  42.3%  mem avg    973MiB peak   1041MiB
+relay-local-redis        cpu avg   0.9% peak   3.7%  mem avg      5MiB peak      6MiB
+postgres: contacts +16064512 bytes (803/contact), campaign -57344 bytes (-3/msg)
+clickhouse: +1327237 bytes (66/msg) map[campaign_counts:1294 message_events:453460 message_rollup_hourly:2094 messages:718447 server_log:544462658]
+postgres active (samples): []
+clickhouse map[avgMs:3.7 calls:396 readRows:127258 sample:INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F seconds:1.5 writtenRows:163629]
+clickhouse map[avgMs:3.3 calls:396 readRows:63629 sample:INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co seconds:1.3 writtenRows:63629]
+clickhouse map[avgMs:7.2 calls:40 readRows:0 sample:INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native seconds:0.3 writtenRows:0]
+clickhouse map[avgMs:1.6 calls:193 readRows:0 sample:SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('AIRTEL:01macdcdq40001hwt8jhmjg93k','AIRTE seconds:0.3 writtenRows:0]
+clickhouse map[avgMs:0.8 calls:336 readRows:666 sample:INSERT INTO message_rollup_hourly FORMAT Native seconds:0.3 writtenRows:666]
+clickhouse map[avgMs:3.6 calls:46 readRows:497 sample: SELECT campaign_id, status, sum(delta) FROM campaign_counts WHERE tenant_id = '1f135118-7f12-472b-b916-08fe3dff2fde' AN seconds:0.2 writtenRows:0]
+clickhouse parts map[mergeSeconds:3 merges:116 newParts:396 rowsInserted:63530 rowsMerged:1773000 table:messages]
+clickhouse parts map[mergeSeconds:2 merges:184 newParts:396 rowsInserted:63629 rowsMerged:8042692 table:message_events]
+clickhouse parts map[mergeSeconds:0 merges:10 newParts:42 rowsInserted:25856 rowsMerged:697529 table:server_log]
+clickhouse parts map[mergeSeconds:0 merges:67 newParts:336 rowsInserted:1135 rowsMerged:493 table:campaign_counts]
+clickhouse parts map[mergeSeconds:0 merges:67 newParts:336 rowsInserted:666 rowsMerged:524 table:message_rollup_hourly]
+api errors: map[]
+errors: []
+
+strict checks:
+  PASS no message sent twice: 0 duplicate sends of one (template, number) []
+  PASS carrier saw no malformed or unauthorised request: 0 bad
+  NOTE airtel 429s 980 (by customer id map[Profile_lt6929d220_00:490 Profile_lt6929d220_01:490]), Relay retries after a 429 980
+  PASS every message answered 429 was sent again: 0 never were
+  PASS no capability calls for a text template: 0
+  PASS no message refused at the gate: 0 rejected
+  PASS every message settled: 0 still queued or sent
+  PASS delivered 19791 + failed 209 + rejected 0 == recipients 20000
+  PASS delivered + failed (refunded) 20000 == sent to the carrier 20000 (accepted 20000 + refused 0)
+  PASS delivered 19791 == carrier accepted 20000 - reported failed 209
+  PASS every message settled exactly once: 20000 terminal events for 20000 settled messages
+  PASS wallets charged 692685 paise == delivered 19791 x 35
+  PASS refunds 7315 paise == failed 209 x 35
+  PASS holds 700000 paise == (delivered + failed) 20000 x 35
+  PASS no webhook given up after 5 attempts: 0 gave up
+  NOTE webhooks posted 25802 (reads 5802), retried 0, errors map[]
+  PASS every receipt matched a message Relay sent: 0 unmatched
+  => ALL PASS

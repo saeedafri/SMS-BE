@@ -9,3 +9,4 @@ end 1797859331 noredis r4-noredis exit 0
 start 1797859372 nokafka r5-nokafka
 end 1797859693 nokafka r5-nokafka exit 0
 start 1797859735 full r6-full
+end 1797860078 full r6-full exit 0

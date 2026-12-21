@@ -3,7 +3,7 @@
 The target is 10 crore RCS messages through Airtel IQ on 1 January, sent by Relay. This page records what is built and
 configured, and what is still missing. It was checked against the code at `8c2d2af` and, read-only, against
 production's database and request log on 21 Dec. Page numbers refer to Airtel's RCS API document
-(`source/Airtel IQ - RCS API Documentation.docx`, 79 pages, no version string; our other docs call it v1.8 and v2.1).
+(`source/Airtel IQ - RCS API Documentation.docx`, v2.1, 79 pages; `docs/Airtel IQ - RCS API Documentation (1).pdf` is the older v1.8).
 Secrets and production row IDs are left out on purpose: this repository is public.
 
 **Short answer.** Relay can send Airtel RCS text templates today, but nothing comes back. Airtel's webhook has never
@@ -83,7 +83,7 @@ is also capped by Google at about 10 lakh people per 28 days.
 | 5 | Poll template status, so an approval lands even if a webhook is missed | Us |
 | 6 | On the first delivery report, confirm the `messageId` match | Us |
 | 7 | Store the billing category from each webhook | Us |
-| 8 | Check the 30-character variable limit before sending; turn STOP replies into opt-outs | Us |
+| 8 | Check the 30-character variable limit before sending; stop a campaign whose INTERNAL_ERROR rate jumps (validation errors arrive late, as webhooks). STOP replies already opt people out (`internal/store/support.go`) | Us |
 | 9 | Limit the Airtel connection to the two real agents (`operator-admin rcs-connection agents`) | Us |
 | 10 | Ask Airtel about the promotional bot's reputation, the 404 "blocked" on the promotional test, and Jio/Vi reach | User |
 | 11 | If the grant is short: several customer IDs (spreading one campaign across them is not built) or more bots | Both |

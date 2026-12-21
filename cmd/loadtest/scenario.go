@@ -36,12 +36,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/saeedafri/sms-be/internal/platform/secrets"
-	"github.com/saeedafri/sms-be/internal/store"
 )
 
 var (
 	scenarioMode  = flag.Bool("scenario", false, "rcs: run the arriving-campaigns scenario instead of one burst")
-	accountCount  = flag.Int("accounts", 1, "scenario: fake carrier accounts (rcs_connections) the traffic spreads over; LOADTEST_RCS_TPS is each one's max_tps")
+	accountCount  = flag.Int("accounts", 1, "rcs: fake carrier accounts (rcs_connections; airtel: customer ids) the traffic spreads over; LOADTEST_RCS_TPS is each one's max_tps (scenario mode; burst mode for airtel)")
 	bigTenants    = flag.Int("big-tenants", 10, "scenario: tenants launching one big campaign each at t=0")
 	bigN          = flag.Int("big-n", 1000000, "scenario: recipients of each big campaign")
 	arriveEvery   = flag.Duration("arrive-every", 10*time.Minute, "scenario: a new tenant arrives this often")
@@ -58,25 +57,23 @@ var (
 
 // scenarioCampaign is one campaign of the scenario and what happened to it.
 type scenarioCampaign struct {
-	Kind           string  `json:"kind"` // big or late
-	Tenant         string  `json:"tenant"`
-	ID             string  `json:"id"`
-	Recipients     int     `json:"recipients"`
-	CarrierTpl     string  `json:"carrierTemplate"`
-	Round          int     `json:"round,omitempty"`
-	LaunchOffset   float64 `json:"launchOffsetS"`   // POST sent, seconds after t0
-	LaunchSeconds  float64 `json:"launchSeconds"`   // POST round trip
-	FirstSendWait  float64 `json:"firstSendWaitS"`  // first carrier send minus POST sent
-	LastSendOffset float64 `json:"lastSendOffsetS"` // last carrier send, seconds after t0
-	FinishOffset   float64 `json:"finishOffsetS"`   // every recipient settled (poll), after t0
-	CarrierSends   int64   `json:"carrierSends"`
-	SendRate       float64 `json:"sendRate"` // carrier sends / (last - first)
-	Counts         struct {
-		Queued, Sent, Delivered, Failed, Rejected, Read, Cancelled int
-	} `json:"counts"`
-	err  error
-	list string
-	tpl  string
+	Kind           string     `json:"kind"` // big or late
+	Tenant         string     `json:"tenant"`
+	ID             string     `json:"id"`
+	Recipients     int        `json:"recipients"`
+	CarrierTpl     string     `json:"carrierTemplate"`
+	Round          int        `json:"round,omitempty"`
+	LaunchOffset   float64    `json:"launchOffsetS"`   // POST sent, seconds after t0
+	LaunchSeconds  float64    `json:"launchSeconds"`   // POST round trip
+	FirstSendWait  float64    `json:"firstSendWaitS"`  // first carrier send minus POST sent
+	LastSendOffset float64    `json:"lastSendOffsetS"` // last carrier send, seconds after t0
+	FinishOffset   float64    `json:"finishOffsetS"`   // every recipient settled (poll), after t0
+	CarrierSends   int64      `json:"carrierSends"`
+	SendRate       float64    `json:"sendRate"` // carrier sends / (last - first)
+	Counts         countsJSON `json:"counts"`
+	err            error
+	list           string
+	tpl            string
 }
 
 type scenarioTenant struct {
@@ -110,13 +107,15 @@ type scenarioReport struct {
 	EndUnix     int64                     `json:"endUnix"`
 	Totals      map[string]int64          `json:"totals"`
 	LateWaits   map[string]float64        `json:"lateFirstSendWaits"`
+	Checks      []string                  `json:"checks"`
 }
 
 func runScenario(ctx context.Context, admin *pgxpool.Pool, ch clickhouse, o options, out string) {
 	r := &scenarioReport{Config: map[string]any{"accounts": *accountCount, "accountTPS": os.Getenv("LOADTEST_RCS_TPS"),
 		"bigTenants": *bigTenants, "bigN": *bigN, "arriveEvery": arriveEvery.String(), "arriveUntil": arriveUntil.String(),
 		"arriveN": *arriveN, "arrivePattern": *arrivePattern, "rcsRespDelay": o.rcsRespDelay.String(),
-		"dlrDelay": o.dlrDelay.String(), "readPct": o.readPct, "webhookConcurrency": o.webhookWorkers},
+		"dlrDelay": o.dlrDelay.String(), "readPct": o.readPct, "webhookConcurrency": o.webhookWorkers,
+		"vendor": o.vendor, "rcsFailPct": o.rcsFailPct, "dlrFailPct": o.dlrFailPct},
 		Wallet: map[string]int64{}}
 	err := scenario(ctx, r, admin, ch, o)
 	if err != nil {
@@ -144,34 +143,74 @@ func scenario(ctx context.Context, r *scenarioReport, admin *pgxpool.Pool, ch cl
 	}
 	r.Sizes = map[string]sizes{"start": measure(ctx, admin, ch)}
 
+	// The tenants to come: the big ones, then one per arrival. Planned before
+	// the carrier, which (Airtel with --airtel-pin-agents) links each one's
+	// agent to its customer id up front.
+	pattern := []int{}
+	for _, part := range strings.Split(*arrivePattern, ",") {
+		if n, perr := strconv.Atoi(strings.TrimSpace(part)); perr == nil && n > 0 {
+			pattern = append(pattern, n)
+		}
+	}
+	planned := *bigTenants
+	if *arriveEvery > 0 {
+		for at := *arriveEvery; at <= *arriveUntil; at += *arriveEvery {
+			planned++
+		}
+	}
+
 	// The carrier and its accounts.
 	token, keyB64 := o.apiEnv["RCS_WEBHOOK_TOKEN"], o.apiEnv["CONNECTION_ENCRYPTION_KEY"]
 	box, err := secrets.NewBox(keyB64)
 	if err != nil || token == "" {
 		return fmt.Errorf("api env: webhook token or connection key missing: %v", err)
 	}
-	hookURL := strings.TrimRight(o.apiURL, "/") + "/v1/carrier-webhooks/rcs/trustsignal/" + token
-	rcs := &trustsignal{respDelay: o.rcsRespDelay, dlrDelay: o.dlrDelay, readDelay: o.readDelay,
-		failPct: o.rcsFailPct, undeliveredPct: o.dlrFailPct, readPct: o.readPct, apiKeys: map[string]bool{},
-		hook: newWebhookPoster(hookURL, o.webhookWorkers, o.webhookRate)}
-	keys := make([]string, *accountCount)
-	for i := range keys {
-		keys[i] = fmt.Sprintf("lt-key-%d-%02d", time.Now().UnixNano(), i)
-		rcs.apiKeys[keys[i]] = true
-	}
-	server, err := startTrustsignal(o.rcsListen, rcs)
-	if err != nil {
-		return err
-	}
-	defer server.Close()
+	hook := newWebhookPoster(webhookURL(o.apiURL, o.vendor, token), o.webhookWorkers, o.webhookRate)
 	environment := o.apiEnv["SMPP_ENVIRONMENT"]
 	if environment == "" {
 		environment = "live"
 	}
-	baseURL := "http://" + net.JoinHostPort(o.rcsHost, portOf(o.rcsListen))
-	accounts, err := openRCSAccounts(ctx, operator, admin, box, baseURL, keys, environment)
+	// rcs is the carrier's bookkeeping, which both fakes keep the same way;
+	// side is the carrier itself, for its own counters. keys name the
+	// accounts as the carrier tells them apart: Trustsignal API keys, or
+	// Airtel customer ids.
+	var rcs *trustsignal
+	var side carrierSide
+	var at *airtel
+	var keys []string
+	var specs []rcsConnectionSpec
+	var server *http.Server
+	if o.vendor == "airtel" {
+		at = newAirtel(o, hook)
+		rcs, side = &at.trustsignal, at
+		if server, err = startAirtel(o.rcsListen, at); err != nil {
+			return err
+		}
+		specs = airtelRun(at, o.rcsHost, portOf(o.rcsListen), *accountCount, planned, *airtelPinAgents)
+		for _, spec := range specs {
+			keys = append(keys, spec.settings["customerId"])
+		}
+	} else {
+		rcs = &trustsignal{respDelay: o.rcsRespDelay, dlrDelay: o.dlrDelay, readDelay: o.readDelay,
+			failPct: o.rcsFailPct, undeliveredPct: o.dlrFailPct, readPct: o.readPct, apiKeys: map[string]bool{},
+			hook: hook}
+		side = rcs
+		baseURL := "http://" + net.JoinHostPort(o.rcsHost, portOf(o.rcsListen))
+		for i := range *accountCount {
+			key := fmt.Sprintf("lt-key-%d-%02d", time.Now().UnixNano(), i)
+			keys = append(keys, key)
+			rcs.apiKeys[key] = true
+			specs = append(specs, rcsConnectionSpec{settings: map[string]string{"baseUrl": baseURL},
+				secrets: map[string]string{"apiKey": key}})
+		}
+		if server, err = startTrustsignal(o.rcsListen, rcs); err != nil {
+			return err
+		}
+	}
+	defer server.Close()
+	accounts, err := openRCSAccounts(ctx, operator, admin, box, specs, environment)
 	defer func() {
-		if cerr := closeRCS(ctx, operator, admin, rcsAccount{route: accounts.route}); cerr != nil {
+		if cerr := closeRCS(ctx, operator, admin, accounts.route, accounts.connections); cerr != nil {
 			r.Errors = append(r.Errors, "close rcs: "+cerr.Error())
 		}
 	}()
@@ -179,13 +218,6 @@ func scenario(ctx context.Context, r *scenarioReport, admin *pgxpool.Pool, ch cl
 		return err
 	}
 
-	// Tenants: the big ones, then one per arrival.
-	pattern := []int{}
-	for _, part := range strings.Split(*arrivePattern, ",") {
-		if n, perr := strconv.Atoi(strings.TrimSpace(part)); perr == nil && n > 0 {
-			pattern = append(pattern, n)
-		}
-	}
 	var tenants []*scenarioTenant
 	bigCampaigns := 1
 	if *roundCount > 0 {
@@ -270,7 +302,7 @@ func scenario(ctx context.Context, r *scenarioReport, admin *pgxpool.Pool, ch cl
 	r.SeedSeconds = time.Since(seedStart).Seconds()
 	fmt.Printf("seeded in %.0fs; waiting for the API to load %d accounts\n", r.SeedSeconds, len(accounts.connections))
 	for _, conn := range accounts.connections {
-		if err := waitRCS(ctx, admin, rcsAccount{connection: conn}, 90*time.Second); err != nil {
+		if err := waitRCS(ctx, admin, conn, 90*time.Second); err != nil {
 			return err
 		}
 	}
@@ -585,6 +617,10 @@ poll:
 		}
 		r.PerAccount[fmt.Sprintf("account%02d", i)] = map[string]any{"sends": total, "max1s": max1,
 			"secondsOverCap": over, "maxOverCap": maxOver, "seconds": len(perKey)}
+		if at != nil {
+			r.PerAccount[fmt.Sprintf("account%02d", i)]["customerId"] = key
+			r.PerAccount[fmt.Sprintf("account%02d", i)]["throttled429"] = at.throttledByCustomer()[key]
+		}
 	}
 	rcs.secMu.Unlock()
 	r.Pacing = rcs.pacing(capTPS * max(*accountCount, 1))
@@ -617,7 +653,7 @@ poll:
 	}
 
 	r.Webhooks = rcs.hook.summary()
-	r.Operator = rcs.counters()
+	r.Operator = side.counters()
 	r.Outcomes = map[string]int{}
 	r.APIErrors = apiErrors(start)
 	r.Sizes["after"] = measure(ctx, admin, ch)
@@ -654,6 +690,14 @@ poll:
 		slices.Sort(waits)
 		r.LateWaits = map[string]float64{"min": waits[0], "p50": waits[len(waits)/2], "max": waits[len(waits)-1]}
 	}
+
+	counts := make([]campaignCounts, 0, len(r.Campaigns))
+	for _, c := range r.Campaigns {
+		counts = append(counts, toCounts(c.Recipients, c.Counts))
+	}
+	v := strictRCS(ctx, admin, ch, rcs, at, campaignTotals(counts), r.Tenants, r.Wallet["charged"], r.APIErrors)
+	r.Checks = v.lines
+	r.Errors = append(r.Errors, v.fails...)
 	return nil
 }
 
@@ -666,63 +710,6 @@ func tenantOf(ts []*scenarioTenant, c *scenarioCampaign) *scenarioTenant {
 	return ts[0]
 }
 
-// rcsAccounts are the run's connections to the fake carrier and its route.
-type rcsAccounts struct {
-	connections []uuid.UUID
-	route       string
-}
-
-// openRCSAccounts creates one trustsignal connection per key, all claiming
-// no agent (so every agent is served by all of them, weighted by TPS), each
-// with max_tps LOADTEST_RCS_TPS, and the IN RCS route.
-func openRCSAccounts(ctx context.Context, operator client, admin *pgxpool.Pool, box *secrets.Box,
-	baseURL string, keys []string, environment string) (rcsAccounts, error) {
-
-	var out rcsAccounts
-	if err := closeRCS(ctx, operator, admin, rcsAccount{}); err != nil {
-		return out, err
-	}
-	var other string
-	if err := admin.QueryRow(ctx, `SELECT label FROM rcs_connections
-		WHERE vendor = 'trustsignal' AND environment = $1 AND status = 'active'`, environment).Scan(&other); err == nil {
-		return out, fmt.Errorf("trustsignal account %q is active in %s; refusing to replace it", other, environment)
-	}
-	tps, _ := strconv.Atoi(os.Getenv("LOADTEST_RCS_TPS"))
-	for i, key := range keys {
-		plain, _ := json.Marshal(map[string]string{"apiKey": key})
-		sealed, err := box.Encrypt(string(plain))
-		if err != nil {
-			return out, err
-		}
-		created, err := store.CreateRCSConnection(ctx, admin, store.RCSConnection{
-			Label: rcsConnectionLabel, Vendor: "trustsignal", Environment: environment,
-			Settings: map[string]string{"baseUrl": baseURL}, SecretsSealed: &sealed})
-		if err != nil {
-			return out, fmt.Errorf("account %d: %w", i, err)
-		}
-		out.connections = append(out.connections, created.ID)
-		if tps > 0 {
-			if _, err := admin.Exec(ctx, `UPDATE rcs_connections SET max_tps = $1 WHERE id = $2`, tps, created.ID); err != nil {
-				return out, err
-			}
-		}
-		if _, err := store.SetRCSConnectionStatus(ctx, admin, created.ID, "active"); err != nil {
-			return out, err
-		}
-	}
-	var route struct {
-		ID string `json:"id"`
-	}
-	if err := operator.call("POST", "/v1/operator/routes", map[string]any{
-		"country": "IN", "channel": "RCS", "carrier": rcsCarrier, "label": rcsRouteLabel,
-		"complianceStanding": "registered", "costPerSegmentMinor": 20, "currency": "INR",
-	}, &route); err != nil {
-		return out, err
-	}
-	out.route = route.ID
-	return out, operator.call("POST", "/v1/operator/routes/"+route.ID+"/enable", nil, nil)
-}
-
 // extraListAndTemplate gives a tenant its k-th campaign: a list of its own
 // and an approved template with its own carrier template id, so the carrier
 // can tell the campaigns apart.
@@ -733,34 +720,14 @@ func extraListAndTemplate(ctx context.Context, t *tenant, admin *pgxpool.Pool, k
 	if err := t.api.call("POST", "/v1/contact-lists", map[string]any{"name": fmt.Sprintf("Load test %d", k)}, &created); err != nil {
 		return "", "", err
 	}
-	content, _ := json.Marshal(map[string]any{"kind": "text",
-		"text": "Hi {{firstName}}, your order has shipped and arrives tomorrow.", "suggestions": []any{}})
-	suffix := strings.ReplaceAll(uuid.NewString()[:13], "-", "")
-	err = admin.QueryRow(ctx, `
-		INSERT INTO templates (tenant_id, sender_id, name, channel, country, variables, status, category,
-		    rcs_content, carrier_vendor, carrier_template_id, carrier_status, carrier_submitted_at)
-		VALUES ($1, $2, $3, 'RCS', 'IN', $4, 'approved', 'UTILITY',
-		    $5, 'trustsignal', $6, 'approved', now()) RETURNING id`,
-		t.ID, t.Sender, fmt.Sprintf("Load test RCS order update %d", k), []string{"firstName"}, content,
-		"lt-tpl-"+suffix).Scan(&tpl)
+	tpl, err = insertRCSTemplate(ctx, admin, t, fmt.Sprintf("Load test RCS order update %d", k))
 	return created.ID, tpl, err
 }
 
 // roundTemplate is a big tenant's template for one round, with its own
 // carrier template id, so the carrier counts each round's campaign apart.
 func roundTemplate(ctx context.Context, t *tenant, admin *pgxpool.Pool, round int) (string, error) {
-	content, _ := json.Marshal(map[string]any{"kind": "text",
-		"text": "Hi {{firstName}}, your order has shipped and arrives tomorrow.", "suggestions": []any{}})
-	suffix := strings.ReplaceAll(uuid.NewString()[:13], "-", "")
-	var tpl string
-	err := admin.QueryRow(ctx, `
-		INSERT INTO templates (tenant_id, sender_id, name, channel, country, variables, status, category,
-		    rcs_content, carrier_vendor, carrier_template_id, carrier_status, carrier_submitted_at)
-		VALUES ($1, $2, $3, 'RCS', 'IN', $4, 'approved', 'UTILITY',
-		    $5, 'trustsignal', $6, 'approved', now()) RETURNING id`,
-		t.ID, t.Sender, fmt.Sprintf("Load test RCS round %d", round), []string{"firstName"}, content,
-		"lt-tpl-"+suffix).Scan(&tpl)
-	return tpl, err
+	return insertRCSTemplate(ctx, admin, t, fmt.Sprintf("Load test RCS round %d", round))
 }
 
 // seedList copies n opted-in numbers, starting at offset, into a list.
@@ -816,4 +783,5 @@ func printScenario(r *scenarioReport) {
 	} else {
 		fmt.Println("errors: none")
 	}
+	printChecks(r.Checks)
 }

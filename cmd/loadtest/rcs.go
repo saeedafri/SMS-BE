@@ -60,6 +60,11 @@ type trustsignal struct {
 	// (one per campaign in scenario mode).
 	keySecond map[string]map[int64]int64
 	templates map[string]*templateSeen
+
+	// ledger is every (carrier template, number) the carrier was sent once,
+	// accepted or refused: a second send of one is Relay sending a message
+	// twice, the failure a load test exists to catch.
+	ledger sendLedger
 }
 
 // templateSeen is what the carrier saw of one carrier template id.
@@ -164,6 +169,7 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		seen.Count++
 		ts.secMu.Unlock()
 	}
+	ts.ledger.mark(send.TemplateID, send.To)
 	ts.first.CompareAndSwap(0, stamp)
 	ts.last.Store(stamp)
 	ts.accepted.Add(1)
@@ -258,12 +264,18 @@ func (ts *trustsignal) counters() map[string]int64 {
 		"refused": ts.refused.Load(), "undelivered": ts.undelivered.Load(), "badRequests": ts.badRequests.Load(),
 		"peakConcurrency": ts.peak.Load(), "webhooksPosted": ts.hook.posted.Load(),
 		"webhookReads": ts.hook.reads.Load(), "webhookFailed": ts.hook.failed.Load(),
-		"webhookRetries": ts.hook.retries.Load(), "webhookPeakConcurrency": ts.hook.peak.Load()}
+		"webhookRetries": ts.hook.retries.Load(), "webhookPeakConcurrency": ts.hook.peak.Load(),
+		"sentTwice": ts.ledger.duplicates.Load()}
 }
 
-// webhookEvent is one delivery event the carrier owes the API.
+// webhookEvent is one delivery event the carrier owes the API. status is
+// delivered, read or failed; each carrier's format names it its own way. The
+// rest is what Airtel's events repeat from the send.
 type webhookEvent struct {
 	transaction, to, status string
+
+	agent, template, customer, subAccount string
+	variables                             []string
 }
 
 // webhookPoster posts events to the API's carrier webhook route from a fixed
@@ -274,6 +286,8 @@ type webhookPoster struct {
 	client *http.Client
 	queue  chan queuedEvent
 	pace   *pacer
+	// format is the carrier's body for an event; nil is Trustsignal's.
+	format func(webhookEvent) string
 
 	pending atomic.Int64 // scheduled and not yet answered with a 200 or given up
 	posted  atomic.Int64
@@ -323,8 +337,13 @@ func (p *webhookPoster) work() {
 			p.pace.wait()
 		}
 		event := queued.event
-		body := fmt.Sprintf(`{"webhook_type":"rcs_message","transaction_id":%q,"status":%q,"to":%q,"dlrt":%q}`,
-			event.transaction, event.status, event.to, time.Now().UTC().Format(time.RFC3339Nano))
+		var body string
+		if p.format != nil {
+			body = p.format(event)
+		} else {
+			body = fmt.Sprintf(`{"webhook_type":"rcs_message","transaction_id":%q,"status":%q,"to":%q,"dlrt":%q}`,
+				event.transaction, event.status, event.to, time.Now().UTC().Format(time.RFC3339Nano))
+		}
 		ok := false
 		for attempt := range webhookAttempts {
 			if attempt > 0 {
