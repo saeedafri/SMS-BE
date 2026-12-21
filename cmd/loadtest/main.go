@@ -208,6 +208,13 @@ func main() {
 			r.Config[k] = v
 		}
 	}
+	if *scenarioMode {
+		if o.channel != "RCS" {
+			log.Fatal("--scenario is rcs only")
+		}
+		runScenario(ctx, admin, ch, o, *out)
+		return
+	}
 	if err := run(ctx, &r, admin, ch, o); err != nil {
 		r.Errors = append(r.Errors, err.Error())
 		log.Print(err)
@@ -458,6 +465,8 @@ wait:
 	r.Operator = side.counters()
 	if rcs != nil {
 		r.Webhooks = rcs.hook.summary()
+		capTPS, _ := strconv.Atoi(os.Getenv("LOADTEST_RCS_TPS"))
+		r.Pacing = rcs.pacing(capTPS)
 	}
 	if !launchedAt.IsZero() {
 		r.LaunchSeconds = launchedAt.Sub(start).Seconds()
@@ -478,7 +487,7 @@ wait:
 			r.CarrierRequestRate = float64(rcs.requests.Load()) / window
 		}
 	}
-	r.Outcomes = outcomes(ch)
+	r.Outcomes = outcomes(ch, r.Tenants)
 	r.SlowClickHouse = slowClickHouse(ch, start)
 	r.Merges = merges(ch, start)
 	r.APIErrors = apiErrors(start)
@@ -510,7 +519,7 @@ wait:
 			delivered, side.accepts(), side.failures()))
 	}
 	if rcs != nil {
-		reads := readCount(ch)
+		reads := readCount(ch, r.Tenants)
 		r.Outcomes["read_at set"] = reads
 		if int64(reads) != rcs.hook.reads.Load() {
 			r.Errors = append(r.Errors, fmt.Sprintf("%d read webhooks answered 200, but %d messages have read_at",
@@ -538,8 +547,17 @@ func dropAll(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse,
 	r.Dropped = true
 }
 
-func readCount(ch clickhouse) int {
-	out, _ := ch.query(`SELECT countIf(read_at IS NOT NULL) FROM messages FINAL FORMAT TSV`)
+// tenantFilter scopes a warehouse query to this run's tenants, so rows an
+// earlier --keep run left behind are not counted as this run's.
+func tenantFilter(tenants []string) string {
+	if len(tenants) == 0 {
+		return ""
+	}
+	return " WHERE tenant_id IN ('" + strings.Join(tenants, "','") + "')"
+}
+
+func readCount(ch clickhouse, tenants []string) int {
+	out, _ := ch.query(`SELECT countIf(read_at IS NOT NULL) FROM messages FINAL` + tenantFilter(tenants) + ` FORMAT TSV`)
 	n, _ := strconv.Atoi(strings.TrimSpace(out))
 	return n
 }
@@ -568,6 +586,7 @@ type report struct {
 	// refused ones included (RCS).
 	CarrierRequestRate float64           `json:"carrierRequestsPerSecond,omitempty"`
 	Webhooks           map[string]any    `json:"webhooks,omitempty"`
+	Pacing             map[string]any    `json:"carrierPacing,omitempty"`
 	Campaigns          []campaign        `json:"campaigns"`
 	Operator           map[string]int64  `json:"operator"`
 	Wallet             map[string]int64  `json:"wallet"`
@@ -588,6 +607,7 @@ func (r report) print() {
 	if r.Webhooks != nil {
 		fmt.Printf("carrier requests %.0f/s  peak concurrency %d\nwebhooks %v\n",
 			r.CarrierRequestRate, r.Operator["peakConcurrency"], r.Webhooks)
+		fmt.Printf("pacing %v\n", r.Pacing)
 	}
 	for _, c := range r.Campaigns {
 		k := c.Counts
@@ -762,8 +782,8 @@ func measure(ctx context.Context, admin *pgxpool.Pool, ch clickhouse) sizes {
 	return s
 }
 
-func outcomes(ch clickhouse) map[string]int {
-	out, err := ch.query(`SELECT status, ifNull(error_code, ''), count() FROM messages FINAL GROUP BY 1, 2 FORMAT TSV`)
+func outcomes(ch clickhouse, tenants []string) map[string]int {
+	out, err := ch.query(`SELECT status, ifNull(error_code, ''), count() FROM messages FINAL` + tenantFilter(tenants) + ` GROUP BY 1, 2 FORMAT TSV`)
 	result := map[string]int{}
 	if err != nil {
 		result["error: "+err.Error()] = 0

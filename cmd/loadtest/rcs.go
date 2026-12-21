@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -26,7 +27,10 @@ import (
 // does. Nothing is batched on either side, so what it measures is Relay's cost
 // per message and per event.
 type trustsignal struct {
-	apiKey         string
+	apiKey string
+	// apiKeys, when set, are every account's key (scenario mode, several
+	// connections to the same fake carrier); sends are then counted per key.
+	apiKeys        map[string]bool
 	respDelay      time.Duration
 	dlrDelay       time.Duration
 	readDelay      time.Duration
@@ -45,6 +49,23 @@ type trustsignal struct {
 	nextID      atomic.Uint64
 
 	hook *webhookPoster
+
+	// perSecond counts send requests by the wall-clock second they arrived,
+	// so a paced run can show the busiest single second, not only the average.
+	secMu     sync.Mutex
+	perSecond map[int64]int64
+	handled   []time.Duration // time inside the fake carrier per send, its delay included
+	// keySecond counts send requests per account key per second, and
+	// templates the first and last send and count per carrier template id
+	// (one per campaign in scenario mode).
+	keySecond map[string]map[int64]int64
+	templates map[string]*templateSeen
+}
+
+// templateSeen is what the carrier saw of one carrier template id.
+type templateSeen struct {
+	First, Last int64 // unix nanos
+	Count       int64
 }
 
 func startTrustsignal(addr string, ts *trustsignal) (*http.Server, error) {
@@ -76,6 +97,22 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ts.requests.Add(1)
+	entered := time.Now()
+	defer func() {
+		took := time.Since(entered)
+		ts.secMu.Lock()
+		if latencySample.Add(1)%int64(max(*sampleEvery, 1)) == 0 {
+			ts.handled = append(ts.handled, took)
+		}
+		ts.secMu.Unlock()
+	}()
+	arrived := entered.Unix()
+	ts.secMu.Lock()
+	if ts.perSecond == nil {
+		ts.perSecond = map[int64]int64{}
+	}
+	ts.perSecond[arrived]++
+	ts.secMu.Unlock()
 	now := ts.inFlight.Add(1)
 	defer ts.inFlight.Add(-1)
 	for peak := ts.peak.Load(); now > peak && !ts.peak.CompareAndSwap(peak, now); peak = ts.peak.Load() {
@@ -89,7 +126,8 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid request body"}`)
 		return
 	}
-	if r.URL.Query().Get("api_key") != ts.apiKey {
+	key := r.URL.Query().Get("api_key")
+	if (ts.apiKeys == nil && key != ts.apiKey) || (ts.apiKeys != nil && !ts.apiKeys[key]) {
 		ts.badRequests.Add(1)
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid API_KEY"}`)
@@ -106,6 +144,26 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stamp := time.Now().UnixNano()
+	if ts.apiKeys != nil {
+		ts.secMu.Lock()
+		if ts.keySecond == nil {
+			ts.keySecond, ts.templates = map[string]map[int64]int64{}, map[string]*templateSeen{}
+		}
+		perKey := ts.keySecond[key]
+		if perKey == nil {
+			perKey = map[int64]int64{}
+			ts.keySecond[key] = perKey
+		}
+		perKey[arrived]++
+		seen := ts.templates[send.TemplateID]
+		if seen == nil {
+			seen = &templateSeen{First: stamp}
+			ts.templates[send.TemplateID] = seen
+		}
+		seen.Last = stamp
+		seen.Count++
+		ts.secMu.Unlock()
+	}
 	ts.first.CompareAndSwap(0, stamp)
 	ts.last.Store(stamp)
 	ts.accepted.Add(1)
@@ -126,6 +184,62 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ts.hook.schedule(ts.readDelay, event, nil)
 			}
 		})
+}
+
+// pacing is the per-second shape of the send requests the carrier saw: the
+// busiest single second, the busiest 30 s average, the median second, and how
+// many seconds went over capTPS (when one is set). The first and last second
+// of the run are partial and left out of the median.
+func (ts *trustsignal) pacing(capTPS int) map[string]any {
+	ts.secMu.Lock()
+	defer ts.secMu.Unlock()
+	if len(ts.perSecond) == 0 {
+		return nil
+	}
+	lo, hi := int64(math.MaxInt64), int64(0)
+	for sec := range ts.perSecond {
+		lo, hi = min(lo, sec), max(hi, sec)
+	}
+	counts := make([]int64, hi-lo+1)
+	for sec, n := range ts.perSecond {
+		counts[sec-lo] = n
+	}
+	var max1s, over, maxOver int64
+	for _, n := range counts {
+		max1s = max(max1s, n)
+		if capTPS > 0 && n > int64(capTPS) {
+			over++
+			maxOver = max(maxOver, n-int64(capTPS))
+		}
+	}
+	var max30 float64
+	for i := 0; i+30 <= len(counts); i++ {
+		var sum int64
+		for _, n := range counts[i : i+30] {
+			sum += n
+		}
+		max30 = math.Max(max30, float64(sum)/30)
+	}
+	inner := counts
+	if len(inner) > 2 {
+		inner = slices.Clone(counts[1 : len(counts)-1])
+	}
+	slices.Sort(inner)
+	out := map[string]any{"seconds": len(counts), "max1s": max1s, "max30sAvg": math.Round(max30*10) / 10,
+		"p50Second": inner[len(inner)/2], "p99Second": inner[min(len(inner)-1, len(inner)*99/100)]}
+	if capTPS > 0 {
+		out["capTPS"], out["secondsOverCap"], out["maxOverCap"] = capTPS, over, maxOver
+	}
+	if len(ts.handled) > 0 {
+		sorted := slices.Clone(ts.handled)
+		slices.Sort(sorted)
+		at := func(q float64) string {
+			return sorted[min(int(q*float64(len(sorted))), len(sorted)-1)].Round(100 * time.Microsecond).String()
+		}
+		out["carrierHandlerP50"], out["carrierHandlerP99"], out["carrierHandlerMax"] =
+			at(0.50), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
+	}
+	return out
 }
 
 func (ts *trustsignal) accepts() int64 { return ts.accepted.Load() }
@@ -260,7 +374,9 @@ func (p *webhookPoster) post(body string) bool {
 		}
 	}
 	p.mu.Lock()
-	p.latencies = append(p.latencies, took)
+	if latencySample.Add(1)%int64(max(*sampleEvery, 1)) == 0 {
+		p.latencies = append(p.latencies, took)
+	}
 	if reason != "" {
 		p.errors[reason]++
 	}
@@ -284,8 +400,8 @@ func (p *webhookPoster) summary() map[string]any {
 		at := func(q float64) string {
 			return sorted[min(int(q*float64(len(sorted))), len(sorted)-1)].Round(100 * time.Microsecond).String()
 		}
-		out["latencyP50"], out["latencyP90"], out["latencyP99"], out["latencyMax"] =
-			at(0.50), at(0.90), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
+		out["latencyP50"], out["latencyP90"], out["latencyP95"], out["latencyP99"], out["latencyMax"] =
+			at(0.50), at(0.90), at(0.95), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
 	}
 	return out
 }
