@@ -44,6 +44,9 @@ the box's CPU and memory every 2 s.
 |---|---|---|---|---|---|
 | 1 | **2,131** (1 crore in 4,694 s) | 297 ms / 1.08 s | 99,30,324 / 69,676 | 1,801 | **ALL PASS**; wallets ₹34,75,613.40 = delivered × 35 paise |
 | 2 | **2,092** (1 crore in 4,779 s) | 341 ms / 1.04 s | 99,29,780 / 70,220 | 2,312 | **ALL PASS**; wallets ₹34,75,423.00 = delivered × 35 paise |
+| 3 | **2,069** (1 crore in 4,833 s) | 358 ms / 1.04 s | 99,29,982 / 70,018 | 1,235 | **ALL PASS**; wallets ₹34,75,493.70 = delivered × 35 paise |
+| 4 | **1,965** (1 crore in 5,090 s) | 357 ms / 1.32 s | 99,30,472 / 69,528 | 1,060 | **ALL PASS**; wallets ₹34,75,665.20 = delivered × 35 paise |
+| 5 | **2,282** (1 crore in 4,382 s) | 240 ms / 0.88 s | 99,29,523 / 70,477 | 2,381 | **ALL PASS**; wallets ₹34,75,333.05 = delivered × 35 paise |
 
 During crore 1 the box ran at 91–98% of its 2 cores (API ~0.75 core, ClickHouse ~0.56–0.68): through the API, 2 cores
 carry about 2,000–2,400 RCS a second, falling as stored data grows. Crore 2 started at about 1,870/s.

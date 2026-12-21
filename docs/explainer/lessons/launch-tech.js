@@ -167,7 +167,7 @@ RELAY.lesson({
         { path: ['api', 'ch'], kind: 'ok', n: 1, delay: 1.8, label: 'ref lookup' },
       ],
       pills: [
-        { at: 'ch', text: '~82 B a message', icon: 'disk' },
+        { at: 'ch', text: '~124 B a message', icon: 'disk' },
         { at: 'api', text: 'no ClickHouse, no send', icon: 'x', warn: true, small: true },
       ],
       changed: [
@@ -175,7 +175,8 @@ RELAY.lesson({
         { sign: '+', text: 'message_refs: carrier ID → our message' },
         { sign: '~', text: 'ZSTD(1): 239 → 165 B a message (−31%)' },
       ],
-      body: ['<span class="term">ClickHouse</span> is a column store, built to append and count billions of small rows and compress them hard. Each message gets a new row version per status change (<code>messages</code>, split by day, kept up to 365 days), plus events, campaign counts and the server log. Measured: about <strong>82 bytes a message</strong> across all tables; 0.58 to 0.77 of a core under load.',
+      body: ['<span class="term">ClickHouse</span> is a column store, built to append and count billions of small rows and compress them hard. Each message gets a new row version per status change (<code>messages</code>, split by day, kept up to 365 days), plus events, campaign counts and the server log.',
+        'Measured over four crores sent through the API: about <strong>124 bytes a message</strong> on disk across all its tables (about 82 in the message tables alone); 0.58 to 0.77 of a core under load.',
         'Exact settings: the native protocol; <code>async_insert</code> with <code>wait_for_async_insert</code>, so concurrent inserts share one part yet a receipt always finds its row; one writer flushing up to 50,000 rows; ZSTD(1) on every per-message column (the server log’s attrs keep ZSTD(3)). One-row inserts once held sending to 19 a second while ClickHouse spent a core merging.',
         '<code>message_refs</code> is a key-value table inside ClickHouse (EmbeddedRocksDB, kept 50 hours). A receipt names only the carrier’s ID; this turns it back into our message. Tested against Postgres, Redis and a sorted table, it was the only one that held 7,600 writes and lookups a second without living in memory.',
         '<strong>Why not Postgres tables:</strong> every status change is a row rewrite with VACUUM and no column compression, many times the disk, on the database that holds the money. <strong>Cassandra or Elasticsearch:</strong> more bytes a message and no cheap counting, or a large JVM. <strong>Why it stays:</strong> without it Relay builds no sending service; settlement, expiry, resume and invoices read it.'],
@@ -387,7 +388,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'disk', text: '56 GB ≈ a few days', icon: 'disk', warn: true },
-        { at: 'ch', text: 'query_log ≈ 86 B/msg', icon: 'layers', warn: true, small: true },
+        { at: 'ch', text: 'own logs: 3-day TTL', icon: 'layers', warn: true, small: true },
         { at: 'gha', text: 'freeze in send hours', icon: 'clock', small: true },
       ],
       changed: [
@@ -395,13 +396,15 @@ RELAY.lesson({
         { sign: '+', text: 'Later: standby, own host, 4 cores, metrics' },
         { sign: '~', text: 'Kafka and a split only for a 2nd active server' },
       ],
-      body: ['<strong>Before 1 January:</strong> set <code>BACKUP_RCLONE_TARGET</code> (unset on the server today) so backups leave the box, and test one restore; add Postgres point-in-time recovery; replace the nightly full ClickHouse dump, 14 copies on the same disk; give ClickHouse a memory ceiling that matches its 2 GB container (its limits file still says 900 MB, “under the 1 GB limit”); stop or shorten its <code>query_log</code>, about 86 bytes a message.',
-        '<strong>Disk:</strong> measured over one crore sent through the API, ClickHouse’s disk grew about 2 GB (196 bytes a message): about 90 bytes that stay (message rows, events, server log, receipt keys, ClickHouse’s own logs) and the rest parts not yet merged.',
+      body: ['<strong>Before 1 January:</strong> set <code>BACKUP_RCLONE_TARGET</code> (unset on the server today) so backups leave the box, and test one restore; add Postgres point-in-time recovery.',
+        'Also before then: replace the nightly full ClickHouse dump, 14 copies on the same disk; give ClickHouse a memory ceiling that matches its 2 GB container (its limits file still says 900 MB, “under the 1 GB limit”); shorten ClickHouse’s own logs (3-day TTL today; about 12 bytes a message through the API, more on the campaign path, where receipt lookups are logged).',
+        '<strong>Disk:</strong> measured over four crores sent through the API, ClickHouse’s disk grew about 124 bytes a message: message rows 31, events 26, receipt keys 18 (kept 50 hours), server log 16, ClickHouse’s own logs about 12, the rest parts not yet merged.',
         'The campaign path measured about 3.4 GB per crore. At 10 crore a day the free 56 GB lasts only a few days, and 90-day message and 365-day log retention need far more: a bigger disk, shorter logs and off-box storage.',
         '<strong>Also:</strong> cap concurrent argon2 hashes; freeze deploys during sending hours; add an outside uptime check on <code>/healthz</code>; move the image off Alpine 3.20, unsupported since 1 April 2026; test ClickHouse 26.8 on the twin, as every 24.x is unsupported; set the RCS webhook IP allow-list once Airtel names its addresses.',
-        '<strong>Later, each with a trigger:</strong> a warm standby early in January (no Kafka needed); Relay on its own host before heavy volume; 4 cores and 16 GB when the needed rate nears what 2 cores carry through the API (2,492 a second, measured) or disk runs short (our judgement); metrics in launch week; Kafka, a process split and a shared Redis limiter only for a second <em>active</em> server; Kubernetes at 6 to 10 servers.'],
+        '<strong>Later, each with a trigger:</strong> a warm standby early in January (no Kafka needed); Relay on its own host before heavy volume; 4 cores and 16 GB when the needed rate nears what 2 cores carry through the API (about 2,000–2,300 a second sustained with data kept, measured crore by crore in the 10-crore run) or disk runs short (our judgement); metrics in launch week;',
+        'Kafka, a process split and a shared Redis limiter only for a second <em>active</em> server; Kubernetes at 6 to 10 servers.'],
       idea: 'Everything that should worry a senior architect here is operational: one disk, one host, one copy. Fix those; leave the technology alone.',
-      refs: ['deploy/relay-backup.sh::BACKUP_RCLONE_TARGET', 'deploy/clickhouse-limits.xml::max_server_memory_usage', 'deploy/Dockerfile::alpine', 'internal/domain/auth/credentials.go::HashPassword', 'internal/platform/config/config.go::CarrierWebhookIPAllowlist', 'documentation/rcs-real-capacity/REPORT.md', 'documentation/rcs-real-capacity/RUN-2026-12-21.md', 'documentation/rcs-real-capacity/runs-airtel-2026-12-21/storage/after-crore-02.txt', 'documentation/rcs-real-capacity/runs-airtel-2026-12-21/README.md'],
+      refs: ['deploy/relay-backup.sh::BACKUP_RCLONE_TARGET', 'deploy/clickhouse-limits.xml::max_server_memory_usage', 'deploy/Dockerfile::alpine', 'internal/domain/auth/credentials.go::HashPassword', 'internal/platform/config/config.go::CarrierWebhookIPAllowlist', 'documentation/rcs-real-capacity/REPORT.md', 'documentation/rcs-real-capacity/RUN-2026-12-21.md', 'documentation/rcs-real-capacity/runs-airtel-2026-12-21/storage/after-crore-05.txt', 'documentation/rcs-real-capacity/runs-airtel-2026-12-21/README.md'],
       sources: [
         { title: 'ClickHouse security policy: supported versions (24.x unsupported)', url: 'https://github.com/ClickHouse/ClickHouse/blob/master/SECURITY.md', date: 'fetched 21 Dec 2026' },
         { title: 'Alpine Linux releases: 3.20 support ended 2026-04-01', url: 'https://alpinelinux.org/releases/', date: 'fetched 21 Dec 2026' },

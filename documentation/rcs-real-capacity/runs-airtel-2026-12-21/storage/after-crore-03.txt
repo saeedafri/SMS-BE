@@ -1,0 +1,87 @@
+# after-crore-03 Mon Dec 21 23:22:49 IST 2026 epoch 1797875569
+## ClickHouse active parts by table
+    ┌─database─┬─table───────────────────┬──────rows─┬──────bytes─┬─on_disk────┬─uncompressed─┬─parts─┐
+ 1. │ system   │ query_log               │   2725679 │ 4234689112 │ 3.94 GiB   │ 19.49 GiB    │    12 │
+ 2. │ sms      │ server_log              │ 179225451 │ 1033083500 │ 985.23 MiB │ 24.88 GiB    │    19 │
+ 3. │ sms      │ messages                │  30187059 │  921012289 │ 878.35 MiB │ 10.60 GiB    │     9 │
+ 4. │ sms      │ message_events          │  99181074 │  777378765 │ 741.37 MiB │ 5.76 GiB     │    13 │
+ 5. │ system   │ processors_profile_log  │  16554644 │  447714635 │ 426.97 MiB │ 2.73 GiB     │     7 │
+ 6. │ system   │ part_log                │   2382781 │  195631827 │ 186.57 MiB │ 1.23 GiB     │    11 │
+ 7. │ system   │ trace_log               │   7104346 │  185198322 │ 176.62 MiB │ 2.12 GiB     │     9 │
+ 8. │ system   │ query_views_log         │    238057 │   30192330 │ 28.79 MiB  │ 298.20 MiB   │     5 │
+ 9. │ system   │ metric_log              │     57383 │   18915900 │ 18.04 MiB  │ 67.32 MiB    │     4 │
+10. │ system   │ asynchronous_insert_log │    181399 │   17232841 │ 16.43 MiB  │ 39.72 MiB    │    10 │
+11. │ system   │ asynchronous_metric_log │  16487285 │    8706193 │ 8.30 MiB   │ 254.72 MiB   │     6 │
+12. │ system   │ text_log                │    186502 │    8667700 │ 8.27 MiB   │ 40.52 MiB    │     6 │
+13. │ sms_test │ message_events          │     10841 │     113881 │ 111.21 KiB │ 657.28 KiB   │     2 │
+14. │ sms_test │ message_rollup_hourly   │       450 │      10381 │ 10.14 KiB  │ 21.79 KiB    │     4 │
+15. │ sms_test │ campaign_counts         │       285 │       6783 │ 6.62 KiB   │ 11.52 KiB    │     1 │
+16. │ sms      │ campaign_counts         │       100 │       4023 │ 3.93 KiB   │ 2.83 KiB     │     5 │
+17. │ sms_test │ messages                │        16 │       3865 │ 3.77 KiB   │ 4.53 KiB     │     1 │
+18. │ sms      │ message_rollup_hourly   │       160 │       3420 │ 3.34 KiB   │ 7.69 KiB     │     1 │
+19. │ sms_test │ server_log              │         1 │       1741 │ 1.70 KiB   │ 326.00 B     │     1 │
+20. │ sms_test │ email_events            │         8 │       1435 │ 1.40 KiB   │ 785.00 B     │     1 │
+21. │ system   │ error_log               │        45 │       1378 │ 1.35 KiB   │ 1.15 KiB     │     1 │
+    └──────────┴─────────────────────────┴───────────┴────────────┴────────────┴──────────────┴───────┘
+## ClickHouse inactive parts
+    ┌─database─┬─table───────────────────┬─parts─┬─size───────┐
+ 1. │ sms      │ message_events          │  2946 │ 602.66 MiB │
+ 2. │ sms      │ messages                │  2910 │ 580.33 MiB │
+ 3. │ sms      │ server_log              │   571 │ 133.12 MiB │
+ 4. │ system   │ asynchronous_insert_log │   128 │ 65.40 MiB  │
+ 5. │ system   │ processors_profile_log  │    79 │ 23.76 MiB  │
+ 6. │ system   │ metric_log              │    78 │ 19.00 MiB  │
+ 7. │ system   │ query_log               │    74 │ 14.70 MiB  │
+ 8. │ system   │ part_log                │    78 │ 12.66 MiB  │
+ 9. │ system   │ trace_log               │    78 │ 8.79 MiB   │
+10. │ sms      │ message_rollup_hourly   │  2856 │ 4.15 MiB   │
+11. │ system   │ query_views_log         │    72 │ 3.99 MiB   │
+12. │ system   │ text_log                │    78 │ 3.22 MiB   │
+13. │ sms      │ campaign_counts         │  2855 │ 2.07 MiB   │
+14. │ system   │ asynchronous_metric_log │    78 │ 1.04 MiB   │
+15. │ system   │ error_log               │     5 │ 5.08 KiB   │
+    └──────────┴─────────────────────────┴───────┴────────────┘
+## message_refs
+   ┌─total_rows─┬─total_bytes─┬─data_paths──────────────────────────────────────────────────────────────┐
+1. │       ᴺᵁᴸᴸ │   488939537 │ ['/var/lib/clickhouse/store/3f8/3f8d5102-8a97-46b4-a5ee-07d22eb489e6/'] │
+   └────────────┴─────────────┴─────────────────────────────────────────────────────────────────────────┘
+## Postgres
+          relname           | n_live_tup | n_dead_tup | total_bytes | total  
+----------------------------+------------+------------+-------------+--------
+ wallet_ledger              |     492121 |          0 |   150937600 | 144 MB
+ message_releases           |     210512 |          0 |    34267136 | 33 MB
+ pending_holds              |          1 |          9 |      630784 | 616 kB
+ access_log                 |        551 |          0 |      393216 | 384 kB
+ templates                  |         16 |         38 |      278528 | 272 kB
+ failure_reasons            |        467 |          1 |      270336 | 264 kB
+ rcs_agent_carrier_launches |         16 |         18 |      212992 | 208 kB
+ sessions                   |         16 |         18 |      204800 | 200 kB
+ registrations              |         32 |         28 |      188416 | 184 kB
+ user_activity              |         32 |         26 |      147456 | 144 kB
+ sender_ids                 |         16 |         18 |      139264 | 136 kB
+ rcs_agents                 |         16 |         18 |      131072 | 128 kB
+ contact_lists              |         16 |         28 |      131072 | 128 kB
+ campaigns                  |          0 |          0 |      131072 | 128 kB
+ users                      |         16 |         18 |      122880 | 120 kB
+(15 rows)
+
+   db   |  wal   
+--------+--------
+ 192 MB | 224 MB
+(1 row)
+
+ entry_type | count  
+------------+--------
+ charge     | 388053
+ refund     | 104092
+ topup      |     16
+(3 rows)
+
+## Volumes and disk
+relay-local_pgdata 479476596
+du: cannot access '/var/lib/docker/volumes/relay-local_chdata/_data/store/3f8/3f8d5102-8a97-46b4-a5ee-07d22eb489e6/tmp_insert_ae2a8ff6d51cdf245b1b062a9cdffd4d-qekyisnk': No such file or directory
+relay-local_chdata 10223273873
+relay-local_media 221629149
+relay-local_kafka-data 0
+/dev/vdb1      825975898112 20136345600 805839552512   3% /
+222083809	/var/lib/relay
