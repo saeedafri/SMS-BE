@@ -43,9 +43,26 @@ the box's CPU and memory every 2 s.
 | Crore | API sends/s (asked 2,500) | HTTP p50 / p99 | Delivered / failed (refunded) | 429s, all retried | Strict checks |
 |---|---|---|---|---|---|
 | 1 | **2,131** (1 crore in 4,694 s) | 297 ms / 1.08 s | 99,30,324 / 69,676 | 1,801 | **ALL PASS**; wallets ₹34,75,613.40 = delivered × 35 paise |
+| 2 | **2,092** (1 crore in 4,779 s) | 341 ms / 1.04 s | 99,29,780 / 70,220 | 2,312 | **ALL PASS**; wallets ₹34,75,423.00 = delivered × 35 paise |
 
 During crore 1 the box ran at 91–98% of its 2 cores (API ~0.75 core, ClickHouse ~0.56–0.68): through the API, 2 cores
 carry about 2,000–2,400 RCS a second, falling as stored data grows. Crore 2 started at about 1,870/s.
+
+### Storage per crore (measured: `storage/after-crore-01.txt` → `after-crore-02.txt`, exactly 1 crore through the API)
+
+| Store | Growth | Bytes per message | Kept |
+|---|---|---|---|
+| ClickHouse volume, total | 1.96 GB | 196 | (includes parts not yet merged) |
+| `messages` | 0.31 GB | 31 | 90 days (365 from May 2027) |
+| `message_events` | 0.26 GB | 26 | 90 days |
+| `server_log` | 0.16 GB | 16 | 365 days |
+| `message_refs` | 0.07 GB | 7 | 50 hours |
+| ClickHouse's own logs (query, processors, part, trace…) | 0.13 GB | 13 | 3 days |
+| Postgres | none (shrank after vacuum) | ~0 | — |
+
+About 90 bytes a message stay; the rest of the 196 is merge work in flight. An earlier snapshot (`storage/at-87lakh.txt`)
+showed `query_log` at 3.87 GiB, but that had piled up over several days of earlier test runs: within one crore it
+grew only 4 bytes a message.
 
 A first attempt at 19:16 mixed a campaign process and an API process on one stack and was stopped within two
 minutes: each load-test process deletes every "Load test Airtel" connection at setup, so the second one removed the
