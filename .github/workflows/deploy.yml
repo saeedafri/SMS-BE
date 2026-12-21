@@ -81,6 +81,22 @@ jobs:
           printf 'Host relay\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath ~/.ssh/cm-%%r@%%h:%%p\n  ControlPersist 5m\n' \
             "${{ secrets.HOSTINGER_HOST }}" "${{ secrets.HOSTINGER_USER }}" > ~/.ssh/config
 
+      # GitHub's runners sometimes cannot reach the server for a minute or two: on
+      # 21 Dec two deploys (a557fa5, 55ce51b) died at Upload with ssh exit 255,
+      # and sshd logged no attempt at all, so the drop is upstream of the box.
+      # Wait it out here, before anything touches the server; the connection this
+      # opens is the ControlMaster the next steps reuse (ControlPersist 5m).
+      - name: Reach the server
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if ssh relay true; then echo "reached the server on attempt $attempt"; exit 0; fi
+            wait=$((attempt * 15))
+            echo "::warning::ssh attempt $attempt failed; retrying in ${wait}s"
+            sleep "$wait"
+          done
+          echo "::error::could not reach the server after 6 attempts"
+          exit 1
+
       - name: Build goose only if the server lacks it
         run: |
           have=$(ssh relay '/opt/relay-test/goose -version 2>/dev/null' || true)
@@ -103,8 +119,18 @@ jobs:
           cp deploy/Dockerfile stage/release/
           cp deploy/docker-compose.yml deploy/clickhouse-limits.xml scripts/clickhouse_migrate.py \
              deploy/relay-backup.sh deploy/relay-backup.service deploy/relay-backup.timer stage/
-          tar -czf - -C stage . | ssh relay \
-            'rm -rf /opt/relay-test/incoming && mkdir -p /opt/relay-test/incoming && tar -xzf - -C /opt/relay-test/incoming'
+          # Retried whole: a stream cut half way leaves an incomplete incoming/,
+          # which the next attempt removes before unpacking again.
+          for attempt in 1 2 3; do
+            if tar -czf - -C stage . | ssh relay \
+              'rm -rf /opt/relay-test/incoming && mkdir -p /opt/relay-test/incoming && tar -xzf - -C /opt/relay-test/incoming'; then
+              exit 0
+            fi
+            echo "::warning::upload attempt $attempt failed; retrying in $((attempt * 20))s"
+            sleep $((attempt * 20))
+          done
+          echo "::error::upload failed after 3 attempts"
+          exit 1
 
       - name: Migrate, swap, verify, roll back on failure
         run: |
