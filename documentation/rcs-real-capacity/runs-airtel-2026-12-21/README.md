@@ -38,6 +38,15 @@ for 2,500/s (the rate needed for 10 crore in the 10:00–21:00 window). 0.2% ref
 30% read. `10cr-wall.txt` records each crore's start, end and whether every strict check passed; `10cr-stats.csv`
 the box's CPU and memory every 2 s.
 
+### Per crore (measured; updated as each finishes)
+
+| Crore | API sends/s (asked 2,500) | HTTP p50 / p99 | Delivered / failed (refunded) | 429s, all retried | Strict checks |
+|---|---|---|---|---|---|
+| 1 | **2,131** (1 crore in 4,694 s) | 297 ms / 1.08 s | 99,30,324 / 69,676 | 1,801 | **ALL PASS**; wallets ₹34,75,613.40 = delivered × 35 paise |
+
+During crore 1 the box ran at 91–98% of its 2 cores (API ~0.75 core, ClickHouse ~0.56–0.68): through the API, 2 cores
+carry about 2,000–2,400 RCS a second, falling as stored data grows. Crore 2 started at about 1,870/s.
+
 A first attempt at 19:16 mixed a campaign process and an API process on one stack and was stopped within two
 minutes: each load-test process deletes every "Load test Airtel" connection at setup, so the second one removed the
 first one's connections. That was the harness, not Relay; the runs above use one process at a time.

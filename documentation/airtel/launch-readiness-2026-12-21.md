@@ -86,4 +86,4 @@ is also capped by Google at about 10 lakh people per 28 days.
 | 8 | Check the 30-character variable limit before sending; stop a campaign whose INTERNAL_ERROR rate jumps (validation errors arrive late, as webhooks). STOP replies already opt people out (`internal/store/support.go`) | Us |
 | 9 | Limit the Airtel connection to the two real agents (`operator-admin rcs-connection agents`) | Us |
 | 10 | Ask Airtel about the promotional bot's reputation, the 404 "blocked" on the promotional test, and Jio/Vi reach | User |
-| 11 | If the grant is short: several customer IDs (spreading one campaign across them is not built) or more bots | Both |
+| 11 | If the grant is short: several customer IDs. Relay already spreads one agent's sends across accounts by TPS (`RCSRouter.weighted`, `22c7522`); Airtel must confirm one agent may send on each ID | Both |

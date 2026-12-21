@@ -142,7 +142,7 @@ RELAY.lesson({
         { path: ['ops', 'pg'], kind: 'ok', n: 1, delay: 1.6 },
       ],
       pills: [
-        { at: 'bot', text: 'textify_i5rtogje_agent', icon: 'shield' },
+        { at: 'bot', text: 'ID: brand_xxxx_agent', icon: 'shield' },
         { at: 'google', text: 'verifies, then launches', icon: 'check', small: true },
         { at: 'ops', text: 'rcs-launch: agent ID', icon: 'key', small: true },
       ],
@@ -152,7 +152,7 @@ RELAY.lesson({
         { sign: '+', text: 'Relay records the agent ID per tenant' },
       ],
       body: ['After the account, the <strong>bot comes first</strong>: no template and no send exists without one. We do not create it through an API. We fill Airtel’s form (name, logo, colours, contacts, company papers and the DLT <span class="term">PE ID</span>); Airtel’s team files it with Google, which verifies the brand and launches the bot. It takes 2 to 3 working days.',
-        'Our two are launched: transactional “Textify Digitals”, <code>textify_kbppljb2_agent</code>, and promotional “Textify Digitals Promotions”, <code>textify_i5rtogje_agent</code>. <code>operator-admin rcs-launch</code> records each agent ID against the customer in Relay.'],
+        'Our two are launched: transactional “Textify Digitals” and promotional “Textify Digitals Promotions”, each with an Airtel agent ID of the form <code>&lt;brand&gt;_&lt;random&gt;_agent</code>. <code>operator-admin rcs-launch</code> records each agent ID against the customer in Relay.'],
       idea: 'Airtel’s document lists agent-creation APIs but also says bots are made by hand today. Plan on the form: one per brand and use case.',
       refs: ['cmd/operator-admin/main.go::launchRCSAgent', 'cmd/operator-admin/rcs_connections.go::rcsLaunchCarriers', 'documentation/airtel/airtel-rcs-guide-from-zero.md'] },
 
@@ -360,9 +360,9 @@ RELAY.lesson({
       ],
       body: ['<strong>With Airtel (the user):</strong> 1, register the webhook; 2, get the TPS per customer ID in writing, and ask what one “connection” means; 3, change the leaked login, ideally to HMAC; 4, chase the pending template; 5, ask the promotional bot’s reputation and why the test was refused.',
         '<strong>In Relay (us):</strong> set the connection’s rate; send one test and watch it reach delivered; limit the connection to the real agents; poll template status; keep the billing category; check 30-character variables before sending; stop a campaign whose late validation errors jump (STOP replies already opt people out).',
-        '<strong>If the grant is short:</strong> more customer IDs (spreading a campaign across them is not built yet), or more bots.'],
+        '<strong>If the grant is short:</strong> more customer IDs. Relay already spreads one bot’s sends across several accounts, weighted by each one’s TPS (tested tonight across 8); what Airtel must confirm is that one bot may send on each ID.'],
       idea: 'Every item that blocks launch is on Airtel’s side or an email away. Relay’s own ceiling is several times what Airtel allows today.',
-      refs: ['documentation/airtel/airtel-rcs-guide-from-zero.md', 'documentation/airtel/questions-for-airtel.md', 'cmd/operator-admin/rcs_connections.go::setRCSConnectionRate'] },
+      refs: ['documentation/airtel/airtel-rcs-guide-from-zero.md', 'documentation/airtel/questions-for-airtel.md', 'cmd/operator-admin/rcs_connections.go::setRCSConnectionRate', 'internal/connector/rcs_router.go::RCSRouter.weighted'] },
 
     { title: 'Go or no-go on 31 December, and what to watch on the day', short: 'Go / no-go', tag: 'Insight',
       show: ['cust', 'relay', 'nginx', 'iq', 'google', 'phones', 'pg', 'ch', 'ops', 'tps'],
