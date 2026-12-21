@@ -152,7 +152,7 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
 		if err != nil {
-			return airtelEnvelope{}, err
+			return airtelEnvelope{}, notSent(err)
 		}
 		body = bytes.NewReader(encoded)
 	}
@@ -164,7 +164,7 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 
 	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return airtelEnvelope{}, err
+		return airtelEnvelope{}, notSent(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Basic "+a.AuthToken)
@@ -434,8 +434,9 @@ func airtelSendErrorCode(err error) string {
 	}
 	var answer airtelError
 	if !errors.As(err, &answer) {
-		// No answer at all: the request may never have reached Airtel.
-		return "carrier_unreachable"
+		// No answer at all. Refused only if it provably never left; otherwise
+		// Airtel may have accepted it (SubmitTimeout keeps the hold).
+		return rcsSendFailure(err)
 	}
 	if code := airtelErrorCode(answer.message); code != "" {
 		return code
@@ -445,8 +446,12 @@ func airtelSendErrorCode(err error) string {
 		return "carrier_unauthorized"
 	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType:
 		return "platform_request_invalid"
-	case http.StatusRequestTimeout, 499, http.StatusGatewayTimeout:
+	case http.StatusRequestTimeout:
+		// Airtel's gateway never received the whole request.
 		return "carrier_unreachable"
+	case 499, http.StatusGatewayTimeout:
+		// Airtel's upstream was still working on it: it may yet be accepted.
+		return SubmitTimeout
 	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable:
 		return "carrier_unavailable"
 	}

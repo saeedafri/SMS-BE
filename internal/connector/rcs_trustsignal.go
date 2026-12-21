@@ -136,7 +136,7 @@ func (t *TrustsignalRCS) call(ctx context.Context, method, path string, query ur
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return trustsignalReply{}, 0, err
+			return trustsignalReply{}, 0, notSent(err)
 		}
 		reader = bytes.NewReader(encoded)
 	} else {
@@ -145,7 +145,7 @@ func (t *TrustsignalRCS) call(ctx context.Context, method, path string, query ur
 	request, err := http.NewRequestWithContext(ctx, method,
 		strings.TrimRight(t.BaseURL, "/")+path+"?"+query.Encode(), reader)
 	if err != nil {
-		return trustsignalReply{}, 0, errors.New("trustsignal rcs: could not build the request")
+		return trustsignalReply{}, 0, notSent(errors.New("trustsignal rcs: could not build the request"))
 	}
 	request.Header.Set("Content-Type", "application/json")
 	response, err := t.client().Do(request)
@@ -204,7 +204,7 @@ func (t *TrustsignalRCS) submitOne(ctx context.Context, submission Submission) R
 	reply, status, err := t.call(ctx, http.MethodPost, "/api/v1/rcs/with_fallback", nil, payload)
 	switch {
 	case err != nil:
-		return refused("carrier_unreachable")
+		return refused(rcsSendFailure(err))
 	case status == http.StatusTooManyRequests:
 		return throttledReceipt(submission.MessageID, reply.retryAfter)
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:

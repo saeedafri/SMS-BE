@@ -150,7 +150,7 @@ func (v *ViRCS) Reachable(ctx context.Context, agentID string, msisdns []string)
 func (v *ViRCS) do(ctx context.Context, method, path string, payload []byte) (*http.Response, error) {
 	token, err := v.accessToken(ctx)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 
 	var reader *bytes.Reader
@@ -361,7 +361,7 @@ func (v *ViRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 	response, err := v.do(ctx, http.MethodPost, path, encoded)
 	if err != nil {
 		return Receipt{MessageID: submission.MessageID, Accepted: false,
-			ErrorCode: "carrier_unreachable"}
+			ErrorCode: rcsSendFailure(err)}
 	}
 	defer response.Body.Close()
 

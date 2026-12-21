@@ -252,12 +252,12 @@ var (
 func (j *JioRCS) do(ctx context.Context, assistant, method, path string, payload []byte) (*http.Response, error) {
 	token, err := j.accessToken(ctx, assistant)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	request, err := http.NewRequestWithContext(ctx, method,
 		strings.TrimRight(j.BaseURL, "/")+path, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -342,7 +342,7 @@ func jioTransportCode(err error) string {
 	case errors.Is(err, errJioTokenRefused):
 		return "carrier_unauthorized"
 	}
-	return "carrier_unreachable"
+	return rcsSendFailure(err)
 }
 
 // jioResponseCode reads a refused send: the errCode in the body when there is
