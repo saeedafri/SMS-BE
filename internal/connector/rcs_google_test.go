@@ -34,6 +34,8 @@ type fakeGoogle struct {
 	tokens    int
 	sends     map[string]sentMessage // by messageId
 	reachable map[string]bool
+	// lost: take a send and hang up without answering it.
+	lost bool
 }
 
 func startFakeGoogle(t *testing.T) *fakeGoogle {
@@ -83,6 +85,10 @@ func (f *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 		f.sends[r.URL.Query().Get("messageId")] = sentMessage{
 			agentID: r.URL.Query().Get("agentId"), body: string(body)}
 		f.mu.Unlock()
+		if f.lost {
+			hangUp(w)
+			return
+		}
 		if !f.reachable[phone] {
 			w.WriteHeader(http.StatusNotFound)
 			return

@@ -132,7 +132,7 @@ func (j *JioRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 		"/v1/messaging/users/"+url.PathEscape(submission.Msisdn)+"/assistantMessages/async?"+query.Encode(),
 		encoded)
 	if err != nil {
-		return refuse(jioTransportCode(err))
+		return unanswered(submission.MessageID, jioTransportCode(err), submission.MessageID)
 	}
 	defer response.Body.Close()
 

@@ -199,7 +199,7 @@ func TestAirtelInboundCarriesThePostbackAndItsContext(t *testing.T) {
 }
 
 func TestEventsWithNoConsequenceAreIgnoredRatherThanFailing(t *testing.T) {
-	for _, eventType := range []string{"SENT", "BILLING_CATEGORY_UPDATE", "SOMETHING_NEW_IN_2027"} {
+	for _, eventType := range []string{"SENT", "SOMETHING_NEW_IN_2027"} {
 		event, err := ParseAirtelWebhook([]byte(`{"messageId":"m","eventType":"` + eventType + `"}`))
 		if err != nil {
 			t.Fatalf("%s: %v", eventType, err)
@@ -212,6 +212,52 @@ func TestEventsWithNoConsequenceAreIgnoredRatherThanFailing(t *testing.T) {
 		if event.Raw != eventType {
 			t.Errorf("Raw = %q, want the carrier's own name", event.Raw)
 		}
+	}
+}
+
+// Airtel IQ RCS API v2.1 p.61: once an Agent -> User -> Agent cycle completes,
+// the first two messages of the conversation get BILLING_CATEGORY_UPDATE in
+// place of DELIVERED and READ. The outbound one is our message, and the user
+// has replied to it, so it reached the handset: it settles delivered. Ignored,
+// it expired after 48 hours and was refunded (bug 2 of the 21 Dec 2026 audit).
+// The payload is the document's "Message 1" sample.
+func TestAirtelBillingCategoryUpdateDeliversTheOutboundMessage(t *testing.T) {
+	event, err := ParseAirtelWebhook([]byte(`{
+	  "messageId": "01krk8m0vwj07yc3b3db2qc9tz",
+	  "agentId": "airtel_iq_xxxx_xxxxxx_agent",
+	  "msisdn": "+9198200xxxxx",
+	  "messageType": "RCS_MESSAGE",
+	  "msgStream": "OUTBOUND",
+	  "templateId": "01knvss60ejsd2m8qxp1vcpywn",
+	  "messageContent": {"text": "Test Message without variables"},
+	  "eventId": "01krn29kt6n7kgtpsws8we2f3c",
+	  "eventType": "BILLING_CATEGORY_UPDATE",
+	  "sendTime": "2026-05-15T05:38:35.974817722Z",
+	  "systemMetadata": {"BillingInfo": {"convStartTime": "2026-05-14T12:52:10.179Z",
+	    "conversationId": "01krn29kt4vhta67c0mv2ssw5q", "billingCategory": "A2P_CONVERSATION"}}
+	}`))
+	if err != nil {
+		t.Fatalf("ParseAirtelWebhook: %v", err)
+	}
+	if event.Kind != RCSEventDelivery || !event.Delivered || event.Read || event.ErrorCode != "" {
+		t.Fatalf("event = %+v, want a delivery, not a read, no error", event)
+	}
+	if event.CarrierRef != "01krk8m0vwj07yc3b3db2qc9tz" || event.Raw != "BILLING_CATEGORY_UPDATE" {
+		t.Errorf("ref %q raw %q", event.CarrierRef, event.Raw)
+	}
+}
+
+// The second update in the sample is the user's own reply (msgStream INBOUND):
+// not a message of ours, and not a delivery of anything.
+func TestAirtelBillingCategoryUpdateForTheUsersReplyIsIgnored(t *testing.T) {
+	event, err := ParseAirtelWebhook([]byte(`{"messageId":"MxqbuUklU1RSuZrb44zB46KQ",
+	  "msgStream":"INBOUND","messageContent":{"text":"Hi"},"eventType":"BILLING_CATEGORY_UPDATE",
+	  "sendTime":"2026-05-15T05:38:35.977107667Z"}`))
+	if err != nil {
+		t.Fatalf("ParseAirtelWebhook: %v", err)
+	}
+	if event.Kind != RCSEventIgnored || event.Delivered {
+		t.Fatalf("event = %+v, want ignored", event)
 	}
 }
 

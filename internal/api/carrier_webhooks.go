@@ -145,7 +145,8 @@ const rcsWebhookAckWait = 5 * time.Second
 // ~15 s a webhook at ~37 a second on the load-test stack, ClickHouse at 157%
 // CPU and the API idle (RCS load test, 20 Dec 2026). The Settler resolves a
 // batch of references from RecentSends in memory, then message_refs by key
-// (written for every accepted RCS message by refsFor, keyed CARRIER:ref),
+// (written by refsFor for every accepted RCS message, and for a submitted one
+// whose reply was lost when Relay chose its id; keyed CARRIER:ref),
 // and reads the messages by primary key with their created_at. A reference
 // unknown to both is retried for two minutes and then looked up once per
 // batch, not once per webhook.

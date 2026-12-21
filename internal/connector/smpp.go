@@ -440,7 +440,19 @@ func (b *SMPPBind) handle(p pdu.PDU) (pdu.PDU, bool) {
 		b.events.LateSubmit(outcome)
 		return nil, false
 	case *pdu.DeliverSM:
+		if intermediateNotification(v) {
+			// Where the message is, not how it ended: answered at once (an
+			// unanswered deliver_sm is resent forever) and settled never. It
+			// carries no receipt bit, so it used to reach the inbox below as a
+			// person's reply.
+			return v.GetResponse(), false
+		}
 		if report, ok := parseDeliveryReceipt(v); ok {
+			if !report.Final() {
+				// ACCEPTD, ENROUTE: answered, not logged or settled. The
+				// final receipt follows and settles the message.
+				return v.GetResponse(), false
+			}
 			report.Carrier = b.config.Carrier
 			if b.events.ReportAck != nil {
 				answer := v.GetResponse()
@@ -1044,6 +1056,30 @@ func parseReceiptTime(text string) (time.Time, bool) {
 // receipt dates carry no zone; every operator this client binds to is Indian
 // and writes IST.
 var receiptTime = time.FixedZone("IST", 5*3600+1800)
+
+// intermediateStats are the receipt states that say where a message is, not
+// how it ended (SMPP 3.4 Table 5-6): ENROUTE, on its way; ACCEPTD, which
+// Indian operators send when their SMSC has taken the message, before the
+// handset has. The final states are DELIVRD, EXPIRED, DELETED, UNDELIV,
+// REJECTD and UNKNOWN. Settled as failures, these two refunded a message whose
+// DELIVRD was still to come, and the DELIVRD could not move it back (audit of
+// 21 Dec 2026, bug 3). An operator that ever sent ACCEPTD as its last word
+// would leave the message to the reconciler, which refunds it: the money an
+// undelivered receipt gave, a validity window later.
+var intermediateStats = map[string]bool{"ENROUTE": true, "ACCEPTD": true}
+
+// Final reports whether a report ends its message's life. Every webhook
+// report is final; an SMPP receipt is unless its stat is intermediate.
+func (r DeliveryReport) Final() bool {
+	return !intermediateStats[strings.ToUpper(r.Stat)]
+}
+
+// intermediateNotification reports a deliver_sm whose esm_class message type
+// (bits 5-2) is 1000, an intermediate delivery notification (SMPP 3.4
+// §5.2.12). Unlike a delivery receipt (0001) it has no bit 2.
+func intermediateNotification(d *pdu.DeliverSM) bool {
+	return d.EsmClass&0x3C == 0x20
+}
 
 // parseDeliveryReceipt reads the SMPP 3.4 Appendix B receipt text,
 // "id:… sub:… dlvrd:… submit date:… done date:… stat:DELIVRD err:000", which

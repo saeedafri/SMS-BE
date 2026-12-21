@@ -14,6 +14,10 @@ func TestLegalTransitions(t *testing.T) {
 		{messaging.StateAccepted, messaging.StateDelivered},
 		{messaging.StateAccepted, messaging.StateUndelivered},
 		{messaging.StateSubmitted, messaging.StateExpired},
+		// A send whose reply was lost (SUBMIT_TIMEOUT) is submitted; when the
+		// carrier's delivery report for it arrives, that report settles it.
+		{messaging.StateSubmitted, messaging.StateDelivered},
+		{messaging.StateSubmitted, messaging.StateUndelivered},
 	}
 	for _, pair := range legal {
 		if !messaging.CanTransition(pair[0], pair[1]) {
@@ -54,7 +58,6 @@ func TestIllegalTransitionsAreRefused(t *testing.T) {
 		{messaging.StateQueued, messaging.StateDelivered},
 		{messaging.StateQueued, messaging.StateAccepted},
 		{messaging.StateSubmitting, messaging.StateDelivered},
-		{messaging.StateSubmitted, messaging.StateDelivered},
 	}
 	for _, pair := range illegal {
 		if messaging.CanTransition(pair[0], pair[1]) {

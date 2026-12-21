@@ -702,11 +702,21 @@ func outcomeOf(receipt connector.Receipt, found bool) receiptOutcome {
 	case receipt.Accepted:
 		ref := receipt.CarrierRef
 		return receiptOutcome{state: messaging.StateAccepted, ref: &ref}
-	case receipt.ErrorCode == "SUBMIT_TIMEOUT":
+	case receipt.ErrorCode == connector.SubmitTimeout:
 		// Written and never answered. The operator may have taken it, so it is
 		// in flight with its hold, not refused. A late response settles it, and
 		// otherwise the reconciler expires it and releases the hold.
-		return receiptOutcome{state: messaging.StateSubmitted}
+		//
+		// Where Relay chose the carrier's id (Jio, Vi, Google), the receipt
+		// still carries it, and it is kept: refsFor records it, so the
+		// carrier's delivery webhook can settle the message (see
+		// connector.SubmitTimeout for the carriers where it cannot).
+		outcome := receiptOutcome{state: messaging.StateSubmitted}
+		if receipt.CarrierRef != "" {
+			ref := receipt.CarrierRef
+			outcome.ref = &ref
+		}
+		return outcome
 	}
 	if code, ours := ourRefusals[receipt.ErrorCode]; ours {
 		return receiptOutcome{state: messaging.StateRejected, code: code, release: true}

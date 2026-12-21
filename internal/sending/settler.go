@@ -98,6 +98,16 @@ func (t *Settler) Receipt(carrier string, report connector.DeliveryReport) {
 }
 
 func (t *Settler) receipt(carrier string, report connector.DeliveryReport, finish func()) {
+	if !report.Final() {
+		// ACCEPTD or ENROUTE: not an outcome, so nothing to settle. The bind
+		// drops these before the receipt log; this catches the ones a log
+		// written before that fix replays, which settled as failures and
+		// refunded messages that were then delivered.
+		if finish != nil {
+			finish()
+		}
+		return
+	}
 	to := messaging.StateUndelivered
 	if report.Delivered {
 		to = messaging.StateDelivered
