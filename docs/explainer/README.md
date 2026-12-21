@@ -1,6 +1,6 @@
 # SMSBE architecture
 
-An interactive, illustrated course on this product, from the basics up: 45 lessons in 10
+An interactive, illustrated course on this product, from the basics up: 52 lessons in 10
 chapters. It starts with how business messaging and India's rules work, then the market,
 our customers, competitors and go-to-market plan, then follows real messages, money and
 delivery receipts through the real components, drawn as isometric scenes, one step at a
@@ -72,6 +72,16 @@ Update the course in the same change, so the deploy goes through:
    - `"new"`: only in the frontend's contract so far.
 3. **Changed how something works** (a new step in the send path, a new worker, a new limit)?
    The test cannot see that. Edit the lesson that describes it, following `WRITING_LESSONS.md`.
+
+## Where it is published
+
+https://smsbe-architecture.vercel.app (public, marked `noindex` so search engines skip it).
+The Vercel project `smsbe-architecture` is connected to this repo with Root Directory
+`docs/explainer`, so **every push to `main` that changes this folder redeploys it** within a
+minute or two; pushes that leave this folder alone are skipped. `vercel.json` copies only the
+course files (`index.html`, `style.css`, `*.js`, `lessons/`) into `dist/` and serves that, so
+`research/`, the tests and these notes are never published. A push to `main` also deploys the
+backend to the Hostinger server, as usual.
 
 ## Building one for another product
 
