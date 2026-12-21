@@ -11,3 +11,4 @@ seeded in 73s; waiting for the API to load 1 accounts
     90s carrier 633268 (7662/s) backlog 366732 settled 333003 active 10 (late 0) webhooks pending 410227
    100s carrier 700579 (6731/s) backlog 299421 settled 360362 active 10 (late 0) webhooks pending 460803
    110s carrier 771631 (7105/s) backlog 228369 settled 385046 active 10 (late 0) webhooks pending 520152
+   120s carrier 840376 (6874/s) backlog 159624 settled 412315 active 10 (late 0) webhooks pending 580123
