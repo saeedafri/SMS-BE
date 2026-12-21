@@ -208,6 +208,13 @@ func main() {
 			r.Config[k] = v
 		}
 	}
+	if *scenarioMode {
+		if o.channel != "RCS" {
+			log.Fatal("--scenario is rcs only")
+		}
+		runScenario(ctx, admin, ch, o, *out)
+		return
+	}
 	if err := run(ctx, &r, admin, ch, o); err != nil {
 		r.Errors = append(r.Errors, err.Error())
 		log.Print(err)

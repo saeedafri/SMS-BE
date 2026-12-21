@@ -27,7 +27,10 @@ import (
 // does. Nothing is batched on either side, so what it measures is Relay's cost
 // per message and per event.
 type trustsignal struct {
-	apiKey         string
+	apiKey string
+	// apiKeys, when set, are every account's key (scenario mode, several
+	// connections to the same fake carrier); sends are then counted per key.
+	apiKeys        map[string]bool
 	respDelay      time.Duration
 	dlrDelay       time.Duration
 	readDelay      time.Duration
@@ -52,6 +55,17 @@ type trustsignal struct {
 	secMu     sync.Mutex
 	perSecond map[int64]int64
 	handled   []time.Duration // time inside the fake carrier per send, its delay included
+	// keySecond counts send requests per account key per second, and
+	// templates the first and last send and count per carrier template id
+	// (one per campaign in scenario mode).
+	keySecond map[string]map[int64]int64
+	templates map[string]*templateSeen
+}
+
+// templateSeen is what the carrier saw of one carrier template id.
+type templateSeen struct {
+	First, Last int64 // unix nanos
+	Count       int64
 }
 
 func startTrustsignal(addr string, ts *trustsignal) (*http.Server, error) {
@@ -87,7 +101,9 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		took := time.Since(entered)
 		ts.secMu.Lock()
-		ts.handled = append(ts.handled, took)
+		if latencySample.Add(1)%int64(max(*sampleEvery, 1)) == 0 {
+			ts.handled = append(ts.handled, took)
+		}
 		ts.secMu.Unlock()
 	}()
 	arrived := entered.Unix()
@@ -110,7 +126,8 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid request body"}`)
 		return
 	}
-	if r.URL.Query().Get("api_key") != ts.apiKey {
+	key := r.URL.Query().Get("api_key")
+	if (ts.apiKeys == nil && key != ts.apiKey) || (ts.apiKeys != nil && !ts.apiKeys[key]) {
 		ts.badRequests.Add(1)
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"success":false,"message":"Invalid API_KEY"}`)
@@ -127,6 +144,26 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stamp := time.Now().UnixNano()
+	if ts.apiKeys != nil {
+		ts.secMu.Lock()
+		if ts.keySecond == nil {
+			ts.keySecond, ts.templates = map[string]map[int64]int64{}, map[string]*templateSeen{}
+		}
+		perKey := ts.keySecond[key]
+		if perKey == nil {
+			perKey = map[int64]int64{}
+			ts.keySecond[key] = perKey
+		}
+		perKey[arrived]++
+		seen := ts.templates[send.TemplateID]
+		if seen == nil {
+			seen = &templateSeen{First: stamp}
+			ts.templates[send.TemplateID] = seen
+		}
+		seen.Last = stamp
+		seen.Count++
+		ts.secMu.Unlock()
+	}
 	ts.first.CompareAndSwap(0, stamp)
 	ts.last.Store(stamp)
 	ts.accepted.Add(1)
@@ -337,7 +374,9 @@ func (p *webhookPoster) post(body string) bool {
 		}
 	}
 	p.mu.Lock()
-	p.latencies = append(p.latencies, took)
+	if latencySample.Add(1)%int64(max(*sampleEvery, 1)) == 0 {
+		p.latencies = append(p.latencies, took)
+	}
 	if reason != "" {
 		p.errors[reason]++
 	}
