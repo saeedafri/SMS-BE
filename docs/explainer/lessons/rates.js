@@ -15,7 +15,7 @@
      Lanes between the TRX and RX rows: the window, and one second of permissions. */
 RELAY.lesson({
   id: 'operator-rates', chapter: 'scale', order: 0.15, title: 'Reading an operator’s numbers: TPS, TRX and the window', minutes: 9, level: 'Beginner',
-  summary: 'Airtel quoted 500–600 TPS for SMS, 200–300 a second for RCS, and binds approved one by one. What each unit counts, why every one is per second and not per batch, and what Relay does with them today.',
+  summary: 'Airtel quoted 500–600 TPS for SMS, 200–300 a second for RCS (its document’s default is 40 per customer ID), and binds approved one by one. What each unit counts, why every one is per second and not per batch, and what Relay does with them today.',
   learn: [
     { text: 'What TPS counts, and why it is per second, not per batch', at: 1 },
     { text: 'Why a two-part SMS uses two transactions', at: 2 },

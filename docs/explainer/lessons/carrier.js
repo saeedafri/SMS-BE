@@ -316,7 +316,7 @@ RELAY.lesson({
       { id: 'reload', kind: 'block', at: [-1, 4], tone: 'blue', icon: 'refresh', label: 'ReloadRCS\nConnections', sub: 'every minute' },
       { id: 'send', kind: 'block', at: [3, 8], tone: 'blue', icon: 'send', label: 'Send\npipeline', sub: 'rcsPath, chooseLeg' },
       { id: 'rcsrouter', kind: 'block', at: [3, 4], tone: 'mint', icon: 'layers', label: 'RCSRouter', sub: 'paced accounts' },
-      { id: 'airtel', kind: 'tower', at: [3, 0], tone: 'orange', icon: 'antenna', label: 'Airtel IQ', sub: 'static token' },
+      { id: 'airtel', kind: 'tower', at: [3, 0], tone: 'orange', icon: 'antenna', label: 'Airtel IQ', sub: 'Basic login' },
       { id: 'vi', kind: 'tower', at: [5.5, 0], tone: 'orange', icon: 'antenna', label: 'Vi RBM', sub: 'OAuth, cached' },
       { id: 'jio', kind: 'tower', at: [8, 0], tone: 'orange', icon: 'antenna', label: 'Jio JBM', sub: 'per assistant' },
       { id: 'ts', kind: 'tower', at: [10.5, 0], tone: 'orange', icon: 'antenna', label: 'Trustsignal', sub: 'via Sigmo' },
@@ -381,7 +381,7 @@ RELAY.lesson({
         { sign: '~', text: 'Each vendor authenticates its own way' },
         { sign: '~', text: 'Vi’s and Jio’s tokens are cached' },
       ],
-      body: ['<code>RCSIntegrations</code> lists the five the code can talk to: Airtel IQ, Vi RBM, Jio JBM, Google RBM and Trustsignal. Each authenticates its own way. Airtel takes a static token. Vi issues a short-lived OAuth token from an endpoint limited to 60 requests a minute per client, so the token is cached.',
+      body: ['<code>RCSIntegrations</code> lists the five the code can talk to: Airtel IQ, Vi RBM, Jio JBM, Google RBM and Trustsignal. Each authenticates its own way. Airtel takes a static Basic login (username and password, base64-encoded) that never expires until Airtel resets it; HMAC signing is optional. Vi issues a short-lived OAuth token from an endpoint limited to 60 requests a minute per client, so the token is cached.',
         'Jio issues a token per assistant, refreshed a minute before it expires. Google uses a service account and is for testing on invited handsets. Trustsignal (sold as Sigmo) reaches every Indian network through one account.'],
       refs: ['internal/connector/registry.go::RCSIntegrations', 'internal/connector/rcs_airtel.go::AirtelRCS', 'internal/connector/rcs_vi.go::ViRCS', 'internal/connector/rcs_jio.go::JioRCS', 'internal/connector/rcs_google.go::GoogleRBM', 'internal/connector/rcs_trustsignal.go::TrustsignalRCS'] },
 

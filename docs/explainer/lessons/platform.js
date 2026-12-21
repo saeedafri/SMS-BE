@@ -207,7 +207,7 @@ RELAY.lesson({
     { title: 'Talking to operators and vendors', short: 'Carriers', tag: 'How it works',
       show: ['nginx', 'api', 'smsc', 'rcs', 'resend', 'host'],
       focus: ['api', 'smsc', 'rcs', 'resend'], hot: ['smsc'],
-      stats: { piece: 'gosmpp, HTTPS, Resend', why: 'standard protocols', cost: { v: 'carriers unverified', tone: 'bad' } },
+      stats: { piece: 'gosmpp, HTTPS, Resend', why: 'standard protocols', cost: { v: 'SMS: no bind yet', tone: 'bad' } },
       flows: [
         { path: ['api', 'smsc'], kind: 'msg', n: 3 },
         { path: ['api', 'rcs'], kind: 'msg', n: 2, delay: 0.5 },
@@ -224,7 +224,7 @@ RELAY.lesson({
         { sign: '+', text: 'System email through Resend, if keyed' },
       ],
       body: ['SMS leaves over <span class="term">SMPP</span>, the telecom protocol for bulk text, through long-lived TCP binds to each operator’s <span class="term">SMSC</span> (its message centre) whose connection is enabled; with none, it goes to the built-in sandbox. The binds use <span class="term">gosmpp</span>, an open-source Go SMPP library, with Relay’s own throttling and DLT fields on top.',
-        'RCS has an HTTPS client for each of five vendors: Airtel IQ, Vi RBM, Jio JBM, Google RBM and Trustsignal. Which SMS and RCS links carry real traffic in production is not verified here. System email (verification, reset, invites, alerts) goes through <span class="term">Resend</span> when <code>RESEND_API_KEY</code> is set; without it, the email is only logged.',
+        'RCS has an HTTPS client for each of five vendors: Airtel IQ, Vi RBM, Jio JBM, Google RBM and Trustsignal. In production on 21 Dec 2026, one Airtel IQ RCS account is live and no SMPP bind is configured. System email (verification, reset, invites, alerts) goes through <span class="term">Resend</span> when <code>RESEND_API_KEY</code> is set; without it, the email is only logged.',
         'The cost: WhatsApp and customer email have only fake providers today, so they never reach a real phone or inbox.'],
       refs: ['go.mod::gosmpp', 'internal/connector/smpp.go::SMPPBind', 'internal/connector/smpp.go::SMPPRouter', 'cmd/control-api/main.go::run', 'internal/connector/rcs_router.go::RCSRouter', 'internal/connector/rcs_airtel.go::AirtelRCS', 'internal/mailer/mailer.go::Mailer', 'deploy/api.env.example::RESEND_API_KEY'] },
 
@@ -311,7 +311,7 @@ RELAY.lesson({
         { sign: '~', text: 'Competitors publish 99.9% to 99.99%' },
       ],
       body: ['Everything runs on one Hostinger server. If the machine, its disk or its network fails, the API, the binds and all four datastores stop together, and no second copy takes over. Each deploy also restarts the only API process.',
-        'A backup runs nightly between 02:30 and 02:40, and every deploy keeps a Postgres dump. Until an off-box target, <code>BACKUP_RCLONE_TARGET</code>, is set, those copies sit on the same disk. Whether production sets it is unverified.',
+        'A backup runs nightly between 02:30 and 02:40, and every deploy keeps a Postgres dump. Until an off-box target, <code>BACKUP_RCLONE_TARGET</code>, is set, those copies sit on the same disk. Production does not set it (checked 21 Dec 2026), so today the backups share the server’s disk.',
         'Enterprise buyers ask about this first. Twilio publishes 99.95% monthly API availability, 99.99% on its Enterprise Edition; Kaleyra claims 99.9% to 99.99% uptime. Relay publishes no availability figure today.'],
       idea: '99.95% of a 30-day month is about 22 minutes of downtime (our arithmetic). On one server, every deploy, reboot and disk swap has to fit inside that.',
       refs: ['deploy/relay-backup.timer::OnCalendar', 'deploy/relay-backup.timer::RandomizedDelaySec', 'deploy/relay-backup.sh::BACKUP_RCLONE_TARGET', 'deploy/docker-compose.yml::unless'],

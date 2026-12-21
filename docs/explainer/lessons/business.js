@@ -223,7 +223,7 @@ RELAY.lesson({
       ],
       body: ['At the end of August 2026 India had 1,312.25 million wireless subscribers, 92.75% with private operators, per TRAI. A summary of TRAI data puts October 2026 shares at about 39.3% Jio, 38.1% Airtel, 15.4% Vi and 7.3% BSNL.',
         'So a platform needs routes into Jio, Airtel and Vi to deliver at scale. Each route is a contract: the operator sets the speed (TPS, messages a second) and any deposit, and the research found no operator that publishes either. Airtel quoted Relay 500–600 a second per connection on request.',
-        'Relay keeps routes and SMPP bind settings per operator and opens the binds at boot. Whether a live bind exists in production is unverified.'],
+        'Relay keeps routes and SMPP bind settings per operator and opens the binds at boot. Production had no live bind on 21 Dec 2026.'],
       refs: ['internal/api/connections.go::Server.BootSMPP', 'db/migrations/00018_operator.sql::routes', 'documentation/airtel/throughput.md'],
       sources: [SRC.trai125, SRC.telecomtalk] },
 
@@ -283,7 +283,7 @@ RELAY.lesson({
       body: ['Some signals point to SMS slowing. Proximus Global, Route Mobile’s parent, reportedly cites a slowdown of the CPaaS SMS market, and SMS’s share of Tanla’s revenue fell as its other channels rose from 18.2% to 29.2% in a year. Totals still grow: in Q2 FY27 Tanla’s revenue rose 25.3%, Route Mobile’s 5.4%.',
         '<span class="term">RCS</span> (Rich Communication Services: branded messages in the phone’s own messaging app) is growing: Infobip reports Indian RCS interactions up 70% in its 2026 report, and 108% from H1 2025 to H1 2026. Jio’s new rates from 1 September 2026: OTP ₹0.11–0.16, marketing ₹0.27–0.30.',
         'WhatsApp has billed per delivered message since July 2025; providers report about ₹0.115 for an Indian authentication message (one source says ₹0.145), close to an SMS.'],
-      idea: 'Relay has RCS adapters for five vendors, with SMS fallback in campaigns; whether live vendor credentials exist is unverified. Its WhatsApp runs on a simulated provider today, so it cannot sell into that growth yet.',
+      idea: 'Relay has RCS adapters for five vendors, with SMS fallback in campaigns; production has one live account, Airtel IQ (21 Dec 2026). Its WhatsApp runs on a simulated provider today, so it cannot sell into that growth yet.',
       refs: ['internal/sending/service.go::Service.rcsPath', 'internal/store/rcs_connections.go::RCSCarriersByPriority', 'internal/connector/whatsapp.go::FakeWhatsApp'],
       sources: [SRC.proximus, SRC.tanlaQ4, SRC.tanlaQ2, SRC.routeQ2res, SRC.infobipTrends, SRC.infobip108, SRC.jioRCS, SRC.meta, SRC.myoperator] },
 
@@ -667,7 +667,7 @@ RELAY.lesson({
       pills: [
         { at: 'gupshup', text: '“10,000 TPS” at peak', icon: 'gauge' },
         { at: 'twilio', text: '20 seg/s per bind', icon: 'gauge' },
-        { at: 'relay', text: 'live bind: unverified', icon: 'alert', warn: true },
+        { at: 'relay', text: 'no live bind yet', icon: 'alert', warn: true },
       ],
       changed: [
         { sign: '-', text: 'No vendor publishes Indian per-operator TPS' },

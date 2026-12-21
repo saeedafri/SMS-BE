@@ -871,7 +871,7 @@ RELAY.lesson({
       ],
       body: ['SMS reaches every mobile phone with no app: India had 1,312.25 million wireless subscribers in August 2026. It carries plain text, 160 GSM-7 characters a segment, and the header is its only branding.',
         'One Indian provider lists ₹0.25 down to ₹0.16 a message plus 18% GST (December 2026). Every commercial SMS passes DLT, and receipts come from the operator’s SMSC.',
-        'In Relay, SMS is real: live once an operator bind is configured, sandbox until then. Whether production has live binds is not verified.'],
+        'In Relay, SMS is real: live once an operator bind is configured, sandbox until then. Production had no SMPP bind configured on 21 Dec 2026, so no SMS goes to an operator yet.'],
       refs: ['internal/api/channels.go::Server.channelMode', 'internal/connector/smpp.go::SMPPRouter.Configured'],
       sources: [PR125, MSG91] },
 
@@ -912,8 +912,8 @@ RELAY.lesson({
         { sign: '~', text: 'Relay: Airtel, Vi, Jio, Google, Trustsignal' },
       ],
       body: ['In India, Google lets a new promotional agent send 2 opening messages per user per 28 days and reach 1 million users; a high-reputation agent gets 8 and 300 million. Business-initiated messages go only 7 AM to 10 PM. Google publishes no per-second rate.',
-        'Receipts arrive as <code>DELIVERED</code> webhook events; an offline phone is retried for up to 30 days. Whether DLT covers RCS is unresolved: no TRAI text found says so, but Indian vendors such as mtalkz and MSG91 say it does.',
-        'In Relay, RCS is real: adapters for Airtel, Vi, Jio, Google and Trustsignal, receipts at <code>/v1/carrier-webhooks/rcs/{vendor}/{token}</code>. Whether live credentials are configured is not verified.'],
+        'Receipts arrive as webhook events (delivered, read, failed) once the carrier has registered our webhook address; an offline phone is retried for up to 30 days. Whether DLT covers RCS is unresolved: no TRAI text found says so, but Indian vendors such as mtalkz and MSG91 say it does.',
+        'In Relay, RCS is real: adapters for Airtel, Vi, Jio, Google and Trustsignal, receipts at <code>/v1/carrier-webhooks/rcs/{vendor}/{token}</code>. On 21 Dec 2026 production had one live account, Airtel IQ, and none for the other four.'],
       refs: ['internal/connector/rcs_airtel.go::AirtelRCS', 'internal/connector/rcs_vi.go::ViRCS', 'internal/connector/rcs_jio.go::JioRCS', 'internal/connector/rcs_trustsignal.go::TrustsignalRCS', 'internal/api/carrier_webhooks.go::Server.receiveRCSWebhook'],
       sources: [GUSE, GSEND, GBP, MTALKZ, MSG91RCS] },
 

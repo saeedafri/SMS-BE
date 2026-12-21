@@ -14,7 +14,7 @@
 RELAY.lesson({
   id: 'launch-airtel', chapter: 'launch', order: 1,
   title: '10 crore Airtel RCS on 1 January, step by step',
-  minutes: 16, level: 'Beginner',
+  minutes: 18, level: 'Beginner',
   summary: 'Everything that must be true for Relay to send 10 crore RCS messages through Airtel on 1 January: the words, what Airtel and Google make, what we make, how a message travels and is paid for, the arithmetic of speed, and what is still missing on 21 December.',
   learn: [
     { text: 'The words: RCS and SMS, bot, template, TPS and TRX', at: 1 },
@@ -326,7 +326,7 @@ RELAY.lesson({
         { path: ['relay', 'iq', 'google', 'phones'], kind: 'msg', n: 3 },
       ],
       pills: [
-        { at: 'relay', text: 'Relay: 2,966–4,676/s', icon: 'cpu' },
+        { at: 'relay', text: 'Relay: 2,000–3,900/s', icon: 'cpu' },
         { at: 'iq', text: 'Airtel: 40/s per ID', icon: 'gauge', warn: true },
       ],
       changed: [
@@ -335,7 +335,7 @@ RELAY.lesson({
         { sign: '+', text: '24 h needs 29 IDs at 40/s, or 4 at 300/s' },
       ],
       body: ['Time = 10 crore ÷ (TPS per customer ID × customer IDs). At Airtel’s default 40/s one ID needs <strong>29 days</strong> round the clock; by 1 January it would carry about 3.6 crore. At the 200–300/s Airtel mentioned by email, one ID needs 3.9 to 5.8 days.',
-        'Relay itself is not the limit. On a test machine given the Hostinger server’s limits (2 cores, 8 GB, an OrbStack VM on a Mac, Kafka on) it settled <strong>2,966 to 4,676 RCS messages a second</strong> against a fake carrier: 2.6× the 24-hour need (measured there; not yet on the server itself).',
+        'Relay itself is not the limit. On a test machine given the Hostinger server’s limits and production’s shape (2 cores, 8 GB, no Kafka; an OrbStack VM on a Mac) it settled <strong>3,064 to 3,927 campaign messages a second</strong>, and took <strong>2,000 to 2,400 a second through the API</strong> with both cores busy: 1.7 to 3.4× the 24-hour need (measured there; not yet on the server itself).',
         'So 10 crore in a day needs about 1,160 to 2,500 a second from Airtel, in writing: a higher grant, or several customer IDs.'],
       idea: 'More Relay servers would not help: two servers on one customer ID still share its 40 a second.',
       refs: ['internal/connector/rcs_limiter.go::DefaultRCSRate', 'documentation/rcs-real-capacity/RUN-2026-12-21.md', 'documentation/airtel/throughput.md'] },
@@ -363,6 +363,32 @@ RELAY.lesson({
         '<strong>If the grant is short:</strong> more customer IDs (spreading a campaign across them is not built yet), or more bots.'],
       idea: 'Every item that blocks launch is on Airtel’s side or an email away. Relay’s own ceiling is several times what Airtel allows today.',
       refs: ['documentation/airtel/airtel-rcs-guide-from-zero.md', 'documentation/airtel/questions-for-airtel.md', 'cmd/operator-admin/rcs_connections.go::setRCSConnectionRate'] },
+
+    { title: 'Go or no-go on 31 December, and what to watch on the day', short: 'Go / no-go', tag: 'Insight',
+      show: ['cust', 'relay', 'nginx', 'iq', 'google', 'phones', 'pg', 'ch', 'ops', 'tps'],
+      focus: ['relay', 'nginx', 'ch', 'ops'], hot: ['ops'],
+      stats: { step: 'launch day', who: 'operator on duty', today: { v: '5 of 8 gates open', tone: 'bad' } },
+      flows: [
+        { path: ['cust', 'relay', 'iq', 'google', 'phones'], kind: 'msg', n: 2 },
+        { path: ['iq', 'nginx', 'relay'], kind: 'dlr', n: 2, delay: 0.8 },
+        { path: ['relay', 'ch'], kind: 'ok', n: 1, delay: 1.4 },
+      ],
+      pills: [
+        { at: 'nginx', text: 'no webhook = no go', icon: 'ban', warn: true },
+        { at: 'ops', text: 'pause, never delete', icon: 'clock', small: true },
+        { at: 'ch', text: 'watch disk and memory', icon: 'disk', small: true },
+      ],
+      changed: [
+        { sign: '+', text: 'Go: webhook proven, TPS set, backups off-box' },
+        { sign: '+', text: 'Watch: delivered vs accepted, 429s, errors, disk' },
+        { sign: '~', text: 'Rollback: pause the campaign; refunds are automatic' },
+      ],
+      body: ['<strong>Go only if all hold on 31 December:</strong> a test message reached <em>delivered</em> through the registered webhook; Airtel’s TPS is in writing and set on every connection; each template is approved under the right bot; the customer’s wallet covers the whole send; backups leave the server and one restore was tried; ClickHouse has memory headroom and its query log is off; free disk covers the day; no deploy is scheduled between 07:00 and 22:00.',
+        'Today the webhook, the TPS grant and the off-box backup are not in place, and at 10 crore a day the disk would fill within about four days on today’s settings.',
+        '<strong>On the day, watch:</strong> delivered against accepted (a gap means reports are not arriving), 429s per customer ID, late INTERNAL_ERROR reports (a bad template or variable), free disk and ClickHouse memory.',
+        '<strong>If something is wrong:</strong> pause the campaign. Nothing is lost: unsent recipients wait, held money stays held, and anything that never gets a report is refunded at expiry. Resume when fixed.'],
+      idea: 'Every brand sends under its own bot. Today only Textify’s two bots exist, so a client’s 10 crore needs that client’s bot first: 2 to 3 working days, plus template approval.',
+      refs: ['internal/api/campaign_halt.go::Server.PauseCampaign', 'internal/api/campaign_halt.go::Server.ResumeCampaign', 'internal/sending/reconciler.go::Service.Reconcile', 'documentation/airtel/launch-readiness-2026-12-21.md'] },
   ],
 });
 
