@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,6 +61,15 @@ func openRCS(ctx context.Context, operator client, admin *pgxpool.Pool, box *sec
 		return rcsAccount{}, err
 	}
 	account := rcsAccount{connection: created.ID}
+	// A contracted rate for the fake account, as an operator sets one for a
+	// real carrier with `operator-admin rcs-connection rate`: in-flight sends
+	// are then sized TPS x round trip (up to 2,048) instead of the unpaced 512,
+	// which otherwise caps one account near 10,000 sends/s at 50 ms.
+	if tps, _ := strconv.Atoi(os.Getenv("LOADTEST_RCS_TPS")); tps > 0 {
+		if _, err := admin.Exec(ctx, `UPDATE rcs_connections SET max_tps = $1 WHERE id = $2`, tps, created.ID); err != nil {
+			return account, err
+		}
+	}
 	if _, err := store.SetRCSConnectionStatus(ctx, admin, created.ID, "active"); err != nil {
 		return account, err
 	}
