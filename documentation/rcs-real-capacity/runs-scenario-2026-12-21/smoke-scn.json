@@ -1,0 +1,259 @@
+{
+  "config": {
+    "accountTPS": "100",
+    "accounts": 3,
+    "arriveEvery": "30s",
+    "arriveN": 2000,
+    "arrivePattern": "2,1",
+    "arriveUntil": "1m0s",
+    "bigN": 5000,
+    "bigTenants": 2,
+    "dlrDelay": "2s",
+    "rcsRespDelay": "50ms",
+    "readPct": 100,
+    "webhookConcurrency": 512
+  },
+  "seedSeconds": 0.225076292,
+  "campaigns": [
+    {
+      "kind": "big",
+      "tenant": "11564653-fce3-4f7b-9adf-69cae9c49218",
+      "id": "abb0890f-7174-4740-ac5c-d9436c06a24f",
+      "recipients": 5000,
+      "carrierTemplate": "lt-tpl-7306ed95ec9f",
+      "launchOffsetS": 0.000063042,
+      "launchSeconds": 0.050027375,
+      "firstSendWaitS": 0.385451958,
+      "lastSendOffsetS": 37.374711,
+      "finishOffsetS": 40.004757209,
+      "carrierSends": 5000,
+      "sendRate": 135.2,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 5000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "kind": "big",
+      "tenant": "ffc01fb1-4edd-40a6-bac4-d3286b0203dd",
+      "id": "9753aa35-58f8-4835-949a-58a66e6a4b49",
+      "recipients": 5000,
+      "carrierTemplate": "lt-tpl-9d92e6d7388f",
+      "launchOffsetS": 0.000017959,
+      "launchSeconds": 0.050686375,
+      "firstSendWaitS": 0.154247041,
+      "lastSendOffsetS": 37.303397,
+      "finishOffsetS": 40.007473167,
+      "carrierSends": 5000,
+      "sendRate": 134.6,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 5000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "kind": "late",
+      "tenant": "5e29c3ca-b4fd-4553-b8ca-d0aa136619a1",
+      "id": "b2b76a52-a65b-4455-99d9-9bb2ee2b83b8",
+      "recipients": 2000,
+      "carrierTemplate": "lt-tpl-d847f51fae92",
+      "launchOffsetS": 30.000387584,
+      "launchSeconds": 0.032702916,
+      "firstSendWaitS": 0.48542941600000233,
+      "lastSendOffsetS": 47.283395,
+      "finishOffsetS": 50.009767709,
+      "carrierSends": 2000,
+      "sendRate": 119.1,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 2000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "kind": "late",
+      "tenant": "5e29c3ca-b4fd-4553-b8ca-d0aa136619a1",
+      "id": "f5d571b7-018d-4e46-a443-11cce9ca3574",
+      "recipients": 2000,
+      "carrierTemplate": "lt-tpl-cc6de9f54c91",
+      "launchOffsetS": 30.000357667,
+      "launchSeconds": 0.025662583,
+      "firstSendWaitS": 0.38392333300000203,
+      "lastSendOffsetS": 47.212414,
+      "finishOffsetS": 50.012259125,
+      "carrierSends": 2000,
+      "sendRate": 118.8,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 2000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "kind": "late",
+      "tenant": "04469d5d-8510-46d5-a619-6432caf1e43a",
+      "id": "705ceee7-b4a8-46e8-b148-2ab3cdfdc751",
+      "recipients": 2000,
+      "carrierTemplate": "lt-tpl-355275f0aaea",
+      "launchOffsetS": 60.001249209,
+      "launchSeconds": 0.046383208,
+      "firstSendWaitS": 0.13061279099999723,
+      "lastSendOffsetS": 66.858434,
+      "finishOffsetS": 70.020552167,
+      "carrierSends": 2000,
+      "sendRate": 297.3,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 2000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "tenants": [
+    "11564653-fce3-4f7b-9adf-69cae9c49218",
+    "ffc01fb1-4edd-40a6-bac4-d3286b0203dd",
+    "5e29c3ca-b4fd-4553-b8ca-d0aa136619a1",
+    "04469d5d-8510-46d5-a619-6432caf1e43a"
+  ],
+  "carrierPacing": {
+    "capTPS": 300,
+    "carrierHandlerMax": "53ms",
+    "carrierHandlerP50": "50.2ms",
+    "carrierHandlerP99": "51.1ms",
+    "max1s": 297,
+    "max30sAvg": 297,
+    "maxOverCap": 0,
+    "p50Second": 297,
+    "p99Second": 297,
+    "seconds": 68,
+    "secondsOverCap": 0
+  },
+  "perAccount": {
+    "account00": {
+      "max1s": 99,
+      "maxOverCap": 0,
+      "seconds": 56,
+      "secondsOverCap": 0,
+      "sends": 5333
+    },
+    "account01": {
+      "max1s": 99,
+      "maxOverCap": 0,
+      "seconds": 56,
+      "secondsOverCap": 0,
+      "sends": 5334
+    },
+    "account02": {
+      "max1s": 99,
+      "maxOverCap": 0,
+      "seconds": 56,
+      "secondsOverCap": 0,
+      "sends": 5333
+    }
+  },
+  "saturated": {
+    "avg": 297,
+    "expectedAt": 297,
+    "max": 297,
+    "min": 297,
+    "p1": 297,
+    "p5": 297,
+    "p50": 297,
+    "p99": 297,
+    "seconds": 6,
+    "target": 300
+  },
+  "webhooks": {
+    "errors": {},
+    "failed": 0,
+    "latencyMax": "38ms",
+    "latencyP50": "5.2ms",
+    "latencyP90": "7.3ms",
+    "latencyP95": "8ms",
+    "latencyP99": "10.3ms",
+    "peakConcurrency": 27,
+    "perSecond": 472.58168212555194,
+    "posted": 32000,
+    "reads": 16000,
+    "retries": 0
+  },
+  "operator": {
+    "accepted": 16000,
+    "badRequests": 0,
+    "peakConcurrency": 18,
+    "refused": 0,
+    "requests": 16000,
+    "undelivered": 0,
+    "webhookFailed": 0,
+    "webhookPeakConcurrency": 27,
+    "webhookReads": 16000,
+    "webhookRetries": 0,
+    "webhooksPosted": 32000
+  },
+  "wallet": {
+    "charged": 560000,
+    "expected": 560000
+  },
+  "outcomes": {},
+  "apiErrors": {},
+  "sizes": {
+    "after": {
+      "postgresBytes": 35183639,
+      "clickhouseBytes": {
+        "campaign_counts": 3147,
+        "message_events": 387186,
+        "message_rollup_hourly": 5110,
+        "messages": 562845,
+        "server_log": 324546277
+      }
+    },
+    "seeded": {
+      "postgresBytes": 35109911,
+      "clickhouseBytes": {
+        "server_log": 324344872
+      }
+    },
+    "start": {
+      "postgresBytes": 21822487,
+      "clickhouseBytes": {
+        "server_log": 324342154
+      }
+    }
+  },
+  "wallSeconds": 70.020602042,
+  "errors": null,
+  "startUnix": 1797847174,
+  "endUnix": 1797847244,
+  "totals": {
+    "carrierAccepted": 16000,
+    "carrierRequests": 16000,
+    "recipients": 16000
+  },
+  "lateFirstSendWaits": {
+    "max": 0.48542941600000233,
+    "min": 0.13061279099999723,
+    "p50": 0.38392333300000203
+  }
+}

@@ -1,0 +1,42 @@
+tenants to drop 22
+Timing is on.
+BEGIN
+Time: 0.040 ms
+SELECT 22
+Time: 13.646 ms
+ALTER TABLE
+Time: 0.214 ms
+DELETE 22
+Time: 242283.098 ms (04:02.283)
+ALTER TABLE
+Time: 5.511 ms
+DELETE 22
+Time: 39.792 ms
+COMMIT
+Time: 1.498 ms
+VACUUM
+Time: 4465.247 ms (00:04.465)
+ tenants_left 
+--------------
+            0
+(1 row)
+
+Time: 1.968 ms
+ contacts_left 
+---------------
+             0
+(1 row)
+
+Time: 0.769 ms
+ pg_size_pretty 
+----------------
+ 25 MB
+(1 row)
+
+Time: 1.852 ms
+ 
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs

@@ -1,0 +1,22 @@
+exit 1
+RCS N=100000 x 10 tenants  launch 4.7s  wall 712.0s  submit 7063/s  settle 370/s
+carrier requests 7063/s  peak concurrency 512
+webhooks map[errors:map[Post "http://127.0.0.1:8080/v1/carrier-webhooks/rcs/trustsignal/<webhook-token>:3072] failed:512 latencyMax:1m0.007s latencyP50:35.6ms latencyP90:137.7ms latencyP95:275ms latencyP99:741ms peakConcurrency:512 perSecond:741.513159607635 posted:1999488 reads:999488 retries:2560]
+pacing map[carrierHandlerMax:106ms carrierHandlerP50:50ms carrierHandlerP99:52.9ms max1s:8826 max30sAvg:7303.8 p50Second:7052 p99Second:8738 seconds:143]
+carrier map[accepted:1000000 badRequests:0 peakConcurrency:512 refused:0 requests:1000000 undelivered:0 webhookFailed:512 webhookPeakConcurrency:512 webhookReads:999488 webhookRetries:2560 webhooksPosted:1999488]
+wallet map[charged:35000000 expected:35000000]
+outcomes map[delivered:1000000 read_at set:1000000]
+postgres: contacts +784162816 bytes (784/contact), campaign +352256 bytes (0/msg)
+clickhouse: +33271888 bytes (33/msg) map[campaign_counts:5409 message_events:377876664 message_rollup_hourly:4797 messages:470829872 server_log:277309700]
+api errors: map[ERROR request failed:3075 ERROR settlement batch failed: store: load message states: context deadline exceeded:1 WARN abuse guard skipped: redis: context canceled:14 WARN delivery report not on disk in time; asking the carrier to send it again:3072 WARN request refused or slow:26110]
+errors: [GET /v1/campaigns/4817ab5d-7cff-4e33-814f-829649c0e055: Get "http://127.0.0.1:8080/v1/campaigns/4817ab5d-7cff-4e33-814f-829649c0e055": context deadline exceeded (Client.Timeout exceeded while awaiting headers) GET /v1/campaigns/f1fb47b8-888b-424d-9fbe-374d570e5f72: Get "http://127.0.0.1:8080/v1/campaigns/f1fb47b8-888b-424d-9fbe-374d570e5f72": context deadline exceeded (Client.Timeout exce
+samples 90 (busy 88)
+component     cpu avg busy    p95   peak  mem avg MiB  mem peak MiB
+box                   1.84   1.98   2.00         4607          5244
+api                   0.47   0.82   1.03          804          1016
+clickhouse            0.53   0.94   1.31         1035          1247
+postgres              0.37   1.85   2.10          951          1273
+kafka                 0.09   0.57   0.80          489           614
+redis                 0.00   0.01   0.04            4             7
+root disk used MiB: start 25367 end 26251 peak 26534
+(cores: 1.00 = one full core; box = whole 2-vCPU VM)

@@ -1,0 +1,22 @@
+exit 0
+RCS N=100000 x 10 tenants  launch 5.4s  wall 248.1s  submit 7594/s  settle 4153/s
+carrier requests 7594/s  peak concurrency 512
+webhooks map[errors:map[] failed:0 latencyMax:2.129s latencyP50:30.2ms latencyP90:109.2ms latencyP95:239.1ms latencyP99:630.2ms peakConcurrency:512 perSecond:8355.850400464158 posted:2000000 reads:1000000 retries:0]
+pacing map[carrierHandlerMax:168ms carrierHandlerP50:50ms carrierHandlerP99:52.8ms max1s:9369 max30sAvg:8081.1 p50Second:7620 p99Second:9298 seconds:133]
+carrier map[accepted:1000000 badRequests:0 peakConcurrency:512 refused:0 requests:1000000 undelivered:0 webhookFailed:0 webhookPeakConcurrency:512 webhookReads:1000000 webhookRetries:0 webhooksPosted:2000000]
+wallet map[charged:35000000 expected:35000000]
+outcomes map[delivered:1000000 read_at set:1000000]
+postgres: contacts +803160064 bytes (803/contact), campaign +598016 bytes (1/msg)
+clickhouse: +70136177 bytes (70/msg) map[campaign_counts:9122 message_events:476872351 message_rollup_hourly:9045 messages:595222394 server_log:305484604]
+api errors: map[WARN request refused or slow:9833]
+errors: []
+samples 82 (busy 82)
+component     cpu avg busy    p95   peak  mem avg MiB  mem peak MiB
+box                   1.80   1.98   2.00         4625          4998
+api                   0.44   0.79   0.93          808          1040
+clickhouse            0.58   0.95   1.24         1176          1441
+postgres              0.40   1.92   1.98          949          1542
+kafka                 0.06   0.39   0.72          478           597
+redis                 0.00   0.01   0.02            4             5
+root disk used MiB: start 29483 end 29893 peak 30419
+(cores: 1.00 = one full core; box = whole 2-vCPU VM)

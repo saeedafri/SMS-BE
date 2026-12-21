@@ -1,0 +1,13 @@
+provisioned 26 tenants, 31 campaigns; seeding contacts
+seeded in 73s; waiting for the API to load 1 accounts
+    10s carrier 49300 (4930/s) backlog 950700 settled 8685 active 10 (late 0) webhooks pending 30412
+    20s carrier 112629 (6333/s) backlog 887371 settled 61823 active 10 (late 0) webhooks pending 51768
+    30s carrier 175941 (6331/s) backlog 824059 settled 107952 active 10 (late 0) webhooks pending 81202
+    40s carrier 244865 (6892/s) backlog 755135 settled 152319 active 10 (late 0) webhooks pending 118633
+    50s carrier 319570 (7470/s) backlog 680430 settled 190505 active 10 (late 0) webhooks pending 164002
+    60s carrier 399340 (7977/s) backlog 600660 settled 219935 active 10 (late 0) webhooks pending 228084
+    70s carrier 477042 (7770/s) backlog 522958 settled 256251 active 10 (late 0) webhooks pending 286469
+    80s carrier 556649 (7961/s) backlog 443351 settled 288486 active 10 (late 0) webhooks pending 348652
+    90s carrier 633268 (7662/s) backlog 366732 settled 333003 active 10 (late 0) webhooks pending 410227
+   100s carrier 700579 (6731/s) backlog 299421 settled 360362 active 10 (late 0) webhooks pending 460803
+   110s carrier 771631 (7105/s) backlog 228369 settled 385046 active 10 (late 0) webhooks pending 520152
