@@ -116,6 +116,8 @@ function fit(scene) {
   const grow = r => { b = { x0: Math.min(b.x0, r.x0), y0: Math.min(b.y0, r.y0), x1: Math.max(b.x1, r.x1), y1: Math.max(b.y1, r.y1) }; };
   for (const n of scene.nodes) { const g = geom(n); grow(g.box); g.texts.forEach(grow); grow({ x0: g.box.x0, y0: g.box.y0 - 40, x1: g.box.x1, y1: g.box.y0 }); }
   for (const l of scene.lanes || []) grow(boxOf(laneGeom(l).sil));
+  // wire bends too, or a wire routed round the edge of the floor runs off the stage
+  for (const w of scene.wires || []) for (const v of w.via || []) { const q = ISO.proj(v[0], v[1]); grow({ x0: q.x, y0: q.y, x1: q.x, y1: q.y }); }
   const pad = 18;
   let x = b.x0 - pad, y = b.y0 - pad - (scene.top ?? 64), w = b.x1 - b.x0 + pad * 2, h = b.y1 - y + pad;
   const want = scene.aspect || 1000 / 640;
@@ -143,13 +145,18 @@ function wireSegs(scene, nodes) {
   }
   return out;
 }
+/* The share of the stage's height the stat cards cover (about 62 px of a 540 px stage, with room
+ * for narrower windows). */
+const HUD_SHARE = 0.14;
 function place(scene, step, vb) {
   const { nodes, lanes } = shownIn(scene, step);
   const gs = nodes.map(geom);
   const blocks = [...gs.map(g => g.sil), ...gs.flatMap(g => g.texts.map(rectPoly)), ...lanes.map(l => laneGeom(l).sil), ...wireSegs(scene, nodes).map(x => x.seg)];
   const byId = Object.fromEntries(scene.nodes.map(n => [n.id, n]));
   const out = [];
-  const free = r => r.x0 >= vb.x + 4 && r.x1 <= vb.x + vb.w - 4 && r.y0 >= vb.y + 4 && r.y1 <= vb.y + vb.h - 4
+  // The stat cards and the replay controls cover the top strip of the stage: no pill there.
+  const hud = vb.y + Math.max(scene.top ?? 64, vb.h * HUD_SHARE);
+  const free = r => r.x0 >= vb.x + 4 && r.x1 <= vb.x + vb.w - 4 && r.y0 >= hud && r.y1 <= vb.y + vb.h - 4
     && blocks.every(p => !clash(rectPoly(r), p, 4)) && out.every(o => !clash(rectPoly(r), rectPoly(o.rect), 4));
   for (const p of step.pills || []) {
     let tries;

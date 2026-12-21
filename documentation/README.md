@@ -5,9 +5,10 @@ Carrier and channel documentation in one place. Written 19 Dec 2026.
 | Folder | What is in it |
 |---|---|
 | [general/](general/) | [Status report, 19 Dec 2026](general/status-report-2026-12-19.md): is RCS working, Airtel testing, VIDEOCON codes |
+| [throughput-study/hundred-crore.md](throughput-study/hundred-crore.md) | 100 crore a day, SMS or RCS: every scenario, each operator's documented limits, what we send and receive, what to ask the operators |
 | [sms/](sms/) | How SMS goes out over SMPP and how a failure code becomes a plain explanation |
 | [rcs/](rcs/) | The five RCS carriers, what is built, what is not |
-| [airtel/](airtel/) | Airtel SMS and RCS: status, test steps, both error code tables, Airtel's own files |
+| [airtel/](airtel/) | Airtel SMS and RCS: status, test steps, both error code tables, [throughput and TPS/TRX terms](airtel/throughput.md), Airtel's own files |
 | [videocon/](videocon/) | VIDEOCON SMS: the four code sheets, the full code table, gaps |
 
 ## The project itself

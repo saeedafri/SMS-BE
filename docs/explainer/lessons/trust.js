@@ -462,7 +462,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'outbound', text: 'no 10.x, no 169.254.x', icon: 'ban', warn: true },
-        { at: [9.5, 0.86, 4.57], text: '/brand/{uuid}.png public', icon: 'eye' },
+        { at: [4.5, 2.5, 0], text: '/brand/{uuid}.png public', icon: 'eye' },
         { at: 'api', text: 'uploads ≤ 12 MiB', icon: 'inbox', small: true },
       ],
       changed: [
@@ -506,7 +506,7 @@ RELAY.lesson({
       pills: [
         { at: 'redis', text: 'bans addresses, not keys', icon: 'ban' },
         { at: 'box', text: 'sealed outside the DB', icon: 'lock' },
-        { at: 'outbound', text: 'private IPs refused', icon: 'globe' },
+        { at: [3.75, 0.25, 0], text: 'private IPs refused', icon: 'globe' },
       ],
       changed: [
         { sign: '~', text: 'nginx brakes, leaves real keys alone' },

@@ -203,6 +203,7 @@ From [H] SMPP34 §5.2.17, p.124:
 | Twilio (API) | Short code **100 MPS** per sender. Throughput is "per sender, per second". Market throughput limits apply per destination carrier. | M | https://www.twilio.com/docs/messaging/guides/market-throughput-overview (accessed 2026-12-20) |
 
 **Indian operators (Jio, Airtel, Vi, BSNL)** publish **no** per-bind TPS that I could find.
+- **Airtel, in writing to Relay (Dec 2026, private, not published):** SMS **500–600 TPS per connection, 1,000 max** for very high traffic; SMPP binds per account not limited, but **each bind needs Airtel's approval**; **no SMS sandbox**; RCS **200–300/s**, raised with Google's approval. Airtel IQ's RCS API document v1.8 sets the default at **40 TPS per customer id** with HTTP 429 above it. Whether "per connection" means one bind or the whole account is unconfirmed. [H for what Airtel said; terms and open questions in `documentation/airtel/throughput.md`]
 - Indian reseller pages claim "up to 3,000" to "5,000 TPS per bind". [L] SpringEdge, https://www.springedge.com/smpp-sms-gateway-india; [L] onlinesmsservice.com/smpp-connectivity; both accessed 2026-12-20. These are unverified marketing claims, so **do not cite them as fact**.
 - Airtel IQ publishes volume figures, not TPS:
   - "25,000 messages in one go"

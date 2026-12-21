@@ -1,0 +1,252 @@
+goroutine profile: total 1420
+513 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd054 0xfd045 0x19eee8 0x1a8874 0x28af28 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f		runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27		internal/poll/fd_poll_runtime.go:84
+#	0xfd053		internal/poll.(*pollDesc).waitRead+0x233	internal/poll/fd_poll_runtime.go:89
+#	0xfd044		internal/poll.(*FD).Read+0x224			internal/poll/fd_unix.go:165
+#	0x19eee7	net.(*netFD).Read+0x27				net/fd_posix.go:68
+#	0x1a8873	net.(*conn).Read+0x33				net/net.go:196
+#	0x28af27	net/http.(*connReader).backgroundRead+0x37	net/http/server.go:699
+
+512 @ 0x9ee9c 0x79560 0x8ce2b8 0x8cb084 0x8caf89 0x9130f8 0x91300d 0x9121ec 0x291e88 0x7335e4 0x291e88 0x9972d0 0x291e88 0x9d1994 0x291e88 0x9d16d0 0x291e88 0x9d14b4 0x291e88 0x9d0970 0x291e88 0x9d07fc 0x291e88 0x99797c 0x291e88 0x903c78 0x291e88 0x982584 0x291e88 0x8ff3ac 0x291e88 0x91be64 0x291e88 0x85644c 0x291e88 0x9d0268 0x291e88 0x857a60 0x291e88 0x731b3c 0x2ace30 0x29089c 0xa6764
+#	0x8ce2b7	github.com/saeedafri/sms-be/internal/sending.(*Settler).SettleMany+0x297								github.com/saeedafri/sms-be/internal/sending/settler.go:131
+#	0x8cb083	github.com/saeedafri/sms-be/internal/sending.(*Settler).Settle+0x1c3									github.com/saeedafri/sms-be/internal/sending/settler.go:110
+#	0x8caf88	github.com/saeedafri/sms-be/internal/sending.(*Service).settle+0xc8									github.com/saeedafri/sms-be/internal/sending/service.go:744
+#	0x9130f7	github.com/saeedafri/sms-be/internal/sending.(*Service).ApplyDeliveryReport+0x9b7							github.com/saeedafri/sms-be/internal/sending/service.go:726
+#	0x91300c	github.com/saeedafri/sms-be/internal/api.(*Server).applyRCSEvent+0x8cc									github.com/saeedafri/sms-be/internal/api/carrier_webhooks.go:182
+#	0x9121eb	github.com/saeedafri/sms-be/internal/api.(*Server).receiveRCSWebhook+0xcab								github.com/saeedafri/sms-be/internal/api/carrier_webhooks.go:111
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x7335e3	github.com/go-chi/chi/v5.(*Mux).routeHTTP+0x3c3												github.com/go-chi/chi/v5@v5.3.1/mux.go:483
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9972cf	github.com/saeedafri/sms-be/internal/api.NewRouter.rejectUnknownFields.func6.1+0xaf							github.com/saeedafri/sms-be/internal/api/unknown_fields.go:42
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9d1993	github.com/saeedafri/sms-be/internal/api.(*Server).readOnlyViewers-fm.(*Server).readOnlyViewers.func1+0x203				github.com/saeedafri/sms-be/internal/api/viewer_guard.go:43
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9d16cf	github.com/saeedafri/sms-be/internal/api.(*Server).requireOperatorSecondFactor-fm.(*Server).requireOperatorSecondFactor.func1+0x14f	github.com/saeedafri/sms-be/internal/api/operator_mfa_required.go:45
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9d14b3	github.com/saeedafri/sms-be/internal/api.(*Server).authenticate-fm.(*Server).authenticate.func1+0x993					github.com/saeedafri/sms-be/internal/api/identity.go:55
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9d096f	github.com/saeedafri/sms-be/internal/api.(*Server).restrictOperatorNetwork-fm.(*Server).restrictOperatorNetwork.func1+0x9f		github.com/saeedafri/sms-be/internal/api/operator_allowlist.go:114
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9d07fb	github.com/saeedafri/sms-be/internal/api.(*Server).abuseGuard-fm.(*Server).abuseGuard.func1+0x4cb					github.com/saeedafri/sms-be/internal/api/abuse_guard.go:56
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x99797b	github.com/saeedafri/sms-be/internal/api.NewRouter.requestLogger.func5.1+0x15b								github.com/saeedafri/sms-be/internal/api/logging.go:47
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x903c77	github.com/saeedafri/sms-be/internal/api.withDripPeek.func1+0xe7									github.com/saeedafri/sms-be/internal/api/campaign_drip.go:59
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x982583	github.com/saeedafri/sms-be/internal/api.rejectBadEnums.func1+0x73									github.com/saeedafri/sms-be/internal/api/query_enums.go:135
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x8ff3ab	github.com/saeedafri/sms-be/internal/api.limitBody.func1+0xeb										github.com/saeedafri/sms-be/internal/api/body_limit.go:47
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x91be63	github.com/saeedafri/sms-be/internal/api.withClientInfo.func1+0x1d3									github.com/saeedafri/sms-be/internal/api/client_info.go:38
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x85644b	github.com/go-chi/chi/v5/middleware.Recoverer.func1+0x6b										github.com/go-chi/chi/v5@v5.3.1/middleware/recoverer.go:45
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x9d0267	github.com/saeedafri/sms-be/internal/api.(*Server).trustedProxyRealIP-fm.(*Server).trustedProxyRealIP.func1+0x257			github.com/saeedafri/sms-be/internal/api/client_info.go:99
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x857a5f	github.com/go-chi/chi/v5/middleware.RequestID.func1+0x1df										github.com/go-chi/chi/v5@v5.3.1/middleware/request_id.go:76
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37													net/http/server.go:2266
+#	0x731b3b	github.com/go-chi/chi/v5.(*Mux).ServeHTTP+0x26b												github.com/go-chi/chi/v5@v5.3.1/mux.go:90
+#	0x2ace2f	net/http.serverHandler.ServeHTTP+0xaf													net/http/server.go:3291
+#	0x29089b	net/http.(*conn).serve+0x57b														net/http/server.go:2074
+
+160 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd054 0xfd045 0x19eee8 0x1a8874 0x2a7218 0x222990 0x222ad8 0x2a7e40 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f		runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27		internal/poll/fd_poll_runtime.go:84
+#	0xfd053		internal/poll.(*pollDesc).waitRead+0x233	internal/poll/fd_poll_runtime.go:89
+#	0xfd044		internal/poll.(*FD).Read+0x224			internal/poll/fd_unix.go:165
+#	0x19eee7	net.(*netFD).Read+0x27				net/fd_posix.go:68
+#	0x1a8873	net.(*conn).Read+0x33				net/net.go:196
+#	0x2a7217	net/http.(*persistConn).Read+0x47		net/http/transport.go:2178
+#	0x22298f	bufio.(*Reader).fill+0xdf			bufio/bufio.go:113
+#	0x222ad7	bufio.(*Reader).Peek+0x57			bufio/bufio.go:152
+#	0x2a7e3f	net/http.(*persistConn).readLoop+0x10f		net/http/transport.go:2334
+
+160 @ 0x9ee9c 0x79560 0x2a9598 0xa6764
+#	0x2a9597	net/http.(*persistConn).writeLoop+0x97	net/http/transport.go:2661
+
+32 @ 0x9ee9c 0x266c0 0x26455 0x9b8f70 0xa6764
+#	0x9b8f6f	github.com/saeedafri/sms-be/internal/api.(*Server).StartWebhookWorkers.func1+0x7f	github.com/saeedafri/sms-be/internal/api/webhook_emit.go:307
+
+14 @ 0x9ee9c 0x79560 0x9da304 0xa6764
+#	0x9da303	github.com/saeedafri/sms-be/internal/platform/resilience.Supervise+0xd3	github.com/saeedafri/sms-be/internal/platform/resilience/resilience.go:81
+
+8 @ 0x9ee9c 0x79560 0x8a7690 0xa6764
+#	0x8a768f	github.com/saeedafri/sms-be/internal/sending.(*Coalescer).work+0xaf	github.com/saeedafri/sms-be/internal/sending/coalesce.go:207
+
+2 @ 0x9ee9c 0x79560 0x454ef0 0x453c2c 0xa6764
+#	0x454eef	github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck+0x9f	github.com/jackc/pgx/v5@v5.10.0/pgxpool/pool.go:493
+#	0x453c2b	github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5+0x3b		github.com/jackc/pgx/v5@v5.10.0/pgxpool/pool.go:336
+
+2 @ 0xa6764
+
+1 @ 0x2cf84 0xa1204 0x2f849c 0xa6764
+#	0xa1203		os/signal.signal_recv+0x113	runtime/sigqueue.go:152
+#	0x2f849b	os/signal.loop+0x1b		os/signal/signal_unix.go:23
+
+1 @ 0x2e16fc 0x2f2adc 0x291e88 0x293800 0x2ace30 0x29089c 0xa6764
+#	0x2e16fb	runtime/pprof.StartCPUProfile+0x22b	runtime/pprof/pprof.go:888
+#	0x2f2adb	net/http/pprof.Profile+0x25b		net/http/pprof/pprof.go:158
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37	net/http/server.go:2266
+#	0x2937ff	net/http.(*ServeMux).ServeHTTP+0x18f	net/http/server.go:2808
+#	0x2ace2f	net/http.serverHandler.ServeHTTP+0xaf	net/http/server.go:3291
+#	0x29089b	net/http.(*conn).serve+0x57b		net/http/server.go:2074
+
+1 @ 0x594cc 0x9dc64 0x2e1354 0x2e1180 0x2de974 0x2f3894 0x2f4104 0x291e88 0x293800 0x2ace30 0x29089c 0xa6764
+#	0x2e1353	runtime/pprof.writeRuntimeProfile+0xb3	runtime/pprof/pprof.go:851
+#	0x2e117f	runtime/pprof.writeGoroutine+0x4f	runtime/pprof/pprof.go:784
+#	0x2de973	runtime/pprof.(*Profile).WriteTo+0x143	runtime/pprof/pprof.go:408
+#	0x2f3893	net/http/pprof.handler.ServeHTTP+0x413	net/http/pprof/pprof.go:273
+#	0x2f4103	net/http/pprof.Index+0xa3		net/http/pprof/pprof.go:397
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37	net/http/server.go:2266
+#	0x2937ff	net/http.(*ServeMux).ServeHTTP+0x18f	net/http/server.go:2808
+#	0x2ace2f	net/http.serverHandler.ServeHTTP+0xaf	net/http/server.go:3291
+#	0x29089b	net/http.(*conn).serve+0x57b		net/http/server.go:2074
+
+1 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd054 0xfd045 0x19eee8 0x1a8874 0x222ec8 0x4f0048 0xf46b8 0x4f00ac 0x4f00ad 0x4f019c 0x5a0a00 0x5a0a05 0x5a0890 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f					runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27					internal/poll/fd_poll_runtime.go:84
+#	0xfd053		internal/poll.(*pollDesc).waitRead+0x233				internal/poll/fd_poll_runtime.go:89
+#	0xfd044		internal/poll.(*FD).Read+0x224						internal/poll/fd_unix.go:165
+#	0x19eee7	net.(*netFD).Read+0x27							net/fd_posix.go:68
+#	0x1a8873	net.(*conn).Read+0x33							net/net.go:196
+#	0x222ec7	bufio.(*Reader).Read+0x187						bufio/bufio.go:245
+#	0x4f0047	github.com/ClickHouse/ch-go/proto.(*Reader).Read+0x27			github.com/ClickHouse/ch-go@v0.74.0/proto/reader.go:52
+#	0xf46b7		io.ReadAtLeast+0x97							io/io.go:335
+#	0x4f00ab	io.ReadFull+0x3b							io/io.go:354
+#	0x4f00ac	github.com/ClickHouse/ch-go/proto.(*Reader).ReadFull+0x3c		github.com/ClickHouse/ch-go@v0.74.0/proto/reader.go:61
+#	0x4f019b	github.com/ClickHouse/ch-go/proto.(*Reader).readFull+0x8b		github.com/ClickHouse/ch-go@v0.74.0/proto/reader.go:69
+#	0x5a09ff	github.com/ClickHouse/ch-go/proto.(*Reader).ReadByte+0x11f		github.com/ClickHouse/ch-go@v0.74.0/proto/reader.go:35
+#	0x5a0a04	github.com/ClickHouse/clickhouse-go/v2.(*connect).processImpl+0x124	github.com/ClickHouse/clickhouse-go/v2@v2.48.0/conn_process.go:143
+#	0x5a088f	github.com/ClickHouse/clickhouse-go/v2.(*connect).process.func1+0x2f	github.com/ClickHouse/clickhouse-go/v2@v2.48.0/conn_process.go:108
+
+1 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd054 0xfd045 0x19eee8 0x1a8874 0x28b4cc 0x222990 0x223430 0x223624 0x225ccc 0x2ac66c 0x2ac685 0x28c180 0x290678 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f		runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27		internal/poll/fd_poll_runtime.go:84
+#	0xfd053		internal/poll.(*pollDesc).waitRead+0x233	internal/poll/fd_poll_runtime.go:89
+#	0xfd044		internal/poll.(*FD).Read+0x224			internal/poll/fd_unix.go:165
+#	0x19eee7	net.(*netFD).Read+0x27				net/fd_posix.go:68
+#	0x1a8873	net.(*conn).Read+0x33				net/net.go:196
+#	0x28b4cb	net/http.(*connReader).Read+0x22b		net/http/server.go:809
+#	0x22298f	bufio.(*Reader).fill+0xdf			bufio/bufio.go:113
+#	0x22342f	bufio.(*Reader).ReadSlice+0x2f			bufio/bufio.go:377
+#	0x223623	bufio.(*Reader).ReadLine+0x23			bufio/bufio.go:406
+#	0x225ccb	net/textproto.(*Reader).readLineSlice+0x8b	net/textproto/reader.go:64
+#	0x2ac66b	net/textproto.(*Reader).ReadLine+0x6b		net/textproto/reader.go:44
+#	0x2ac684	net/http.readRequest+0x84			net/http/request.go:1090
+#	0x28c17f	net/http.(*conn).readRequest+0x14f		net/http/server.go:990
+#	0x290677	net/http.(*conn).serve+0x357			net/http/server.go:1992
+
+1 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd054 0xfd045 0x19eee8 0x1a8874 0x32f0b4 0xf46b8 0x2feccc 0x305614 0x43b450 0x43b55c 0x43efd4 0x441418 0x4413f1 0x455a70 0x455a55 0x45578c 0x456068 0x65b788 0x9d10e4 0x291e88 0x9d0970 0x291e88 0x9d075c 0x291e88 0x99797c 0x291e88 0x903c78 0x291e88 0x982584 0x291e88 0x8ff3ac 0x291e88 0x91be64 0x291e88 0x85644c 0x291e88 0x9d0268 0x291e88 0x857a60 0x291e88 0x731b3c 0x2ace30 0x29089c 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f												runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27												internal/poll/fd_poll_runtime.go:84
+#	0xfd053		internal/poll.(*pollDesc).waitRead+0x233											internal/poll/fd_poll_runtime.go:89
+#	0xfd044		internal/poll.(*FD).Read+0x224													internal/poll/fd_unix.go:165
+#	0x19eee7	net.(*netFD).Read+0x27														net/fd_posix.go:68
+#	0x1a8873	net.(*conn).Read+0x33														net/net.go:196
+#	0x32f0b3	github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read+0xa3								github.com/jackc/pgx/v5@v5.10.0/pgconn/internal/bgreader/bgreader.go:100
+#	0xf46b7		io.ReadAtLeast+0x97														io/io.go:335
+#	0x2feccb	github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next+0x24b									github.com/jackc/pgx/v5@v5.10.0/pgproto3/chunkreader.go:80
+#	0x305613	github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive+0x33									github.com/jackc/pgx/v5@v5.10.0/pgproto3/frontend.go:313
+#	0x43b44f	github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage+0x17f									github.com/jackc/pgx/v5@v5.10.0/pgconn/pgconn.go:645
+#	0x43b55b	github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage+0x2b									github.com/jackc/pgx/v5@v5.10.0/pgconn/pgconn.go:669
+#	0x43efd3	github.com/jackc/pgx/v5/pgconn.(*MultiResultReader).receiveMessage+0x23								github.com/jackc/pgx/v5@v5.10.0/pgconn/pgconn.go:1596
+#	0x441417	github.com/jackc/pgx/v5/pgconn.(*MultiResultReader).Close+0x47									github.com/jackc/pgx/v5@v5.10.0/pgconn/pgconn.go:1699
+#	0x4413f0	github.com/jackc/pgx/v5/pgconn.(*PgConn).Ping+0x20										github.com/jackc/pgx/v5@v5.10.0/pgconn/pgconn.go:2097
+#	0x455a6f	github.com/jackc/pgx/v5.(*Conn).Ping+0x6f											github.com/jackc/pgx/v5@v5.10.0/conn.go:454
+#	0x455a54	github.com/jackc/pgx/v5/pgxpool.(*Pool).Acquire.func2+0x54									github.com/jackc/pgx/v5@v5.10.0/pgxpool/pool.go:639
+#	0x45578b	github.com/jackc/pgx/v5/pgxpool.(*Pool).Acquire+0x1db										github.com/jackc/pgx/v5@v5.10.0/pgxpool/pool.go:640
+#	0x456067	github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow+0x37										github.com/jackc/pgx/v5@v5.10.0/pgxpool/pool.go:775
+#	0x65b787	github.com/saeedafri/sms-be/internal/store.ResolveSession+0x107									github.com/saeedafri/sms-be/internal/store/identity.go:71
+#	0x9d10e3	github.com/saeedafri/sms-be/internal/api.(*Server).authenticate-fm.(*Server).authenticate.func1+0x5c3				github.com/saeedafri/sms-be/internal/api/identity.go:136
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x9d096f	github.com/saeedafri/sms-be/internal/api.(*Server).restrictOperatorNetwork-fm.(*Server).restrictOperatorNetwork.func1+0x9f	github.com/saeedafri/sms-be/internal/api/operator_allowlist.go:114
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x9d075b	github.com/saeedafri/sms-be/internal/api.(*Server).abuseGuard-fm.(*Server).abuseGuard.func1+0x42b				github.com/saeedafri/sms-be/internal/api/abuse_guard.go:100
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x99797b	github.com/saeedafri/sms-be/internal/api.NewRouter.requestLogger.func5.1+0x15b							github.com/saeedafri/sms-be/internal/api/logging.go:47
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x903c77	github.com/saeedafri/sms-be/internal/api.withDripPeek.func1+0xe7								github.com/saeedafri/sms-be/internal/api/campaign_drip.go:59
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x982583	github.com/saeedafri/sms-be/internal/api.rejectBadEnums.func1+0x73								github.com/saeedafri/sms-be/internal/api/query_enums.go:135
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x8ff3ab	github.com/saeedafri/sms-be/internal/api.limitBody.func1+0xeb									github.com/saeedafri/sms-be/internal/api/body_limit.go:47
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x91be63	github.com/saeedafri/sms-be/internal/api.withClientInfo.func1+0x1d3								github.com/saeedafri/sms-be/internal/api/client_info.go:38
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x85644b	github.com/go-chi/chi/v5/middleware.Recoverer.func1+0x6b									github.com/go-chi/chi/v5@v5.3.1/middleware/recoverer.go:45
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x9d0267	github.com/saeedafri/sms-be/internal/api.(*Server).trustedProxyRealIP-fm.(*Server).trustedProxyRealIP.func1+0x257		github.com/saeedafri/sms-be/internal/api/client_info.go:99
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x857a5f	github.com/go-chi/chi/v5/middleware.RequestID.func1+0x1df									github.com/go-chi/chi/v5@v5.3.1/middleware/request_id.go:76
+#	0x291e87	net/http.HandlerFunc.ServeHTTP+0x37												net/http/server.go:2266
+#	0x731b3b	github.com/go-chi/chi/v5.(*Mux).ServeHTTP+0x26b											github.com/go-chi/chi/v5@v5.3.1/mux.go:90
+#	0x2ace2f	net/http.serverHandler.ServeHTTP+0xaf												net/http/server.go:3291
+#	0x29089b	net/http.(*conn).serve+0x57b													net/http/server.go:2074
+
+1 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd954 0xfd945 0x19fa98 0x1affd4 0x1af4cc 0x295064 0x294d20 0xb0f2a0 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f		runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27		internal/poll/fd_poll_runtime.go:84
+#	0xfd953		internal/poll.(*pollDesc).waitRead+0x213	internal/poll/fd_poll_runtime.go:89
+#	0xfd944		internal/poll.(*FD).Accept+0x204		internal/poll/fd_unix.go:613
+#	0x19fa97	net.(*netFD).accept+0x27			net/fd_unix.go:150
+#	0x1affd3	net.(*TCPListener).accept+0x23			net/tcpsock_posix.go:159
+#	0x1af4cb	net.(*TCPListener).Accept+0x2b			net/tcpsock.go:387
+#	0x295063	net/http.(*Server).Serve+0x243			net/http/server.go:3414
+#	0x294d1f	net/http.(*Server).ListenAndServe+0x7f		net/http/server.go:3340
+#	0xb0f29f	main.run.func23+0x9f				github.com/saeedafri/sms-be/cmd/control-api/main.go:575
+
+1 @ 0x9ee9c 0x5cdf0 0x9e070 0xfc618 0xfd954 0xfd945 0x19fa98 0x1affd4 0x1af4cc 0x295064 0x294d20 0xb10b04 0xb10a9d 0xa6764
+#	0x9e06f		internal/poll.runtime_pollWait+0x9f		runtime/netpoll.go:351
+#	0xfc617		internal/poll.(*pollDesc).wait+0x27		internal/poll/fd_poll_runtime.go:84
+#	0xfd953		internal/poll.(*pollDesc).waitRead+0x213	internal/poll/fd_poll_runtime.go:89
+#	0xfd944		internal/poll.(*FD).Accept+0x204		internal/poll/fd_unix.go:613
+#	0x19fa97	net.(*netFD).accept+0x27			net/fd_unix.go:150
+#	0x1affd3	net.(*TCPListener).accept+0x23			net/tcpsock_posix.go:159
+#	0x1af4cb	net.(*TCPListener).Accept+0x2b			net/tcpsock.go:387
+#	0x295063	net/http.(*Server).Serve+0x243			net/http/server.go:3414
+#	0x294d1f	net/http.(*Server).ListenAndServe+0x7f		net/http/server.go:3340
+#	0xb10b03	net/http.ListenAndServe+0x83			net/http/server.go:3655
+#	0xb10a9c	main.run.func1+0x1c				github.com/saeedafri/sms-be/cmd/control-api/main.go:96
+
+1 @ 0x9ee9c 0x79560 0x2f7f54 0xa6764
+#	0x2f7f53	os/signal.NotifyContext.func1+0x73	os/signal/signal.go:292
+
+1 @ 0x9ee9c 0x79560 0x58bb58 0x58c07c 0x66a234 0x669d64 0x8d089c 0x8cecc0 0x8ce848 0x90f31c 0xa6764
+#	0x58bb57	github.com/ClickHouse/clickhouse-go/v2.(*rows).Next+0xf7			github.com/ClickHouse/clickhouse-go/v2@v2.48.0/clickhouse_rows.go:36
+#	0x58c07b	github.com/ClickHouse/clickhouse-go/v2.(*row).Scan+0x3b				github.com/ClickHouse/clickhouse-go/v2@v2.48.0/clickhouse_rows.go:185
+#	0x66a233	github.com/saeedafri/sms-be/internal/store.scanMessageState+0x3d3		github.com/saeedafri/sms-be/internal/store/messages.go:346
+#	0x669d63	github.com/saeedafri/sms-be/internal/store.LoadMessageState+0x133		github.com/saeedafri/sms-be/internal/store/messages.go:326
+#	0x8d089b	github.com/saeedafri/sms-be/internal/sending.(*Settler).settle+0x18cb		github.com/saeedafri/sms-be/internal/sending/settler.go:353
+#	0x8cecbf	github.com/saeedafri/sms-be/internal/sending.(*Settler).process+0xcf		github.com/saeedafri/sms-be/internal/sending/settler.go:208
+#	0x8ce847	github.com/saeedafri/sms-be/internal/sending.(*Settler).Run+0x4a7		github.com/saeedafri/sms-be/internal/sending/settler.go:178
+#	0x90f31b	github.com/saeedafri/sms-be/internal/api.(*Server).StartSettlement.func3+0x2b	github.com/saeedafri/sms-be/internal/api/campaigns.go:772
+
+1 @ 0x9ee9c 0x79560 0x59f85c 0xa6764
+#	0x59f85b	github.com/ClickHouse/clickhouse-go/v2.(*connPool).runDrainPool+0x9b	github.com/ClickHouse/clickhouse-go/v2@v2.48.0/conn_pool.go:141
+
+1 @ 0x9ee9c 0x79560 0x5a07bc 0x5a1f98 0xa6764
+#	0x5a07bb	github.com/ClickHouse/clickhouse-go/v2.(*connect).process+0x13b		github.com/ClickHouse/clickhouse-go/v2@v2.48.0/conn_process.go:118
+#	0x5a1f97	github.com/ClickHouse/clickhouse-go/v2.(*connect).query.func1+0xb7	github.com/ClickHouse/clickhouse-go/v2@v2.48.0/conn_query.go:50
+
+1 @ 0x9ee9c 0x79560 0x66547c 0x90f40c 0xa6764
+#	0x66547b	github.com/saeedafri/sms-be/internal/store.(*MessageWriter).Run+0x36b		github.com/saeedafri/sms-be/internal/store/message_writer.go:209
+#	0x90f40b	github.com/saeedafri/sms-be/internal/api.(*Server).StartSettlement.func1+0x2b	github.com/saeedafri/sms-be/internal/api/campaigns.go:762
+
+1 @ 0x9ee9c 0x79560 0x692cb0 0xb1091c 0xa6764
+#	0x692caf	github.com/saeedafri/sms-be/internal/store.(*ServerLog).Run+0x19f	github.com/saeedafri/sms-be/internal/store/server_log.go:325
+#	0xb1091b	main.run.func3+0x2b							github.com/saeedafri/sms-be/cmd/control-api/main.go:146
+
+1 @ 0x9ee9c 0x79560 0x8ba77c 0x90f2c8 0xa6764
+#	0x8ba77b	github.com/saeedafri/sms-be/internal/sending.(*ReceiptLog).Run+0xcb		github.com/saeedafri/sms-be/internal/sending/receipt_log.go:122
+#	0x90f2c7	github.com/saeedafri/sms-be/internal/api.(*Server).StartSettlement.func4+0x27	github.com/saeedafri/sms-be/internal/api/campaigns.go:787
+
+1 @ 0x9ee9c 0x79560 0x8c0b18 0x90f708 0xa6764
+#	0x8c0b17	github.com/saeedafri/sms-be/internal/sending.(*SendJournal).Run+0xc7		github.com/saeedafri/sms-be/internal/sending/send_journal.go:149
+#	0x90f707	github.com/saeedafri/sms-be/internal/api.(*Server).StartSendJournal.func1+0x27	github.com/saeedafri/sms-be/internal/api/campaigns.go:820
+
+1 @ 0x9ee9c 0x79560 0xb0eee4 0xb0beac 0x63e14 0xa6764
+#	0xb0eee3	main.run+0x2fa3		github.com/saeedafri/sms-be/cmd/control-api/main.go:580
+#	0xb0beab	main.main+0x1b		github.com/saeedafri/sms-be/cmd/control-api/main.go:69
+#	0x63e13		runtime.main+0x2b3	runtime/proc.go:290
+

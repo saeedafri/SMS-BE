@@ -844,7 +844,7 @@ RELAY.lesson({
     { title: 'Two pages in flight', short: 'Pipeline', tag: 'Numbers',
       show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler'],
       focus: ['campaigns', 'binds', 'carrier'], hot: ['campaigns'],
-      stats: { rate: '5,669 → 6,028 msg/s', setup: '30 ms operator only', commit: 'cf4dac1' },
+      stats: { rate: '5,669 → 6,028 msg/s', setup: '30 ms operator', commit: 'cf4dac1' },
       flows: [{ path: ['campaigns', 'binds', 'carrier'], kind: 'msg', n: 5 }],
       pills: [
         { at: 'campaigns', text: 'cf4dac1', icon: 'code', tone: 'sand' },
@@ -903,7 +903,7 @@ RELAY.lesson({
     { title: 'Receipts settle from memory', short: 'Memory', tag: 'Numbers',
       show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler', 'apiclient', 'nginx', 'coalescer', 'journal'],
       focus: ['carrier', 'settler', 'ch'], hot: ['settler'],
-      stats: { rate: { v: '12,044 / 13,733 msg/s', tone: 'good' }, p50: '–', setup: '2 CPU, 10 × 1 lakh', commit: '41f56a0' },
+      stats: { rate: { v: '12,044–13,733/s', tone: 'good' }, p50: '–', setup: '2 CPU, 10 × 1 lakh', commit: '41f56a0' },
       flows: [{ path: ['carrier', 'settler'], kind: 'dlr', n: 5 }],
       pills: [
         { at: 'settler', text: 'last 100,000 in memory', icon: 'bolt' },

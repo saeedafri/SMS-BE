@@ -1,0 +1,370 @@
+{
+  "n": 100000,
+  "channel": "RCS",
+  "config": {
+    "batchSize": 500,
+    "dlrDelay": "2s",
+    "dlrFailPct": 0,
+    "rcsFailPct": 0,
+    "rcsRespDelay": "50ms",
+    "readDelay": "1s",
+    "readPct": 100,
+    "tenants": 10,
+    "trustsignal": "host.orb.internal:9090",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "48b6b90c-b580-43b4-b80e-dfca7b37a53b",
+    "02cdbbe8-14a5-452b-88a3-62a035e398f3",
+    "89b7c447-8e9c-4b80-9d2c-e3f356044bc2",
+    "f28ff070-cf83-47e8-9e89-0e84b4aabc3e",
+    "42cdf05f-8a97-449b-8e51-e7028023729a",
+    "9fbbfe81-7928-47cd-93c9-448c5df1df50",
+    "9b2ea823-b987-4c53-b1aa-03cfdd1b7398",
+    "3d14f2a9-ac9b-4f4e-a253-4c12bbb64057",
+    "8faf20e5-8421-4274-86c1-302cff03fdf7",
+    "dbe95204-dcf6-4331-b0a3-4bad2bd82391"
+  ],
+  "seedSeconds": 31.400869417,
+  "launchSeconds": 3.290379292,
+  "wallSeconds": 372.043051542,
+  "submitPerSecond": 6233.630836066224,
+  "settlePerSecond": 2724.338567578688,
+  "carrierRequestsPerSecond": 6233.630836066224,
+  "webhooks": {
+    "errors": {},
+    "failed": 0,
+    "latencyMax": "3.718s",
+    "latencyP50": "43.8ms",
+    "latencyP90": "205.8ms",
+    "latencyP99": "963.5ms",
+    "peakConcurrency": 512,
+    "perSecond": 5470.382370646873,
+    "posted": 2000000,
+    "reads": 1000000,
+    "retries": 0
+  },
+  "campaigns": [
+    {
+      "id": "2cb07b49-669c-4654-b98e-106559309693",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "b6465faa-8c84-4d24-a89c-7a931fcd05b2",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "d1d58fad-1404-48e6-81ec-10d53f8ca92c",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "c77a2c7d-abd4-41d5-8e11-8f5d3cdf2d76",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "f31fdc64-d5e1-43b7-94b0-39966b929c4d",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "ddf0307e-e332-44d6-9323-9258683021d7",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "f99db491-109b-4cbf-abb3-7f47236950ae",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "09440d63-7b54-4754-a66e-76426b364481",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "0fbbf1d9-cbf1-4853-ac3d-2e952e81801d",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "bf812841-71e4-4bf2-9f17-d3b6eca61864",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 100000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "accepted": 1000000,
+    "badRequests": 0,
+    "peakConcurrency": 512,
+    "refused": 0,
+    "requests": 1000000,
+    "undelivered": 0,
+    "webhookFailed": 0,
+    "webhookPeakConcurrency": 512,
+    "webhookReads": 1000000,
+    "webhookRetries": 0,
+    "webhooksPosted": 2000000
+  },
+  "wallet": {
+    "charged": 35000000,
+    "expected": 35000000
+  },
+  "outcomes": {
+    "delivered": 1000000,
+    "read_at set": 1000000
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 183,
+      "cpuPeakPct": 137.3,
+      "cpuAvgPct": 64.14688524590167,
+      "memPeakMiB": 996.7,
+      "memAvgMiB": 767.3409836065565
+    },
+    "relay-local-clickhouse": {
+      "samples": 183,
+      "cpuPeakPct": 113.2,
+      "cpuAvgPct": 67.59846994535515,
+      "memPeakMiB": 1174.528,
+      "memAvgMiB": 1050.8067540983607
+    },
+    "relay-local-postgres": {
+      "samples": 183,
+      "cpuPeakPct": 190.7,
+      "cpuAvgPct": 7.06639344262295,
+      "memPeakMiB": 1126.4,
+      "memAvgMiB": 1068.927300546445
+    },
+    "relay-local-redis": {
+      "samples": 183,
+      "cpuPeakPct": 3.24,
+      "cpuAvgPct": 0.5667213114754096,
+      "memPeakMiB": 7.824,
+      "memAvgMiB": 5.443245901639347
+    }
+  },
+  "postgresActive": {
+    "CPU\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 10,
+    "CPU\t SELECT count(*) FROM contacts c WHERE ($1::uuid IS NULL OR EXISTS ( SELECT 1 FROM contact_list_memb": 10,
+    "CPU\t WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at,": 11,
+    "IO:WALSync\tcommit": 6,
+    "LWLock:WALWrite\tcommit": 2,
+    "Timeout:VacuumDelay\tautovacuum: VACUUM pg_toast.pg_toast_18491": 1
+  },
+  "slowClickHouse": [
+    {
+      "avgMs": 177.2,
+      "calls": "1030",
+      "readRows": "331956297",
+      "sample": " SELECT id, status, segments, cost_minor, currency, campaign_id, campaign_name, journey_id, journey_name, channel, count",
+      "seconds": 182.5,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 44,
+      "calls": "1195",
+      "readRows": "4000000",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 52.6,
+      "writtenRows": "4000000"
+    },
+    {
+      "avgMs": 28.8,
+      "calls": "1195",
+      "readRows": "8000000",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 34.4,
+      "writtenRows": "9000000"
+    },
+    {
+      "avgMs": 17,
+      "calls": "1494",
+      "readRows": "1711477",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('TRUSTSIGNAL:lt-1797787463573696','TRUSTSI",
+      "seconds": 25.5,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 60.6,
+      "calls": "328",
+      "readRows": "75704475",
+      "sample": " SELECT id, status, segments, cost_minor, currency, campaign_id, campaign_name, journey_id, journey_name, channel, count",
+      "seconds": 19.9,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 28.4,
+      "calls": "670",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 19,
+      "writtenRows": "0"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 67,
+      "merges": "233",
+      "newParts": "1195",
+      "rowsInserted": "4000000",
+      "rowsMerged": "16830348",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 24,
+      "merges": "236",
+      "newParts": "1195",
+      "rowsInserted": "4000000",
+      "rowsMerged": "27976193",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 16,
+      "merges": "80",
+      "newParts": "398",
+      "rowsInserted": "2001911",
+      "rowsMerged": "22767032",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "195",
+      "newParts": "975",
+      "rowsInserted": "9586",
+      "rowsMerged": "5148",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "195",
+      "newParts": "975",
+      "rowsInserted": "6484",
+      "rowsMerged": "5731",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 814472215,
+      "clickhouseBytes": {
+        "campaign_counts": 902,
+        "message_events": 51038530,
+        "message_rollup_hourly": 1263,
+        "messages": 75214277,
+        "server_log": 30247061
+      }
+    },
+    "seeded": {
+      "postgresBytes": 814277135,
+      "clickhouseBytes": {
+        "server_log": 20374552
+      }
+    },
+    "start": {
+      "postgresBytes": 14990359,
+      "clickhouseBytes": {
+        "server_log": 20379918
+      }
+    }
+  },
+  "apiErrors": {
+    "WARN request refused or slow": 31436
+  },
+  "errors": null,
+  "dropped": true
+}

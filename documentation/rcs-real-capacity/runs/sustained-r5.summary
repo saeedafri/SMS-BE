@@ -1,0 +1,21 @@
+exit 0
+RCS N=100000 x 10 tenants  launch 3.4s  wall 422.1s  submit 5679/s  settle 2396/s
+carrier requests 5679/s  peak concurrency 512
+webhooks map[errors:map[] failed:0 latencyMax:3.396s latencyP50:50.3ms latencyP90:240.2ms latencyP99:1.0687s peakConcurrency:512 perSecond:4792.398542802212 posted:2000000 reads:1000000 retries:0]
+wallet map[charged:35000000 expected:35000000]
+outcomes map[delivered:1000000 read_at set:1000000]
+relay-local-api          cpu avg  61.5% peak 107.4%  mem avg    765MiB peak   1018MiB
+relay-local-postgres     cpu avg   7.1% peak 158.7%  mem avg    872MiB peak    916MiB
+relay-local-clickhouse   cpu avg  69.2% peak 127.3%  mem avg   1101MiB peak   1286MiB
+relay-local-redis        cpu avg   0.8% peak   5.7%  mem avg      5MiB peak      8MiB
+postgres: contacts +796819456 bytes (797/contact), campaign +98304 bytes (0/msg)
+clickhouse: +127140156 bytes (127/msg) map[campaign_counts:902 message_events:39221208 message_rollup_hourly:1261 messages:77893459 server_log:59884379]
+errors: []
+component      cpu avg (cores, while busy)  cpu peak  mem peak MiB
+box                                   1.87      2.00          5170
+api                                   0.53      1.04          1015
+clickhouse                            0.58      1.09          1214
+postgres                              0.23      1.95          1035
+kafka                                 0.16      0.76           657
+redis                                 0.01      0.04             7
+(box = whole Debian VM, 2 vCPU: 1.00 = one full core; containers: docker stats, 1.00 = one core)

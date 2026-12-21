@@ -6,7 +6,7 @@
 // overlaps on screen in any step: two nodes, a label and a node, two labels, a lane under a node,
 // a wire through a node it does not connect, a callout with no clear spot.
 // Warnings: crowded nodes, long pills and paragraphs.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -84,7 +84,7 @@ for (const l of R.lessons) {
     for (const c of s.changed || []) if (!['+', '~', '-'].includes(c.sign)) err(w, `changed sign "${c.sign}"`);
     for (const p of s.body || []) if (words(p) > 75) warn(w, `a paragraph has ${words(p)} words`);
     for (const x of s.sources || []) if (!x.title || !/^https?:\/\//.test(x.url || '')) err(w, `source needs a title and an http(s) url`);
-    for (const r of s.refs || []) if (!/^[\w.\/-]+(::[\w.]+(=[^'"]+)?)?$/.test(r)) err(w, `ref "${r}" is not "path::Symbol" or "path::Symbol=value"`);
+    for (const r of s.refs || []) if (!/^[\w.\/-]+(::[\w.]+(=[^'"]+)?)?$/.test(r) && !/^(docs|documentation)\/[\w.\/ &()-]+\.(pdf|docx|xlsx|md)$/.test(r)) err(w, `ref "${r}" is not "path::Symbol" or "path::Symbol=value"`);
   });
   for (const x of l.learn || []) if ((x.at ?? 0) >= l.steps.length) err(W, `learn item "${x.text}" points past the last step`);
   // On screen: nothing may overlap (layout.js measures what iso.js draws).
@@ -93,6 +93,50 @@ for (const l of R.lessons) {
     l.steps.forEach((st, i) => { for (const p of ctx.LAYOUT.problems(S, st, vb)) err(`${W} step ${i + 1}`, p); });
   } catch (e) { err(W, 'layout could not be measured: ' + e.message); }
 }
+// Code references, for any language: the file still exists, the symbol still appears in it,
+// and a pinned value ('path::Name=value') still matches. (Go repos also run explainer_test.go,
+// which checks declarations exactly.) The repository root is two folders up, or EXPLAINER_ROOT.
+const ROOT = process.env.EXPLAINER_ROOT || join(here, '..', '..');
+const squash = s => String(s).replace(/[\s_]/g, '');
+const fileCache = new Map();
+const readRepo = p => { if (!fileCache.has(p)) { const f = join(ROOT, p); fileCache.set(p, existsSync(f) ? (statSync(f).isDirectory() ? '' : readFileSync(f, 'utf8')) : null); } return fileCache.get(p); };
+for (const l of R.lessons) {
+  if (only && l.id !== only) continue;
+  (l.steps || []).forEach((s, i) => {
+    for (const r of s.refs || []) {
+      const [path, rest] = r.split('::'), [sym, pin] = (rest || '').split('=');
+      const src = readRepo(path), w = `lesson ${l.id} step ${i + 1}`;
+      if (src === null) { err(w, `ref ${path} does not exist in the repository`); continue; }
+      if (!sym || src === '') continue;
+      const names = sym.split('.');
+      const missing = names.filter(n => !new RegExp(`(^|[^A-Za-z0-9_])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_]|$)`).test(src));
+      if (missing.length) { err(w, `ref ${path} no longer mentions ${missing.join(', ')}`); continue; }
+      if (pin) {
+        // Name = v, Name := v, Name: v, Name Type = v (Go), Name: Type = v (TS), NAME=v (env/YAML)
+        const last = names[names.length - 1];
+        const re = new RegExp(`(?:^|[^A-Za-z0-9_])${last}(?:\\s+[A-Za-z_][\\w.\\[\\]*]*)?(?:\\s*:\\s*[^=\\n,]+)?\\s*(?::=|=|:)\\s*([^\\n]+)`, 'g');
+        const vals = [...src.matchAll(re)].map(m => m[1].replace(/\/\/.*$|#.*$/, '').replace(/[,;]\s*$/, '').trim());
+        if (!vals.some(v => squash(v).startsWith(squash(pin)))) err(w, `ref ${path}::${last} is now ${vals.length ? JSON.stringify(vals[0]) : 'not assigned'}; the lesson says ${JSON.stringify(pin)}`);
+      }
+    }
+  });
+}
+
+// The stat cards sit in one row over the stage's top-left (style.css .statrow: the stage width
+// less 200 px, about 590 px in a 1440 px window). A row that wraps covers the scene, so the
+// cards' estimated widths must fit: 14 px bold mono values, 9.5 px spaced capitals for labels.
+const STAT_ROW = 590, statWidth = (label, v) => Math.max(96, 22 + 8.45 * String(v).length, 34 + 6.3 * String(label).length);
+for (const l of R.lessons) {
+  if (only && l.id !== only) continue;
+  const cur = {};
+  (l.steps || []).forEach((s, i) => {
+    Object.assign(cur, s.stats || {});
+    const cards = (l.stats || []).map(st => { const v = cur[st.id]; return statWidth(st.label, v && typeof v === 'object' ? v.v : (v ?? '–')); });
+    const total = cards.reduce((a, b) => a + b, 0) + 6 * Math.max(cards.length - 1, 0);
+    if (total > STAT_ROW) err(`lesson ${l.id} step ${i + 1}`, `stat cards are about ${Math.round(total)} px wide and wrap onto the scene (max ${STAT_ROW}); shorten a value or a label`);
+  });
+}
+
 for (const c of R.chapters) if (!R.lessons.some(l => l.chapter === c.id)) warn(`chapter ${c.id}`, 'has no lessons');
 for (const f of readdirSync(join(here, 'lessons')).filter(f => f.endsWith('.js'))) if (!scripts.includes('lessons/' + f)) err(`lessons/${f}`, 'not loaded by index.html');
 

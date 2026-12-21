@@ -1,0 +1,660 @@
+{
+  "n": 50000,
+  "channel": "SMS",
+  "config": {
+    "batchSize": 500,
+    "binds": 32,
+    "dlrDelay": "2s",
+    "dlrFailPct": 5,
+    "maxTpsPerBind": 12500,
+    "operatorTps": 400000,
+    "respDelay": "30ms",
+    "smsc": "host.docker.internal:2775",
+    "tenants": 30,
+    "window": 100
+  },
+  "tenants": [
+    "fec8c464-5015-4db1-80e8-a23dd2ff5001",
+    "6648d98a-e411-4fff-bc65-a0bb7e8d94e1",
+    "5c6d2884-8afc-4d6c-97f5-4febef4c3633",
+    "68ad5fdc-ba33-4a16-88d7-337461f63b4c",
+    "19c51c36-8333-411d-b646-36c65ed2aefd",
+    "dc5beb9d-7fda-4640-9e91-233c4163fdad",
+    "62d067ac-0882-4cb9-873f-c6a45a59339b",
+    "e45cbc15-4bc1-4755-8040-484cc094bf0c",
+    "a76935a9-dac5-4f7b-9f26-3cf00270ff27",
+    "d1882c77-14e2-469c-a43a-c1bcf53fc108",
+    "ad0d7847-44ae-460e-85de-aa6c141ebd41",
+    "0e3d345d-a057-442c-9a90-7595314a5ffd",
+    "93c723a1-f9ed-4c0a-9f83-f7143fa81083",
+    "cd356b59-a602-44e2-9fff-b76005440819",
+    "da032e5d-e61f-4349-9fe8-ac3567a50133",
+    "fda3987f-46a4-4c8c-bedd-e69381c31397",
+    "c883b0d6-ee0f-4837-9a6a-1720f54937f1",
+    "0a90df35-e085-4b34-8682-36566974f63f",
+    "488a0791-d15a-4674-97c5-c1d8ee4a86d9",
+    "14bed88d-e33d-43d8-a9e2-eaf4341d750e",
+    "d6186195-0be9-4f85-966e-560792df8f38",
+    "99d50ab9-8f59-476e-be4e-1a902492fff5",
+    "8a2884a4-dd04-4ba3-86a8-c76cee562dc1",
+    "2e113e6e-9760-4c75-8069-790f00f0b67b",
+    "e481a876-5b30-469b-9a5e-9c7647f35d76",
+    "c56c16d6-eb4b-49a2-bf8a-e8f9d890d92b",
+    "9afb4709-8540-4697-9b7f-befa34ece850",
+    "96b19e97-b399-451c-81e8-150d76df59f7",
+    "35be9abf-4c54-4422-b748-b9a555907d02",
+    "20454211-6041-4315-a49e-6039ca4dfa3d"
+  ],
+  "seedSeconds": 19.028538042,
+  "launchSeconds": 2.555047917,
+  "wallSeconds": 80.072631334,
+  "submitPerSecond": 13157.312121828149,
+  "settlePerSecond": 12849.016881886415,
+  "campaigns": [
+    {
+      "id": "75785ef3-1386-41ce-a653-42080c159a96",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47561,
+        "Failed": 2439,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "be69724e-d4a2-40e1-a0fb-b10fd955f6ab",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47571,
+        "Failed": 2429,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "3664f59f-2318-40bc-aa83-aaa0a109d581",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47448,
+        "Failed": 2552,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "92b7efb1-c115-4ae2-8382-6279077c7a2d",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47387,
+        "Failed": 2613,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "0da9938e-5714-4b59-b6f5-c375a01b1654",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47545,
+        "Failed": 2455,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "f42ad229-615a-40a0-a48b-73060ab59626",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47601,
+        "Failed": 2399,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "303d3bf2-fdd6-4bfc-8d3f-cf2a7d9d174c",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47487,
+        "Failed": 2513,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "c96d4f93-fe4a-4061-a122-2785a5e97545",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47391,
+        "Failed": 2609,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "2125589d-167c-49c6-9148-3ac968d2bcdd",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47530,
+        "Failed": 2470,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "b13674f5-a7bf-4cbf-b64b-4e4a0fbf4762",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47416,
+        "Failed": 2584,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "84506bed-a658-4b24-b92a-898d61943560",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47533,
+        "Failed": 2467,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "241f7e7a-2b09-4be5-a50d-f07b49c72d2f",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47455,
+        "Failed": 2545,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "5011df05-5f12-4412-a5c0-ac509be36dd9",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47466,
+        "Failed": 2534,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "6b0afb8d-4c15-4506-adb8-9a5bd19d1c42",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47482,
+        "Failed": 2518,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "08fae13b-455d-4ffe-8948-badcc7756d2e",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47471,
+        "Failed": 2529,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "9a9f524b-d332-4d22-8958-8374a12ff49e",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47509,
+        "Failed": 2491,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "8c4764ca-131e-484b-baf6-1903b4db59d7",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47462,
+        "Failed": 2538,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "5cbebe94-6b57-4a87-9459-a4090c47e40d",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47439,
+        "Failed": 2561,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "b34f344e-1a50-4dd1-982b-2964323bd174",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47464,
+        "Failed": 2536,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "3f58a3d3-6288-4fd3-9cca-c1c76227532b",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47504,
+        "Failed": 2496,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "91dacac6-5088-4353-b1ff-9f8e201c3c21",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47535,
+        "Failed": 2465,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "b1a94e58-b25d-410c-88c3-9d6af125ac5d",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47487,
+        "Failed": 2513,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "c0f48abe-531f-4d9f-aff9-71efb649a258",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47505,
+        "Failed": 2495,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "cecf610f-5905-4046-aed3-606057674961",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47577,
+        "Failed": 2423,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "54ad0136-064d-459b-a1dd-dfda80be5ec0",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47544,
+        "Failed": 2456,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "51e70531-1c20-44e0-835f-a4a430404a16",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47481,
+        "Failed": 2519,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "88693501-7c17-4757-80da-62cc591c5386",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47509,
+        "Failed": 2491,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "8ce264e7-e1cb-4082-92a0-e8f3c8e6795e",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47539,
+        "Failed": 2461,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "07888350-68ce-49f3-9265-823ea66c04b2",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47506,
+        "Failed": 2494,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "86435949-ac58-464d-8891-cee1f0c770f5",
+      "status": "sent",
+      "recipients": 50000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 47509,
+        "Failed": 2491,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "binds": 32,
+    "dlrAcks": 1500000,
+    "dlrsResent": 0,
+    "dlrsSent": 1500000,
+    "submits": 1500000,
+    "throttled": 0,
+    "undelivered": 75086
+  },
+  "wallet": {
+    "charged": 17098968,
+    "expected": 17098968
+  },
+  "outcomes": {
+    "delivered": 1424914,
+    "undelivered UNDELIV:001": 75086
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 47,
+      "cpuPeakPct": 284.31,
+      "cpuAvgPct": 85.19127659574467,
+      "memPeakMiB": 1174.528,
+      "memAvgMiB": 979.6298723404258
+    },
+    "relay-local-clickhouse": {
+      "samples": 47,
+      "cpuPeakPct": 186.67,
+      "cpuAvgPct": 115.056170212766,
+      "memPeakMiB": 1979.392,
+      "memAvgMiB": 1682.2141276595742
+    },
+    "relay-local-postgres": {
+      "samples": 47,
+      "cpuPeakPct": 767.41,
+      "cpuAvgPct": 39.25531914893615,
+      "memPeakMiB": 1360.896,
+      "memAvgMiB": 1340.4377872340422
+    },
+    "relay-local-redis": {
+      "samples": 47,
+      "cpuPeakPct": 2.66,
+      "cpuAvgPct": 0.9582978723404252,
+      "memPeakMiB": 9.18,
+      "memAvgMiB": 6.680702127659575
+    }
+  },
+  "postgresActive": {
+    "CPU\t INSERT INTO message_releases (tenant_id, message_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT (mes": 1,
+    "CPU\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 14,
+    "CPU\t SELECT count(*) FROM contacts c WHERE ($1::uuid IS NULL OR EXISTS ( SELECT 1 FROM contact_list_memb": 27,
+    "CPU\t WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at,": 4,
+    "CPU\tSELECT id, sender_id, name, channel, country, body, category, external_id, dlt_category, variables, ": 1,
+    "Client:ClientRead\t WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at,": 1,
+    "Client:ClientRead\tUPDATE wallet_balances SET balance_minor = $1, updated_at = now() WHERE tenant_id = $2 AND currency ": 1,
+    "IO:BufFileWrite\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 1,
+    "IO:DataFileRead\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 1,
+    "IO:WALSync\tcommit": 6,
+    "LWLock:BufferMapping\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 2,
+    "LWLock:WALWrite\tcommit": 8,
+    "Timeout:VacuumDelay\tautovacuum: VACUUM pg_toast.pg_toast_18491": 1,
+    "Timeout:VacuumDelay\tautovacuum: VACUUM public.contact_list_members": 2,
+    "Timeout:VacuumDelay\tautovacuum: VACUUM public.contacts": 7
+  },
+  "slowClickHouse": [
+    {
+      "avgMs": 80.3,
+      "calls": "347",
+      "readRows": "173999261",
+      "sample": " SELECT id, status, segments, cost_minor, currency, campaign_id, campaign_name, journey_id, journey_name, channel, count",
+      "seconds": 27.9,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 19.6,
+      "calls": "845",
+      "readRows": "4500000",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 16.5,
+      "writtenRows": "4500000"
+    },
+    {
+      "avgMs": 7.7,
+      "calls": "845",
+      "readRows": "9000000",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 6.5,
+      "writtenRows": "12000000"
+    },
+    {
+      "avgMs": 2.7,
+      "calls": "1409",
+      "readRows": "567162",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('LOADTEST:1797780222788879','LOADTEST:6631",
+      "seconds": 3.8,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 10.2,
+      "calls": "336",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 3.4,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 46.4,
+      "calls": "70",
+      "readRows": "32402054",
+      "sample": " SELECT id, status, segments, cost_minor, currency, campaign_id, campaign_name, journey_id, journey_name, channel, count",
+      "seconds": 3.2,
+      "writtenRows": "0"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 21,
+      "merges": "165",
+      "newParts": "845",
+      "rowsInserted": "4500000",
+      "rowsMerged": "13822448",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 6,
+      "merges": "169",
+      "newParts": "845",
+      "rowsInserted": "4500000",
+      "rowsMerged": "23502563",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "11",
+      "newParts": "53",
+      "rowsInserted": "1306",
+      "rowsMerged": "474449",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "169",
+      "newParts": "845",
+      "rowsInserted": "34816",
+      "rowsMerged": "18508",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "169",
+      "newParts": "845",
+      "rowsInserted": "25457",
+      "rowsMerged": "18867",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 1247960087,
+      "clickhouseBytes": {
+        "campaign_counts": 2009,
+        "message_events": 37910834,
+        "message_rollup_hourly": 2314,
+        "messages": 51410490,
+        "server_log": 32330487
+      }
+    },
+    "seeded": {
+      "postgresBytes": 1228020759,
+      "clickhouseBytes": {
+        "server_log": 32322533
+      }
+    },
+    "start": {
+      "postgresBytes": 20061207,
+      "clickhouseBytes": {
+        "server_log": 32320999
+      }
+    }
+  },
+  "apiErrors": {
+    "WARN request refused or slow": 30
+  },
+  "errors": null,
+  "dropped": true
+}

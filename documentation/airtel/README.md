@@ -11,11 +11,12 @@ runs `41f56a0`, which has the same code).
 |---|---|---|---|
 | RCS: "can this phone take RCS?" (single and bulk) | yes | **no** | Bulk only from 500 numbers; under that it checks one by one |
 | RCS: register a text template, read its status | yes | **no** | Text only. Cards and carousels must be made in Airtel's portal |
-| RCS: send (text, text with variables) | yes | **no** | One request per message, capped well under Airtel's 40 TPS |
+| RCS: send (text, text with variables) | yes | **no** | One request per message. **No rate limiter:** 8 requests in flight per call, above Airtel's default 40 TPS; a 429 is refunded, not retried. See `throughput.md` |
 | RCS: webhooks (SENT, DELIVERED, READ, FAILED, INTERNAL_ERROR, TTL, template approved/rejected, RECEIVED) | yes | **no** | Airtel must register our URL first (see below) |
 | RCS: media upload, typing indicator, brand/agent creation APIs | **no** | — | In the doc, not built |
 | RCS: HMAC auth, AES-256 payload encryption | **no** | — | Optional on Airtel's side; Basic auth is the default |
 | SMS: Airtel error codes (SKV, DLT, CTA, ABMS) | yes | no live traffic seen | See `sms-error-codes.md` |
+| SMS throughput | per-bind `max_tps` and window | no SMS sandbox at Airtel | Airtel quotes 500–600 TPS per connection, 1,000 max. See `throughput.md` |
 
 "Tested" here means: every Airtel path has unit tests against a stub that
 copies Airtel's documented behaviour (`scripts/rcs-stubs/`,
@@ -26,6 +27,7 @@ from 1 Oct chose Trustsignal, not Airtel (`docs/RCS_GO_LIVE_TRUSTSIGNAL.md`).
 
 ## Files here
 
+- `throughput.md`: Airtel's answers on speed, binds and sandbox; what TPS, TRX and the window mean; how Relay applies them; settings for the first bind; questions still open.
 - `sms-error-codes.md`: every code in Airtel's SMS sheet and what Relay shows.
 - `rcs-error-codes.md`: Airtel IQ's 21 validation errors and HTTP statuses.
 - `source/Airtel SMS Error Code Sheet Updated.xlsx`: the sheet Airtel sent on 15 Dec 2026.
