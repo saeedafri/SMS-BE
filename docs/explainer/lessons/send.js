@@ -100,16 +100,17 @@ RELAY.lesson({
       stats: { stage: 'Idempotency' },
       flows: [{ path: ['handler', 'pg'], kind: 'ok', n: 1, once: true }],
       pills: [
-        { at: 'pg', text: 'scope messages.send', icon: 'key' },
-        { at: 'handler', text: 'saved 202? replay it', icon: 'refresh' },
+        { at: 'pg', text: 'claimed before the send', icon: 'key' },
+        { at: 'handler', text: 'other body: 422', icon: 'x', warn: true },
       ],
       changed: [
-        { sign: '+', text: 'Idempotency-Key looked up before anything else' },
-        { sign: '~', text: 'Answer saved only after Service.Send returns' },
+        { sign: '~', text: 'Idempotency-Key claimed before anything else' },
+        { sign: '+', text: 'Bound to a hash of the body' },
+        { sign: '+', text: 'In flight: wait, then replay its answer' },
       ],
-      body: ['If the request carries an <code>Idempotency-Key</code> header, Relay looks it up before anything else observable happens. A key whose answer was saved returns the stored 202 body: one lookup, and neither the wallet nor the carrier hears about it.',
-        'The answer is saved only after <code>Service.Send</code> returns. Today a retry sent while the first request is still running, after the client hung up, or after a crash can send twice; two requests racing with one key both miss. The key is not bound to the body.'],
-      refs: ['internal/store/audience.go::FindIdempotentResponse', 'internal/store/audience.go::SaveIdempotentResponse'] },
+      body: ['If the request carries an <code>Idempotency-Key</code> header, Relay claims it before anything else observable happens: a row holding a SHA-256 of the body and no answer yet. A key that already has an answer returns the stored 202: neither the wallet nor the carrier hears about it.',
+        'A key still in flight is waited on, up to 60 s (then 429 <code>idempotency_key_in_use</code>), then replayed. The same key with a different body is 422. Once claimed, the send runs detached from the client’s context, so a hang-up cannot skip saving the answer. Test and live keys live apart; keys are purged after 24 hours.'],
+      refs: ['internal/store/idempotency.go::ClaimIdempotencyKey', 'internal/api/messages.go::Server.claimSendKey', 'internal/api/messages.go::idempotentSendWait=2 * sending.CoalesceTimeout', 'internal/api/messages.go::sendKeyScope', 'internal/api/idempotency_purge.go::sendKeyRetention=24*time.Hour', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'Sender first, then scope', short: 'Sender, scope', tag: 'How it works',
       show: ['apiclient', 'nginx', 'handler', 'retries', 'pg', 'hotcache'],
@@ -192,7 +193,7 @@ RELAY.lesson({
       flows: [{ path: ['send', 'handler', 'nginx', 'apiclient'], kind: 'ok', n: 1, once: true }],
       pills: [
         { at: 'apiclient', text: '202 queued', icon: 'check', tone: 'green' },
-        { at: 'handler', text: 'no_rate: 500 today', icon: 'x', warn: true },
+        { at: 'handler', text: 'some refusals: no id', icon: 'x', warn: true },
       ],
       changed: [
         { sign: '+', text: '202 with id, status, segments, cost' },
@@ -200,8 +201,8 @@ RELAY.lesson({
         { sign: '~', text: 'Journal on: status says queued' },
       ],
       body: ['The answer is <code>202</code> with the message id, status, segments, cost and currency, plus an <code>errorCode</code> when refused. A gate refusal is an answer, not a failure: on the day the send API shipped, a customer sending from a pending sender got a 500 and “an unexpected error occurred”.',
-        'Today not every case fits. <code>no_rate</code> comes back as 500 <code>internal_error</code>, and refusals made while planning or at the hold carry no message id. With the journal on, the 202 says <code>queued</code>, so a later carrier rejection shows in the log and webhooks, not here.'],
-      refs: ['internal/domain/messaging/gate.go::IsRefusal'] },
+        'Today not every case fits. Refusals made while planning (<code>no_rate</code> among them, a 202 since it became a refusal) or at the hold carry no message id. With the journal on, the 202 says <code>queued</code>, so a later carrier rejection shows in the log and webhooks, not here.'],
+      refs: ['internal/domain/messaging/gate.go::IsRefusal', 'internal/domain/messaging/gate.go::ErrNoRate'] },
 
     { title: 'The retry that does not double-charge', short: 'Retry', tag: 'Case',
       show: ['apiclient', 'nginx', 'handler', 'retries', 'pg', 'hotcache', 'redis', 'window', 'send', 'coalescer', 'sendone', 'inflight'],
@@ -213,7 +214,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'handler', text: 'same key: stored 202', icon: 'refresh' },
-        { at: 'pg', text: 'one lookup', icon: 'database' },
+        { at: 'pg', text: 'one claim, no send', icon: 'database' },
       ],
       changed: [
         { sign: '+', text: 'Same Idempotency-Key: the original 202' },
@@ -221,7 +222,8 @@ RELAY.lesson({
         { sign: '-', text: 'No wallet hold, no carrier submit' },
       ],
       body: ['The client got its 202 but lost the response, and sends again with the same <code>Idempotency-Key</code>. The handler finds the saved answer and returns the original 202: same message id, same cost. The wallet and the carrier never hear about the retry.',
-        'That works only once the first answer is saved. A retry sent while the first request is still running, or after the client hung up on it, finds nothing and sends a second message.'] },
+        'A retry sent while the first request is still running waits up to 60 s for its answer, then replays it; past that it gets 429 <code>idempotency_key_in_use</code>. A first request whose client hung up still saves its answer. A key reused for a different message is 422.'],
+      refs: ['internal/store/idempotency.go::ClaimIdempotencyKey', 'internal/api/messages.go::Server.claimSendKey', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'A runaway loop', short: 'Rate limited', tag: 'Case',
       show: ['apiclient', 'nginx', 'handler', 'retries', 'pg', 'hotcache', 'redis', 'window', 'send', 'coalescer', 'sendone', 'inflight'],
@@ -595,11 +597,11 @@ RELAY.lesson({
       changed: [
         { sign: '+', text: 'Four refusals while the message is planned' },
         { sign: '-', text: 'No row in the message log, no message id' },
-        { sign: '~', text: 'no_rate reaches an API caller as a 500' },
+        { sign: '~', text: 'no_rate: a refusal, answered 202' },
       ],
       body: ['Four refusals happen while the message is being planned, because without the answer there is nothing to gate: <code>sender_not_found</code>, <code>content_not_allowed</code> (the country bans the content, such as a URL shortener in India), <code>no_rate</code> for the corridor, and <code>template_not_found</code>.',
-        'These callers are answered at once and never join the batch. They leave no row in the message log and no message id, and today <code>no_rate</code> reaches an API caller as a 500.'],
-      refs: ['internal/sending/coalesce.go::Service.planMixedBatch', 'internal/domain/compliance/india.go::india.ValidateCtaURL'] },
+        'These callers are answered at once and never join the batch. They leave no row in the message log and no message id. <code>no_rate</code> is a refusal like the rest: an API caller gets a 202 with that <code>errorCode</code>.'],
+      refs: ['internal/sending/coalesce.go::Service.planMixedBatch', 'internal/domain/compliance/india.go::india.ValidateCtaURL', 'internal/domain/messaging/gate.go::ErrNoRate'] },
 
     { title: 'Who may send', short: 'Who', tag: 'How it works',
       show: ['msg', 'pre', 'g1', 'g3', 'g4', 'g5', 'g6', 'fcap', 'hold'],
@@ -1038,7 +1040,7 @@ RELAY.lesson({
         { sign: '~', text: 'Delivery keeps it, every other ending refunds' },
         { sign: '+', text: 'Balance moved in the ledger’s transaction' },
       ],
-      body: ['Segments × rate gives the price; one locked ledger row per wallet holds it; delivery keeps it; every other ending refunds it with a row of its own. On the journal path, ids derived from the batch make each movement happen once; elsewhere, the settler and the state machine do.',
+      body: ['Segments × rate gives the price; one locked ledger row per wallet holds it; delivery keeps it; every other ending refunds it with a row of its own. Holds on the journal path take ids derived from the batch; refunds on every path are recorded once per message in <code>message_releases</code>.',
         'The ledger is the truth: the balance is just its running total, moved in the same transaction.'],
       idea: 'A customer is charged only for messages that arrived, and the ledger can prove it row by row.' },
   ],
@@ -1199,7 +1201,7 @@ RELAY.lesson({
         { sign: '-', text: 'No retry in the running process' },
       ],
       body: ['<code>finishBatch</code> runs in the background with a 2-minute limit. The queued rows go to ClickHouse at the same time as the submission, not before: the journal already holds them, and an OTP should not wait on ClickHouse to reach the operator.',
-        'Before anything reaches a gateway, a <code>handed</code> entry is fsynced. The ClickHouse writer flushes every 100 ms or 50,000 rows. If any step fails, the batch is released and left for the next boot; there is no retry in the running process.'],
+        'Before anything reaches a gateway, a <code>handed</code> entry is fsynced. The ClickHouse writer flushes as soon as rows wait, up to 50,000 rows. If any step fails, the batch is released and left for the next boot; there is no retry in the running process.'],
       refs: ['internal/sending/send_journal.go::Service.finishBatch', 'internal/sending/send_journal.go::finishBatchTimeout=2*time.Minute', 'internal/store/message_writer.go::NewMessageWriter', 'internal/api/campaigns.go::Server.StartSettlement'] },
 
     { title: 'Which carrier, which route', short: 'Route', tag: 'How it works',
@@ -1244,22 +1246,22 @@ RELAY.lesson({
       show: ['batch', 'pg', 'finish', 'ch', 'connector', 'carrier', 'callers', 'journal', 'entries', 'slots', 'routes'],
       focus: ['finish', 'ch', 'pg', 'journal'], hot: ['finish'],
       flows: [
-        { path: ['finish', 'ch'], kind: 'ok', n: 2 },
-        { path: ['finish', 'pg'], kind: 'money', n: 1, delay: 0.8 },
+        { path: ['finish', 'pg'], kind: 'money', n: 1 },
+        { path: ['finish', 'ch'], kind: 'ok', n: 2, delay: 0.8 },
         { path: ['finish', 'journal'], kind: 'ok', n: 1, delay: 1.6 },
       ],
       pills: [
-        { at: 'pg', text: 'refunds after rows', icon: 'refresh' },
+        { at: 'pg', text: 'refunds first, once each', icon: 'refresh' },
         { at: 'journal', text: '“finished” entry', icon: 'check' },
       ],
       changed: [
+        { sign: '~', text: 'Refunds first, one per message' },
         { sign: '+', text: 'Settled rows: version 2 of each message' },
-        { sign: '~', text: 'Refunds after the rows, under the batch id' },
-        { sign: '-', text: 'Segment deleted once every batch finished' },
+        { sign: '+', text: 'Answers stored on idempotency keys' },
       ],
-      body: ['The settled rows are written to ClickHouse as version 2 of each message. Then the refunds, after the rows, so the reconciler never finds a refused message still queued and refunds it a second time; and under the batch’s id, so a replay cannot either.',
+      body: ['First the refunds, one per message through <code>message_releases</code>, before the settled rows, so neither a replay nor the reconciler can refund twice. Then the rows, as version 2 of each message. Then the callers’ answers on their idempotency keys.',
         'Last, a <code>finished</code> entry. A journal segment (20,000 entries or one minute) is deleted once every batch in it has finished.'],
-      refs: ['internal/sending/coalesce.go::settledRows', 'internal/sending/send_journal.go::journalFinished', 'internal/sending/send_journal.go::journalSegmentEntries=20_000', 'internal/sending/send_journal.go::journalSegmentAge=time.Minute'] },
+      refs: ['internal/sending/send_journal.go::Service.finishBatch', 'internal/store/holds.go::ReleaseHolds', 'internal/sending/coalesce.go::settledRows', 'internal/sending/send_journal.go::journalFinished', 'internal/sending/send_journal.go::journalSegmentEntries=20_000', 'internal/sending/send_journal.go::journalSegmentAge=time.Minute'] },
 
     { title: 'The process dies mid-batch', short: 'Crash', tag: 'Case',
       show: ['batch', 'pg', 'finish', 'ch', 'connector', 'carrier', 'callers', 'journal', 'entries', 'slots', 'routes', 'reconciler', 'window'],
@@ -1279,9 +1281,9 @@ RELAY.lesson({
         { sign: '~', text: 'Handed, no verdict: waits for the reconciler' },
       ],
       body: ['At the next boot <code>RecoverSends</code> finishes each unfinished batch. Never handed: submitted then, exactly once, however old. Has verdicts: finished from them. Handed without verdicts: it was on the wire, so it stays queued with its hold until the reconciler expires and refunds it after 48 hours.',
-        'It runs after the SMPP binds come up but before RCS connections load, so today a recovered RCS message goes to the sandbox. Only Verify codes stay off disk; one caught before hand-off is expired and refunded. An OTP sent through <code>POST /v1/messages</code> is journaled and sent late.'],
+        'It runs after the SMPP binds and the RCS accounts come up, so a recovered RCS message goes to its carrier, not the sandbox. Only Verify codes stay off disk; one caught before hand-off is expired and refunded. An OTP sent through <code>POST /v1/messages</code> is journaled and sent late.'],
       idea: 'A hard kill at 1,000 sends a second: 11,689 answered, 11,689 found afterwards, none sent twice, wallets equal to message costs.',
-      refs: ['internal/sending/send_journal.go::Service.RecoverSends', 'internal/sending/send_journal.go::Service.paidFor', 'internal/store/wallet.go::LedgerEntryExists', 'cmd/control-api/main.go::run', 'internal/sending/reconciler.go::DefaultValidityWindow=48*time.Hour'] },
+      refs: ['internal/sending/send_journal.go::Service.RecoverSends', 'internal/sending/send_journal.go::Service.paidFor', 'internal/store/wallet.go::LedgerEntryExists', 'cmd/control-api/main.go::bootCarriersThenResume', 'internal/sending/reconciler.go::DefaultValidityWindow=48*time.Hour'] },
 
     { title: 'No journal: the synchronous path', short: 'Journal off', tag: 'Case',
       show: ['batch', 'pg', 'finish', 'ch', 'connector', 'carrier', 'callers', 'journal', 'entries', 'slots', 'routes', 'reconciler', 'window'],

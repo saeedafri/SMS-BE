@@ -143,9 +143,9 @@ RELAY.lesson({
         { sign: '~', text: '/v1/dev/ and /metrics: 403' },
       ],
       body: ['<span class="term">nginx</span> runs on the host, outside Docker, and is the only public door. It ends TLS with a certbot certificate that renews itself, then passes each request to the API on 127.0.0.1:8080.',
-        'It also sheds load cheaply: 10 requests a second per address on login, signup and password routes, 30 elsewhere, with API-key calls exempt because the API limits keys itself. It answers 403 for <code>/v1/dev/</code> and <code>/metrics</code>.',
+        'It also sheds load cheaply: 10 requests a second per address on login, signup and password routes, 2,000 for carrier webhooks, 30 elsewhere, with API-key calls exempt because the API limits keys itself. It answers 403 for <code>/v1/dev/</code> and <code>/metrics</code>.',
         'The cost: the same nginx serves other sites on this machine, so Relay may change only its own file.'],
-      refs: ['deploy/nginx/relay-api.conf::relay_auth', 'deploy/nginx/relay-api.conf::relay_api_by_key', 'deploy/nginx/relay-api.conf::letsencrypt'] },
+      refs: ['deploy/nginx/relay-api.conf::relay_auth', 'deploy/nginx/relay-api.conf::relay_carrier_webhooks', 'deploy/nginx/relay-api.conf::relay_api_by_key', 'deploy/nginx/relay-api.conf::letsencrypt'] },
 
     { title: 'Postgres keeps the money', short: 'Postgres', tag: 'How it works',
       show: ['users', 'nginx', 'api', 'pg', 'host'],
@@ -274,7 +274,7 @@ RELAY.lesson({
     { title: 'What is deliberately missing', short: 'Not here', tag: 'Key idea',
       show: ['users', 'nginx', 'api', 'smsc', 'disk', 'host'],
       focus: ['api', 'disk'], hot: ['disk'],
-      stats: { piece: 'no broker or k8s', why: 'one less system to run', cost: { v: 'safety on one disk', tone: 'bad' } },
+      stats: { piece: 'Kafka off, no k8s', why: 'one less system to run', cost: { v: 'safety on one disk', tone: 'bad' } },
       flows: [
         { path: ['users', 'nginx', 'api'], kind: 'msg', n: 2 },
         { path: ['api', 'disk'], kind: 'ok', n: 2, delay: 0.9 },
@@ -286,14 +286,14 @@ RELAY.lesson({
         { at: 'smsc', text: 'receipt logged, then ack', icon: 'receipt', small: true },
       ],
       changed: [
-        { sign: '-', text: 'No Kafka, RabbitMQ or Kubernetes' },
+        { sign: '~', text: 'Kafka built, off in production; no k8s' },
         { sign: '+', text: 'Coalescer batches sends in memory' },
         { sign: '+', text: 'Send journal and receipt log on disk' },
       ],
-      body: ['Relay has no message broker such as Kafka or RabbitMQ, and no Kubernetes. Those tools let many processes share a queue; with one process, the queue’s jobs are done in memory and on local disk.',
+      body: ['Kafka support is merged (<code>internal/bus</code>) but off in production. Switched on (<code>BUS_DRIVER=kafka</code> and <code>BUS_SHADOW_PUBLISH=true</code>), it only gets a copy of each settled message, and nothing reads it yet. There is no Kubernetes, and Relay is still one process: the queue’s jobs are done in memory and on local disk.',
         'The <code>Coalescer</code> batches concurrent sends per tenant, up to 1,000 per wallet hold. The send journal is fsynced before the customer gets a 202, and the receipt log before a carrier’s receipt is acknowledged. After a crash, both are replayed on restart.',
-        'The cost: that safety lives on one disk, and a second process would need what a broker gives for free.'],
-      refs: ['internal/sending/coalesce.go::Coalescer', 'internal/sending/coalesce.go::coalesceMaxBatch=1000', 'internal/sending/send_journal.go::SendJournal', 'internal/sending/receipt_log.go::ReceiptLog'] },
+        'The cost: that safety lives on one disk. A second process needs the split of work across nodes, which is planned in <code>deploy/multinode</code> but not built.'],
+      refs: ['internal/bus/bus.go::Catalogue', 'internal/bus/shadow.go::Shadow', 'internal/platform/config/multinode.go::loadMultinode', 'deploy/multinode/RUNBOOK.md', 'documentation/throughput-study/architecture-and-tests.md', 'internal/sending/coalesce.go::Coalescer', 'internal/sending/coalesce.go::coalesceMaxBatch=1000', 'internal/sending/send_journal.go::SendJournal', 'internal/sending/receipt_log.go::ReceiptLog'] },
 
     { title: 'One server, no failover', short: 'One server', tag: 'Case',
       show: ['users', 'nginx', 'api', 'pg', 'ch', 'redis', 'disk', 'host'],
@@ -332,9 +332,10 @@ RELAY.lesson({
       ],
       changed: [
         { sign: '~', text: 'Door, one process, three stores, disk, carriers' },
+        { sign: '~', text: 'Kafka built but off: no copy is read yet' },
         { sign: '+', text: 'Next gap: a second server and an off-box backup' },
       ],
-      body: ['Read the stack from the outside in: nginx at the door, one Go process doing the work, Postgres for money, ClickHouse for messages, Redis for counters, local disk for the journals, and SMPP and HTTPS clients out to the carriers.',
+      body: ['Read the stack from the outside in: nginx at the door, one Go process doing the work, Postgres for money, ClickHouse for messages, Redis for counters, local disk for the journals, and SMPP and HTTPS clients out to the carriers. Kafka is built but off.',
         'It is small enough for one team to hold in their heads, and fast on one machine. Its weak point is that one machine: the gap that matters most to enterprise buyers is a second server, a database replica and a backup confirmed to be kept somewhere else.'] },
   ],
 });
@@ -607,8 +608,9 @@ RELAY.lesson({
         { sign: '+', text: 'reconciler 15 min; retention, invoicing 1 h' },
       ],
       body: ['<b>smpp-binds</b> and <b>rcs-connections</b>, every minute, bring carrier accounts in line with the console. <b>alerts</b> and <b>scheduled-reports</b>, every 5 minutes, email tenants a breached alert or a report that is due, when <code>RESEND_API_KEY</code> is set.',
-        '<b>reconciler</b>, every 15 minutes, expires messages with no receipt after 48 hours and refunds them; the same tick finishes campaigns stuck mid-send. Every hour, <b>log-retention</b> and <b>message-retention</b> delete old rows, and <b>invoicing</b> issues last month’s invoices early in a new month.'],
-      refs: ['cmd/control-api/main.go::run', 'internal/api/connections.go::Server.ReloadSMPPBinds', 'internal/api/rcs_connections.go::Server.ReloadRCSConnections', 'internal/api/alert_engine.go::Server.EvaluateAlerts', 'internal/api/alert_engine.go::Server.SendDueReports', 'internal/sending/reconciler.go::Service.Reconcile', 'internal/sending/reconciler.go::DefaultValidityWindow=48*time.Hour', 'internal/sending/campaign_reconcile.go::ReconcileStuckCampaigns', 'internal/api/retention.go::Server.PurgeExpiredLogs', 'internal/api/retention.go::Server.EnforceMessageRetention', 'internal/api/invoicing.go::Server.IssueMonthlyInvoices'] },
+        '<b>reconciler</b>, every 15 minutes, expires messages with no receipt after 48 hours and refunds them; the same tick releases holds whose rows never landed and finishes campaigns stuck mid-send.',
+        'Every hour, <b>log-retention</b>, <b>message-retention</b> and <b>send-key-retention</b> delete old rows (idempotency keys after a day), and <b>invoicing</b> issues last month’s invoices early in a new month. <b>release-retention</b>, every 10 minutes, prunes old refund records.'],
+      refs: ['cmd/control-api/main.go::run', 'internal/sending/holds.go::Service.ReleaseUnrecordedHolds', 'internal/api/idempotency_purge.go::Server.PurgeExpiredSendKeys', 'internal/sending/holds.go::PruneMessageReleases', 'internal/api/connections.go::Server.ReloadSMPPBinds', 'internal/api/rcs_connections.go::Server.ReloadRCSConnections', 'internal/api/alert_engine.go::Server.EvaluateAlerts', 'internal/api/alert_engine.go::Server.SendDueReports', 'internal/sending/reconciler.go::Service.Reconcile', 'internal/sending/reconciler.go::DefaultValidityWindow=48*time.Hour', 'internal/sending/campaign_reconcile.go::ReconcileStuckCampaigns', 'internal/api/retention.go::Server.PurgeExpiredLogs', 'internal/api/retention.go::Server.EnforceMessageRetention', 'internal/api/invoicing.go::Server.IssueMonthlyInvoices'] },
 
     { title: 'What is manual today and will not scale', short: 'Manual work', tag: 'Case',
       show: ['ops', 'console', 'queue', 'api', 'tenants', 'cli', 'pg'],
@@ -643,10 +645,10 @@ RELAY.lesson({
       ],
       changed: [
         { sign: '~', text: 'By hand: approve, route, price, fund, police' },
-        { sign: '~', text: 'On a timer: twelve supervised workers' },
+        { sign: '~', text: 'On a timer: fourteen supervised workers' },
       ],
       body: ['Operators decide: what may be sent, through which carrier, at what price, with whose money, and who has crossed a line. The console covers most of it; the riskiest powers need SSH.',
-        'Workers repeat: twelve loops inside control-api, from every 2 seconds to every hour, plus a deploy on every push and a backup every night. To grow, move decisions that follow a rule from the first list to the second.'],
+        'Workers repeat: fourteen loops inside control-api, from every 2 seconds to every hour, plus a deploy on every push and a backup every night. To grow, move decisions that follow a rule from the first list to the second.'],
       refs: ['cmd/control-api/main.go::run', 'internal/platform/resilience/resilience.go::Supervise'] },
   ],
 });

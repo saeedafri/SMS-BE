@@ -13,6 +13,15 @@ in detail; four corrections below in §3.9), `documentation/rcs-scale-2026-12-20
 `documentation/rcs-scale-2026-12-20/rcs-baseline.md`, `documentation/throughput-study/REPORT.md`,
 `documentation/hardening-2026-12-20/REPORT.md`.
 
+> **Updated 21 Dec 2026 — read `architecture-and-tests.md` first.** Production now runs `b597a22`.
+> Since this file was written, RCS gained a rate limiter per account, retries on 429 instead of refunds,
+> several accounts per carrier, and batched delivery webhooks (measured 2,396–3,034 settled RCS messages a
+> second on a 2-vCPU twin, sustained over 1 crore); nginx gives carrier webhooks their own zone (2,000/s
+> per address); the hardening branch, ZSTD storage and the Kafka bus (off in production) are merged.
+> Statements below about "one account per carrier", "no rate limiter", "429 refunded", "30–50 webhooks a
+> second", "nginx 30/s per IP", "unmerged" branches and "the live code `d0828a9`" are **superseded**.
+> The operator facts (§3), the scenario arithmetic for operator grants and Google's caps, and §7 still hold.
+
 ## 0. Short answer
 
 | | SMS | RCS |

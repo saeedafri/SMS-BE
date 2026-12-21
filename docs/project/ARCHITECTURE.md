@@ -140,31 +140,32 @@ Supervised loops (`resilience.Supervise`, which restarts the function after a pa
 
 Long-lived components started explicitly: `StartSendCoalescer`, `StartSettlement` (MessageWriter, Settler, ReceiptLog), `StartSendJournal`, `StartCampaignRunner(CAMPAIGN_CONCURRENCY)` (default 32), `StartWebhookWorkers(32)`.
 
-Boot order matters (`cmd/control-api/main.go:419-462`): the settlement pipeline starts before the binds can deliver receipts. Then `BootSMPP` runs synchronously before the listener serves (otherwise the first minute of SMS would go to the sandbox). Then `RecoverSends`, then `ResumeOrphanedCampaigns`.
+Boot order matters (`cmd/control-api/main.go`): the bus starts first (`startMultinode`; `local` by default, so nothing is opened). The settlement pipeline starts before the binds can deliver receipts. Then `BootSMPP` runs synchronously before the listener serves (otherwise the first minute of SMS would go to the sandbox), then `BootRCS` (RCS accounts must be up before anything below sends), then `RecoverSends`, then `ResumeOrphanedCampaigns`.
 
 Shutdown order (`cmd/control-api/main.go:525-544`): HTTP server, coalescer, send journal (finish answered sends), campaign runner (stop between pages, cursor saved), SMPP binds closed, then settlement drained.
 
 ## Throughput limits
 
-A message passes four ceilings, and the lowest one sets the pace. Detail, Airtel's
-figures and the meaning of TPS, TRX and the window: `documentation/airtel/throughput.md`.
-Measurements: `documentation/throughput-study/REPORT.md`, `documentation/hardening-2026-12-20/REPORT.md`.
-Every 100-crore scenario (SMS and RCS; one or many campaigns, binds and accounts), each operator's
-documented limits and what to ask them: `documentation/throughput-study/hundred-crore.md`.
+A message passes four ceilings, and the lowest one sets the pace. **Current reference (production
+`b597a22`): `documentation/throughput-study/architecture-and-tests.md`** — every machine tested (2, 4
+and 8 vCPU; 8 and 16 GB), its throughput, and what one box carries a day. Airtel's figures and the
+meaning of TPS, TRX and the window: `documentation/airtel/throughput.md`. Operators' documented limits
+and the 100-crore arithmetic: `documentation/throughput-study/hundred-crore.md`.
 
 ```mermaid
 flowchart LR
-    API[API sends<br/>SEND_RATE_PER_SECOND 25,000/s per tenant<br/>daily cap + share, operator-admin] --> PIPE
+    API[API sends<br/>SEND_RATE_PER_SECOND 25,000/s per tenant<br/>idempotency key claimed first] --> PIPE
     CAMP[Campaigns<br/>pages of 500, 2 in flight<br/>CAMPAIGN_CONCURRENCY 32] --> PIPE
-    PIPE[Relay pipeline, 2 vCPU tested, simulated operator<br/>10 campaigns 18,694 msg/s, 1 campaign 10,736 msg/s<br/>live code d0828a9; ~6,000/s single-message API] --> ROUTER
-    ROUTER[SMPPRouter<br/>equal round robin, not weighted by TPS] --> B1
+    PIPE[Relay pipeline, one process<br/>SMS 22,196-22,280 msg/s, 10 campaigns, 8 binds<br/>2 vCPU copy, simulated operator] --> ROUTER
+    ROUTER[SMPPRouter<br/>equal round robin, all binds at once] --> B1
     ROUTER --> B2
-    B1[Bind = one connections row<br/>max_tps per bind, tick max 1ms, 1s/max_tps<br/>window 10 default: at most window / RTT] --> SMSC
+    B1[Bind = one connections row<br/>max_tps ticker, window 10 default<br/>at most window / round trip] --> SMSC
     B2[More binds<br/>each approved by the operator] --> SMSC
     SMSC[Operator SMSC<br/>Airtel: 500-600 TPS per connection, 1,000 max<br/>0x58 throttled: 6 retries then refund] --> PHONE[Handsets]
-    PIPE --> RCS[RCS gateways<br/>8 requests in flight per call, no rate limiter<br/>Airtel IQ: 40 TPS per customer id default, 429 refunded]
-    RCS -. delivery webhooks .-> NGX[nginx: 30/s per carrier IP, burst 60]
-    NGX -.-> HOOK[two ClickHouse lookups per webhook, one at a time<br/>~30-50/s for the platform]
+    PIPE --> RCS[RCS accounts, several per carrier<br/>limiter at max_tps: Airtel 40, Jio 200 by default<br/>429 retried up to 6 h]
+    RCS -. delivery webhooks .-> NGX[nginx carrier zone<br/>2,000/s per address, burst 4,000]
+    NGX -.-> HOOK[receipt log on disk, then batched settlement<br/>2,396-3,034 settled RCS/s on a 2 vCPU twin]
+    PIPE -. shadow copy, off in production .-> KAFKA[Kafka: relay.messages.settled<br/>no consumers yet]
 ```
 
 | Ceiling | Limit today | Where |
@@ -172,16 +173,40 @@ flowchart LR
 | Per-tenant API rate | 25,000/s live, 20/s test keys; fixed 1 s window in Redis, fails open | `internal/api/send_ratelimit.go::Server.allowSend` |
 | Daily cap and share | set per tenant by `operator-admin send-cap` / `send-share` | `internal/api/send_cap.go::Server.admitUnderSendCap` |
 | Pipeline | coalescer 8 workers, batches of 1,000; campaign pages of 500, 2 in flight; 32 campaigns at once | `internal/sending/coalesce.go`, `batch.go`, `campaign.go::pagesInFlight` |
-| One SMPP bind | `max_tps` (required, no maximum) and `window_size` (default 10); every segment takes one permission and one slot | `db/migrations/00039_operator_connections.sql`, `internal/connector/smpp.go::tokenInterval` |
-| Several binds | one row each, unique by carrier, environment, host, system id, label | `db/migrations/00092_sessions_per_account.sql` |
-| Throttling | `0x58`/`0x14`: that message waits 250 ms doubling to 4 s, 6 retries, then refunded; bind rate unchanged | `internal/connector/smpp.go::SMPPBind.exchangeThrottled` |
-| RCS | `submitEach` 8 in flight per call; one account per carrier; HTTP 429 → `carrier_throttled`, refunded, not retried | `internal/connector/connector.go::submitEach`, `rcs_airtel.go::airtelSendErrorCode` |
-| RCS delivery webhooks | settled one at a time, two ClickHouse lookups each (carrier ref through a bloom-filter skip index, then the message state); ~30–50/s for the whole platform measured on `feat/rcs-scale` (`documentation/rcs-scale-2026-12-20/rcs-baseline.md`) | `internal/store/messages.go::FindMessageByCarrierRef`, `db/clickhouse/003_carrier_ref_index.sql` |
-| Carrier webhooks at nginx | no API key, so limited per source IP: 30/s, burst 60, 100 open connections | `deploy/nginx/relay-api.conf` |
+| One SMPP bind | `max_tps` (required, no maximum) and `window_size` (default 10; boot warning when window ÷ 100 ms is below `max_tps`); bulk gets window − 1; every segment takes one permission and one slot | `db/migrations/00039_operator_connections.sql`, `internal/connector/smpp.go::tokenInterval`, `smpp_window.go` |
+| Several binds | one row each, unique by carrier, environment, host, system id, label; used in equal turns | `db/migrations/00092_sessions_per_account.sql` |
+| SMPP throttling | `0x58`/`0x14`: that message waits 250 ms doubling to 4 s, 6 retries, then refunded | `internal/connector/smpp.go::SMPPBind.exchangeThrottled` |
+| RCS accounts | several per carrier, each listing its agents; split by TPS | `internal/connector/rcs_router.go::RCSRouter`, `00105_rcs_connections_per_carrier.sql` |
+| RCS rate | token bucket per account at `max_tps` (+ burst); defaults Airtel 40, Jio 200; in flight = TPS × round trip × 1.5 (4–2,048; 512 unpaced) | `rcs_limiter.go::DefaultRCSRate`, `rcs_slots.go::inFlightFor`, `00104_rcs_connection_rate.sql` |
+| RCS throttling | 429 / Retry-After retried: inline 5 s, then a queue (≤ 200,000) until 6 h; a lost reply keeps its hold | `internal/connector/rcs_account.go`, `rcs_send_outcome.go` |
+| RCS delivery webhooks | appended to the receipt log, 200 once on disk (503 after 5 s), settled in batches | `internal/api/carrier_webhooks.go::Server.queueRCSDelivery` |
+| Carrier webhooks at nginx | own zone: 2,000/s per address, burst 4,000 | `deploy/nginx/relay-api.conf` |
+| Disk | production 99 GB (56 GB free on 21 Dec 2026); ~115–165 B per message stored | `db/clickhouse/015_zstd_codecs.sql` |
 
-Not built: a per-account RCS rate limiter and 429 retry, a TPS-weighted bind choice,
-lowering a bind's rate after throttling, and a maximum on `max_tps`. `ThrottleTenant`
-stores `throttled_rate_per_second`, but nothing in the send path reads it.
+Not built: a TPS-weighted bind choice, lowering a bind's rate after throttling, a maximum on
+`max_tps`, intermediate (ACCEPTD/ENROUTE) and per-segment receipts, a bulk send endpoint, and the
+process split that would let more than one node share the work.
+
+## Kafka and several nodes (built, off in production)
+
+- `internal/bus` defines one `Bus` interface with a local in-memory adapter and a Kafka adapter
+  (franz-go: acks from all in-sync replicas, idempotent producer, zstd). Topics (`bus.go::Catalogue`):
+  `sends.accepted`, `sends.submitted`, `receipts.raw`, `messages.settled`, `webhooks.out`, each with a
+  dead-letter topic, plus compacted `binds.state` and `nodes.config`.
+- **Used today only as a shadow copy:** with `BUS_DRIVER=kafka` and `BUS_SHADOW_PUBLISH=true`, each
+  settled message is copied to `relay.messages.settled` (no phone number or text), batches of 500
+  every 50 ms; if Kafka is down the copies are dropped and counted (`internal/bus/shadow.go::Shadow`,
+  `cmd/control-api/multinode.go::startMultinode`). Nothing consumes it; sends, receipts and webhooks
+  never pass through Kafka.
+- `NODE_ROLE` other than `all` and `BIND_LEASE_MODE=table` are refused at boot
+  (`internal/platform/config/multinode.go`); `bind_leases` (`00103_bind_leases.sql`) is unused. One
+  process owns every bind and RCS account.
+- **Production does not run Kafka:** `deploy/docker-compose.yml` has no Kafka service, the deploy uses
+  only that file, and the server's environment sets no bus variable (`BUS_DRIVER` stays `local`).
+  The cluster (3 KRaft brokers, replication 3, min in-sync 2, 24 partitions, 72 h) and the staged
+  plan are in `deploy/multinode/RUNBOOK.md`; stage 4 (several app nodes) is not built.
+- Measured with Kafka on (test twin, 2 vCPU / 8 GB): Kafka used 0.14 of 1.85 busy cores and ~540 MiB
+  while Relay settled 1 crore RCS messages (`documentation/rcs-real-capacity/REPORT.md`).
 
 ## Authentication, authorization and tenancy
 

@@ -124,23 +124,27 @@ measure the real round trip on the first live bind.
   with real money and DLT scrubbing. Start a new bind at a low `max_tps`, check
   throttle codes and receipt latency, then raise it.
 
-### RCS over the Airtel IQ API
+### RCS over the Airtel IQ API (updated 21 Dec 2026, production `b597a22`)
 
-- **There is no rate limiter.** `AirtelRCS.Submit`'s comment says concurrency is
-  "capped well under the default 40 TPS", but the only cap is 8 requests in flight
-  per call (`internal/connector/connector.go::submitEach`, `const workers = 8`), and
-  a campaign keeps 2 pages in flight. At ~100 ms a request that is about 80–160
-  requests a second from one campaign, 2–4 times the default 40 (our arithmetic,
-  matching the comment in `internal/connector/rcs_http.go::rcsHTTP`).
-- **A 429 is not retried.** It becomes `carrier_throttled`
-  (`internal/connector/rcs_airtel.go::airtelSendErrorCode`) and the message is
-  carrier-rejected and refunded. Above 40 TPS, most of an Airtel campaign would be
-  refunded instead of sent.
-- **One Airtel IQ account per environment** (`internal/api/rcs_connections.go::Server.ReloadRCSConnections`).
-  Airtel's limit is per customer id, so more speed means a raise, not more rows.
-- **Before Airtel RCS carries a campaign**, Relay needs a per-account rate limiter
-  set to the TPS Airtel grants (40 by default, 200–300 after approval) and a retry
-  with backoff on 429. Neither is built.
+- **A rate limiter per account** at its contracted TPS: `max_tps` on the `rcs_connections` row, with
+  burst settings (`db/migrations/00104_rcs_connection_rate.sql`). Unset, Airtel defaults to **40**,
+  the document's figure (`internal/connector/rcs_limiter.go::DefaultRCSRate`). Set it to what Airtel
+  grants for our customer id (200–300 quoted by email).
+- **In flight per account**, shared by every campaign, OTP first: TPS × measured round trip × 1.5,
+  between 4 and 2,048 (`internal/connector/rcs_slots.go::inFlightFor`).
+- **A 429 is retried, not refunded:** 250 ms doubling to 30 s, or Airtel's Retry-After (at most 5
+  min); inline for 5 s, then a retry queue until 6 h after the message was created
+  (`internal/connector/rcs_account.go`). A send whose reply is lost is not refunded at once, but its
+  webhook cannot settle it today, so it is refunded after ~48 h even if delivered (a known gap).
+- **Several accounts per carrier:** each account lists the agents it serves, and accounts sharing an
+  agent split it by TPS (`internal/connector/rcs_router.go::RCSRouter`,
+  `db/migrations/00105_rcs_connections_per_carrier.sql`). Airtel's limit is per customer id, so more
+  customer ids add speed.
+- **Paced runs held the cap** on a Hostinger-sized test copy (21 Dec 2026): a 40 TPS cap ran at 39 a
+  second and never went over; a 300 TPS cap averaged 299, with one second at 304. With no burst set the
+  limiter refills at TPS − 1 by design (`documentation/throughput-study/architecture-and-tests.md` §3).
+- **An Airtel agent belongs to one customer id**, so more Airtel speed means a higher grant or more
+  agents, not more accounts for the same agent.
 
 ### Live
 

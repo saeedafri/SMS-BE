@@ -3,7 +3,9 @@
    Sits between "Every way to send in bulk" (0.1) and "The throughput we provide" (0.2) in
    lessons/volume.js. Facts about Airtel come from documentation/airtel/throughput.md (Airtel's
    written answers and its RCS API document, checked against the code). Facts about Relay cite
-   the code (refs). Arithmetic no source publishes is labelled "our arithmetic".
+   the code (refs); Relay's RCS pacing and retries at b597a22 also cite
+   documentation/throughput-study/architecture-and-tests.md. Arithmetic no source publishes is
+   labelled "our arithmetic".
 
    Scene, read left to right on screen (gx − gy grows to the right), on a 4.2-tile lattice:
 
@@ -217,33 +219,33 @@ RELAY.lesson({
         { sign: '~', text: 'Receipt error 88: not sent again' },
       ],
       body: ['Send faster than a bind’s TPS and Airtel answers the <code>submit_sm</code> with <code>0x58</code>, throttled (error 88 on Airtel’s sheet). Relay retries that one message after 250 ms, doubling to 4 s, six times: about 11.75 seconds. Each retry takes a new permission and window slot.',
-        'The bind’s rate is not lowered, so the messages behind it can be throttled too. After the last retry the message is refused and refunded. If Airtel accepts a message and reports error 88 in its receipt, Relay records <code>route_throttled</code> and does not send it again.'],
-      refs: ['internal/connector/smpp.go::SMPPBind.exchangeThrottled', 'internal/connector/smpp.go::throttleRetries=6', 'internal/connector/smpp.go::throttleBackoff=250 * time.Millisecond', 'internal/connector/smpp.go::throttleBackoffMax=4 * time.Second', 'internal/sending/service.go::outcomeOf', 'db/migrations/00094_airtel_failure_codes.sql', 'documentation/airtel/throughput.md'],
+        'The bind’s rate is not lowered, so the messages behind it can be throttled too. After the last retry the message is refused and refunded. An error 88 in Airtel’s receipt settles the message undelivered (a code like <code>REJECTD:088</code>) and refunds it; it is not sent again, and the rule <code>fr-airtel-r88</code> reads it as <code>route_throttled</code>.'],
+      refs: ['internal/connector/smpp.go::SMPPBind.exchangeThrottled', 'internal/connector/smpp.go::throttleRetries=6', 'internal/connector/smpp.go::throttleBackoff=250 * time.Millisecond', 'internal/connector/smpp.go::throttleBackoffMax=4 * time.Second', 'internal/sending/service.go::outcomeOf', 'internal/connector/smpp.go::parseDeliveryReceipt', 'db/migrations/00094_airtel_failure_codes.sql', 'documentation/airtel/throughput.md'],
       sources: [
         { title: 'SMPP v3.4 specification', url: 'https://smpp.org/SMPP_v3_4_Issue1_2.pdf', date: '1999-10-12' },
       ] },
 
-    { title: 'RCS counts requests, and Relay has no limiter', short: 'RCS', tag: 'Case',
+    { title: 'RCS counts requests, and Relay paces each account', short: 'RCS', tag: 'Case',
       show: ['pipeline', 'iq', 'phones'],
       focus: ['pipeline', 'iq', 'phones'], hot: ['iq'],
-      stats: { unit: '1 request, 1 message', rate: { v: '40/s; Relay ≈80–160', tone: 'bad' }, time: '≈3.5 h at 40/s' },
+      stats: { unit: '1 request, 1 message', rate: { v: '40/s default, paced', tone: 'good' }, time: '≈3.5 h at 40/s' },
       flows: [
         { path: ['pipeline', 'iq', 'phones'], kind: 'msg', n: 3 },
         { path: ['iq', 'pipeline'], kind: 'fail', n: 1, delay: 0.8, label: '429' },
       ],
       pills: [
         { at: 'iq', text: '40/s default · 429', icon: 'alert', warn: true },
-        { at: 'pipeline', text: '8 × 2 pages in flight', icon: 'layers' },
+        { at: 'pipeline', text: 'in flight: TPS×RTT×1.5', icon: 'layers' },
       ],
       changed: [
         { sign: '+', text: 'RCS: one request, one message' },
-        { sign: '-', text: 'No RCS rate limiter in Relay' },
-        { sign: '-', text: '429 refunded, not retried' },
+        { sign: '~', text: 'Limiter per account at max_tps' },
+        { sign: '~', text: '429 retried, not refunded' },
       ],
       body: ['RCS through Airtel IQ is an HTTP API: one request carries one message to one number, so one transaction is one message. The API document’s default is 40 TPS per customer id; Airtel’s email says 200–300 a second once Google approves. Over the limit Airtel answers HTTP 429.',
-        'Relay has no RCS rate limiter. Each call keeps 8 requests in flight and a campaign keeps 2 pages going, so at about 100 ms a request one campaign sends roughly 80–160 a second, 2–4 times the default (our arithmetic).',
-        'A 429 is not retried: it becomes <code>carrier_throttled</code>, and the message is refused and refunded. Airtel RCS needs a per-account limiter and a retry with backoff before it carries a campaign. Neither is built.'],
-      refs: ['internal/connector/rcs_airtel.go::AirtelRCS.Submit', 'internal/connector/connector.go::submitEach', 'internal/connector/rcs_airtel.go::airtelSendErrorCode', 'internal/sending/campaign.go::pagesInFlight=2', 'documentation/airtel/throughput.md'] },
+        'Production’s router, built from <code>rcs_connections</code> rows, paces each account at <code>max_tps</code> (Airtel 40, Jio 200 if unset), per process. A 40 cap ran at 39/s and never went over; a 300 cap averaged 299/s, one second at 304; with no burst set it refills at TPS − 1. <code>RCS_VENDOR</code> (unset in production) bypasses it.',
+        'A 429 pauses the account; retries wait 250 ms doubling to 30 s, or Retry-After up to 5 min: 5 s inline, then an in-memory queue of 200,000. <code>carrier_throttled</code> refunds come after 6 h or the TTL, a full queue or a removed account; a restart loses the queue; the reconciler refunds after ~48 h.'],
+      refs: ['internal/connector/rcs_airtel.go::AirtelRCS.submitOne', 'internal/connector/rcs_limiter.go::DefaultRCSRate', 'internal/connector/rcs_slots.go::inFlightFor', 'internal/connector/rcs_account.go::rcsThrottleBackoffMax=30 * time.Second', 'internal/connector/rcs_account.go::rcsRetryHorizon=6 * time.Hour', 'internal/connector/rcs_account.go::rcsLaterMax=200_000', 'internal/connector/rcs_account.go::RCSRouter.sendLater', 'internal/connector/rcs_throttle.go::maxRetryAfter=5 * time.Minute', 'internal/connector/rcs_limiter.go::newTokenBucket', 'cmd/control-api/main.go', 'db/migrations/00104_rcs_connection_rate.sql', 'documentation/throughput-study/architecture-and-tests.md', 'documentation/airtel/throughput.md'] },
 
     { title: 'From Airtel’s numbers to minutes', short: 'Summary', tag: 'Insight',
       show: ['pipeline', 'tx', 'trx', 'rx', 'smsc', 'phones', 'iq', 'window', 'ticks'],

@@ -151,17 +151,17 @@ RELAY.lesson({
       pills: [
         { at: 'crowd', text: '500 after the cursor', icon: 'list' },
         { at: [4.84, 2.36], text: 'same gate per recipient', icon: 'filter' },
-        { at: [12.01, 11.55], text: 'hold, no rows: stuck', icon: 'wallet', warn: true },
+        { at: [12.01, 11.55], text: 'hold in pending_holds', icon: 'wallet' },
       ],
       changed: [
         { sign: '+', text: 'Contacts read 500 after the cursor' },
         { sign: '+', text: 'One suppression query, one hold a page' },
-        { sign: '~', text: 'Hold commits before rows are written' },
+        { sign: '~', text: 'Hold and pending_holds row commit together' },
       ],
       body: ['Contacts are read 500 at a time after the saved cursor. For each page, <code>prepareBatch</code> runs one suppression query, the same send gate for every recipient, then commits one wallet hold for the page, then writes the rows as queued. Send caps and legs are applied per page.',
-        'The bound was meant to limit what a crash strands. Today a crash can catch up to three prepared pages per leg. A crash, or a failed row write, between the hold and the rows leaves a hold with no message: the reconciler cannot find it, the resume holds the page again, and that money stays held.'],
+        'A crash can catch up to three prepared pages per leg. The hold commits with a <code>pending_holds</code> row naming its messages, cleared once the rows land. If they never do, the resumed campaign or the reconciler’s 15-minute sweep, 10–25 minutes later, releases the missing messages’ money, each at most once.'],
       idea: 'Batching changes how many round trips the checks cost, never what is checked.',
-      refs: ['internal/sending/batch.go::batchSize=500', 'internal/sending/batch.go::Service.prepareBatch', 'internal/sending/cap_cut.go::chooseUnderCap', 'internal/store/audience.go::ListContactsAfter'] },
+      refs: ['internal/sending/batch.go::batchSize=500', 'internal/sending/batch.go::Service.prepareBatch', 'internal/store/holds.go::HoldPage', 'internal/sending/holds.go::UnrecordedHoldAge=10 * time.Minute', 'internal/sending/cap_cut.go::chooseUnderCap', 'internal/store/audience.go::ListContactsAfter'] },
 
     { title: 'Two pages in flight', short: 'Pipeline', tag: 'How it works',
       show: ['browser', 'api', 'sched', 'runner', 'boot', 'crowd', 'pages', 'smpp', 'carrier', 'pg', 'ch', 'inflight'],
@@ -217,7 +217,7 @@ RELAY.lesson({
       pills: [
         { at: 'boot', text: 'up to 1,000 per query', icon: 'refresh' },
         { at: [14.51, 9.05], text: 'since SendStartedAt', icon: 'search' },
-        { at: [2.84, 4.36], text: 'may pay twice for a page', icon: 'coin', warn: true },
+        { at: [2.84, 4.36], text: 'old hold released first', icon: 'coin' },
       ],
       changed: [
         { sign: '+', text: 'Boot restarts campaigns left sending' },
@@ -225,8 +225,8 @@ RELAY.lesson({
         { sign: '~', text: 'No ClickHouse: the 15-minute sweep' },
       ],
       body: ['At boot <code>ResumeOrphanedCampaigns</code> restarts campaigns left sending or never started, up to 1,000 per query. It needs ClickHouse; without it they wait for the 15-minute sweep, which also resumes campaigns with no progress for 15 minutes.',
-        'On resume the page after the cursor is read again, and <code>notYetMessaged</code> drops anyone with a message row from this run. Nobody gets the message twice; someone may be left unsent, and the hold-before-rows window above can make the customer pay twice for a page.'],
-      refs: ['internal/api/campaign_runner.go::Server.ResumeOrphanedCampaigns', 'internal/sending/campaign.go::Service.notYetMessaged', 'internal/store/message_writer.go::AlreadyMessaged', 'internal/sending/campaign_reconcile.go::ReconcileStuckCampaigns', 'internal/sending/campaign_reconcile.go::StuckCampaignWindow=15 * time.Minute'] },
+        'On resume the page after the cursor is read again, and <code>notYetMessaged</code> drops anyone with a message row from this run. Nobody gets the message twice; someone may be left unsent. The crashed page’s pending hold is resolved first, so a page sent again is paid for once.'],
+      refs: ['internal/api/campaign_runner.go::Server.ResumeOrphanedCampaigns', 'internal/sending/holds.go::Service.releaseCampaignHolds', 'internal/sending/campaign.go::Service.notYetMessaged', 'internal/store/message_writer.go::AlreadyMessaged', 'internal/sending/campaign_reconcile.go::ReconcileStuckCampaigns', 'internal/sending/campaign_reconcile.go::StuckCampaignWindow=15 * time.Minute'] },
 
     { title: 'A campaign, end to end', short: 'Summary', tag: 'Key idea',
       show: ['browser', 'api', 'sched', 'runner', 'boot', 'crowd', 'pages', 'smpp', 'carrier', 'pg', 'ch', 'inflight'],
@@ -246,7 +246,7 @@ RELAY.lesson({
         { sign: '~', text: 'Two pages wait on the operator' },
         { sign: '~', text: 'Resume skips anyone already messaged' },
       ],
-      body: ['<ul><li>Up to 32 campaigns run side by side in the background.</li><li>Each page of 500 passes the same gate and takes one hold, before its rows.</li><li>Two pages can wait on the operator at once.</li><li>A resume skips anyone already messaged, so nobody gets it twice; a crash at the wrong moment can strand a page’s hold.</li></ul>'],
+      body: ['<ul><li>Up to 32 campaigns run side by side in the background.</li><li>Each page of 500 passes the same gate and takes one hold, before its rows.</li><li>Two pages can wait on the operator at once.</li><li>A resume skips anyone already messaged, so nobody gets it twice, and releases a crashed page’s hold, so nobody pays twice.</li></ul>'],
       refs: ['internal/sending/batch.go::batchSize=500', 'internal/sending/campaign.go::pagesInFlight=2'] },
   ],
 });
@@ -395,9 +395,9 @@ RELAY.lesson({
       changed: [
         { sign: '+', text: 'Steps are JSON: a wait or a send' },
         { sign: '~', text: 'Sends run in a row until a wait' },
-        { sign: '~', text: 'Position saved once, at the wait' },
+        { sign: '~', text: 'Position saved after every step' },
       ],
-      body: ['A journey’s steps are JSON: a <b>wait</b> with a number of minutes, or a <b>send</b> with a sender and a template. <code>advanceEnrollment</code> runs every send step in a row until it reaches a wait or the end, then saves the contact’s position once.',
+      body: ['A journey’s steps are JSON: a <b>wait</b> with a number of minutes, or a <b>send</b> with a sender and a template. <code>advanceEnrollment</code> runs every send step in a row until it reaches a wait or the end, saving the contact’s position after each step.',
         'A wait sets the next run time; when it comes due, the contact moves on. A step the engine cannot read is skipped and logged rather than holding everyone behind it. Past the last step the contact is completed.'],
       refs: ['internal/api/journey_engine.go::Server.advanceEnrollment', 'internal/store/journey_enrollments.go::SaveEnrollment'] },
 
@@ -444,17 +444,17 @@ RELAY.lesson({
       flows: [{ path: ['step', 'sendstep', 'carrier'], kind: 'msg', n: 2, once: true }],
       pills: [
         { at: [11.43, 3.95], text: 'process dies here', icon: 'x', warn: true },
-        { at: 'pg', text: 'last wait still saved', icon: 'database' },
-        { at: 'claim', text: 'sends repeat', icon: 'refresh', warn: true },
+        { at: 'pg', text: 'message id saved first', icon: 'database' },
+        { at: 'claim', text: 'found: not sent again', icon: 'check', tone: 'green' },
       ],
       changed: [
-        { sign: '~', text: 'Position saved after the run of sends' },
-        { sign: '+', text: 'Lease ends: sends since the wait repeat' },
-        { sign: '-', text: 'No look for an earlier message' },
+        { sign: '+', text: 'Message id written down before the send' },
+        { sign: '+', text: 'Lease ends: look for that message first' },
+        { sign: '~', text: 'Found: step done, never sent twice' },
       ],
-      body: ['The position is saved only after the run of send steps ends. If the process dies part-way, the lease runs out and the next cycle starts again from the last saved position, repeating every send since the contact’s last wait.',
-        '<code>SendJourneyStep</code> does not look for an earlier message, so unlike a campaign resume, a repeat is possible today. The same happens when an error after a send makes the engine retry in 5 minutes.'],
-      refs: ['internal/api/journey_engine.go::Server.advanceEnrollment', 'internal/sending/journey.go::Service.SendJourneyStep', 'internal/api/journey_engine.go::journeyLease=5 * time.Minute', 'internal/api/journey_engine.go::journeyRetry=5 * time.Minute'] },
+      body: ['Before a send step, the engine saves the id its message will carry and when it began. If the process dies part-way, the lease runs out and the next cycle finds that id still written down.',
+        'It looks the message up first: found, the step went out (or was refused at the gate, or was recorded but never handed over, which expires and is refunded) and the contact moves on; missing, it is sent. The same check covers an error after a send, retried in 5 minutes.'],
+      refs: ['internal/api/journey_engine.go::Server.advanceEnrollment', 'internal/sending/journey.go::Service.JourneyStepSent', 'internal/store/messages.go::MessageExists', 'internal/sending/journey.go::Service.SendJourneyStep', 'internal/api/journey_engine.go::journeyLease=5 * time.Minute', 'internal/api/journey_engine.go::journeyRetry=5 * time.Minute'] },
 
     { title: 'The journey engine', short: 'Summary', tag: 'Key idea',
       show: ['tick', 'crowd', 'enrol', 'claim', 'pg', 'step', 'sendstep', 'carrier', 'outcome', 'steps', 'lease'],
@@ -469,7 +469,7 @@ RELAY.lesson({
         { sign: '~', text: 'A 5-minute lease instead of a lock' },
         { sign: '~', text: 'Sends reuse the campaign pipeline' },
       ],
-      body: ['<ul><li>Every 30 seconds: enrol, then claim who is due, 200 at a time.</li><li>A 5-minute lease keeps contacts apart and brings them back after a crash.</li><li>A contact runs forward to their next wait; sends reuse the campaign pipeline.</li><li>Held contacts retry hourly, failures every 5 minutes; a crash can repeat sends since the last wait.</li></ul>'],
+      body: ['<ul><li>Every 30 seconds: enrol, then claim who is due, 200 at a time.</li><li>A 5-minute lease keeps contacts apart and brings them back after a crash.</li><li>A contact runs forward to their next wait; sends reuse the campaign pipeline.</li><li>Held contacts retry hourly, failures every 5 minutes; a step cut short is looked up, never sent twice.</li></ul>'],
       refs: ['internal/api/journey_engine.go::journeyPage=200', 'internal/api/journey_engine.go::journeyLease=5 * time.Minute', 'internal/api/journey_engine.go::journeyHold=time.Hour', 'internal/api/journey_engine.go::journeyRetry=5 * time.Minute'] },
   ],
 });
@@ -488,8 +488,8 @@ RELAY.lesson({
   summary: 'What each file on disk promises, the boot and shutdown order those promises rely on, the kill tests, and the gaps that remain.',
   learn: [
     { text: 'The four entries of the send journal and how they are replayed', at: 2 },
-    { text: 'What the receipt log guarantees, and what it does not cover', at: 3 },
-    { text: 'Why the boot order matters, and where it is wrong today', at: 5 },
+    { text: 'What the receipt log guarantees, for SMPP and RCS', at: 3 },
+    { text: 'Why the boot order matters, and the gap it closed', at: 5 },
     { text: 'What the kill tests showed, and the windows still open', at: 7 },
   ],
   stats: [
@@ -507,7 +507,7 @@ RELAY.lesson({
       { id: 'carrier', kind: 'tower', at: [-0.25, 2.25], tone: 'orange', label: 'Operator', sub: 'SMSC' },
       { id: 'receipts', kind: 'disk', at: [7.25, 4.75], tone: 'sand', icon: 'receipt', label: 'Receipt log', sub: 'fsync, then ack' },
       { id: 'settler', kind: 'block', at: [9.75, 2.25], tone: 'mint', icon: 'check', label: 'Settler', sub: 'idempotent' },
-      { id: 'writer', kind: 'block', at: [13, 8], tone: 'blue', icon: 'database', label: 'MessageWriter', sub: 'flush 100 ms' },
+      { id: 'writer', kind: 'block', at: [13, 8], tone: 'blue', icon: 'database', label: 'MessageWriter', sub: 'group commit' },
       { id: 'ch', kind: 'db', at: [10.5, 10.5], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'rows, server_log' },
       { id: 'spill', kind: 'disk', at: [8, 13], tone: 'sand', icon: 'disk', label: 'Log spill', sub: 'server_log on disk' },
       { id: 'pg', kind: 'db', at: [7, -1], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'ledger, cursors' },
@@ -595,18 +595,18 @@ RELAY.lesson({
       focus: ['carrier', 'binds', 'receipts', 'settler'], hot: ['receipts'],
       flows: [{ path: ['carrier', 'binds', 'receipts', 'settler'], kind: 'dlr', n: 2 }],
       pills: [
-        { at: 'receipts', text: 'SMPP receipts only', icon: 'receipt' },
+        { at: 'receipts', text: 'SMPP and RCS', icon: 'receipt' },
         { at: [10.81, 3.79], text: 'replay is idempotent', icon: 'refresh' },
         { at: 'carrier', text: 'raw text echoes OTPs', icon: 'eye', warn: true },
       ],
       changed: [
         { sign: '+', text: 'A receipt is acked only after fsync' },
         { sign: '~', text: 'Files roll at 50,000 or a minute' },
-        { sign: '-', text: 'RCS webhook events are not kept' },
+        { sign: '+', text: 'RCS delivery webhooks: 200 once on disk' },
       ],
       body: ['An SMPP receipt is answered only after it is synced to disk. Files roll at 50,000 receipts or a minute and are deleted once every receipt in them is settled. Whatever is left at boot goes to the settler again, which is safe because settling is idempotent.',
-        'It covers SMPP only: RCS webhook events are not kept anywhere. The log also holds each receipt’s raw text, which echoes the start of the message, one-time codes included.'],
-      refs: ['internal/sending/receipt_log.go::ReceiptLog', 'internal/sending/receipt_log.go::OpenReceiptLog', 'internal/sending/receipt_log.go::ReceiptLog.replay', 'internal/sending/receipt_log.go::segmentReceipts=50_000', 'internal/sending/receipt_log.go::segmentAge=time.Minute'] },
+        'RCS delivery webhooks go into the same log: answered 200 once on disk, or 503 after 5 s so the carrier sends again. The log also holds each SMPP receipt’s raw text, which echoes the start of the message, one-time codes included.'],
+      refs: ['internal/api/carrier_webhooks.go::Server.queueRCSDelivery', 'internal/api/carrier_webhooks.go::rcsWebhookAckWait=5 * time.Second', 'documentation/throughput-study/architecture-and-tests.md', 'internal/sending/receipt_log.go::ReceiptLog', 'internal/sending/receipt_log.go::OpenReceiptLog', 'internal/sending/receipt_log.go::ReceiptLog.replay', 'internal/sending/receipt_log.go::segmentReceipts=50_000', 'internal/sending/receipt_log.go::segmentAge=time.Minute'] },
 
     { title: 'Cursors and the log spill', short: 'Cursors, spill', tag: 'How it works',
       show: ['coalescer', 'journal', 'binds', 'carrier', 'receipts', 'settler', 'campaigns', 'pg', 'writer', 'ch', 'spill'],
@@ -636,16 +636,16 @@ RELAY.lesson({
       pills: [
         { at: [10.86, 3.74], text: '2: settlement first', icon: 'check' },
         { at: 'binds', text: '4: SMPP, then listener', icon: 'plug' },
-        { at: 'journal', text: '6: RCS boots too late', icon: 'x', warn: true },
+        { at: 'journal', text: '5: recover after RCS', icon: 'refresh' },
       ],
       changed: [
         { sign: '~', text: 'Settlement before a receipt can arrive' },
-        { sign: '~', text: 'SMPP reload before the listener' },
-        { sign: '-', text: 'BootRCS after recovery: a gap today' },
+        { sign: '~', text: 'SMPP, then RCS, before any recovery' },
+        { sign: '+', text: 'RCS no longer boots after recovery' },
       ],
-      body: ['<ol><li>Sandbox drainer and reconciler loops.</li><li>Coalescer, then settlement (writer, settler, receipt log) “so no receipt arrives with nowhere to go”.</li><li>Send journal, campaign runner, 32 webhook workers.</li><li>First SMPP reload, before the listener, or “a minute of SMS after every deploy would be handed to the sandbox”.</li><li>Recover sends, resume campaigns.</li><li><code>BootRCS</code>, then the other loops and the listener.</li></ol>',
-        'Today step 6 comes too late. Until <code>BootRCS</code> runs the RCS router is empty, so a recovered RCS batch goes to the sandbox, “delivered” and charged, and a resumed RCS campaign has its leg refused.'],
-      refs: ['cmd/control-api/main.go::run', 'internal/api/campaigns.go::Server.StartSettlement', 'internal/api/connections.go::Server.BootSMPP', 'internal/api/rcs_connections.go::Server.BootRCS'] },
+      body: ['<ol><li>Sandbox drainer and reconciler loops.</li><li>Coalescer, then settlement (writer, settler, receipt log) “so no receipt arrives with nowhere to go”.</li><li>Send journal, campaign runner, 32 webhook workers.</li><li>First SMPP reload, before the listener, then <code>BootRCS</code>.</li><li>Recover sends, resume campaigns; then the other loops and the listener.</li></ol>',
+        '<code>BootRCS</code> used to run after recovery. With the RCS router still empty, a recovered RCS batch went to the sandbox, “delivered” and charged, and a resumed RCS campaign was refused. <code>bootCarriersThenResume</code> now fixes the order, and a test pins it.'],
+      refs: ['cmd/control-api/main.go::bootCarriersThenResume', 'cmd/control-api/main.go::run', 'internal/api/campaigns.go::Server.StartSettlement', 'internal/api/connections.go::Server.BootSMPP', 'internal/api/rcs_connections.go::Server.BootRCS'] },
 
     { title: 'Shutdown runs it backwards', short: 'Shutdown', tag: 'How it works',
       show: ['coalescer', 'journal', 'binds', 'carrier', 'receipts', 'settler', 'campaigns', 'pg', 'writer', 'ch', 'spill'],
@@ -661,8 +661,8 @@ RELAY.lesson({
         { sign: '~', text: 'Answered sends finish while binds are up' },
         { sign: '~', text: 'Receipt log, settler, then writer' },
       ],
-      body: ['<ol><li>Stop the HTTP listener, within a 15 s deadline, so no new send is queued.</li><li>Stop the coalescer.</li><li>Finish the sends already answered, while the binds are still up.</li><li>Stop campaigns between pages, cursors saved (up to 20 s).</li><li>Close the binds.</li><li>Stop settlement: receipt log, then settler, then writer.</li></ol>'],
-      refs: ['cmd/control-api/main.go::run', 'internal/api/campaigns.go::Server.StopSendJournal', 'internal/api/campaign_runner.go::Server.StopCampaignRunner', 'internal/api/campaigns.go::Server.StopSettlement'] },
+      body: ['<ol><li>Stop the HTTP listener, within a 15 s deadline, so no new send is queued.</li><li>Stop the coalescer, then wait for keyed API sends to store their answers.</li><li>Finish the sends already answered, while the binds are still up.</li><li>Stop campaigns between pages, cursors saved (up to 20 s).</li><li>Close the binds, then apply the late submit outcomes they answered.</li><li>Stop settlement: receipt log, then settler, then writer.</li></ol>'],
+      refs: ['cmd/control-api/main.go::run', 'internal/api/messages.go::Server.WaitKeyedSends', 'internal/api/late_submits.go::Server.DrainLateSubmits', 'internal/api/campaigns.go::Server.StopSendJournal', 'internal/api/campaign_runner.go::Server.StopCampaignRunner', 'internal/api/campaigns.go::Server.StopSettlement'] },
 
     { title: 'A hard kill at 1,000 sends a second', short: 'Kill test', tag: 'Case',
       show: ['coalescer', 'journal', 'binds', 'carrier', 'receipts', 'settler', 'campaigns', 'pg', 'writer', 'ch', 'spill'],
@@ -691,18 +691,18 @@ RELAY.lesson({
         { path: ['settler', 'writer', 'ch'], kind: 'ok', n: 1, once: true, delay: 1.2, label: 'then rows' },
       ],
       pills: [
-        { at: [10.95, 3.65], text: 'refund, then rows', icon: 'coin', warn: true },
-        { at: 'campaigns', text: 'hold, then rows', icon: 'wallet', warn: true },
-        { at: 'receipts', text: 'RCS events not on disk', icon: 'x', warn: true },
+        { at: [10.95, 3.65], text: 'refunds once', icon: 'coin', tone: 'green' },
+        { at: 'campaigns', text: 'outcomes written later', icon: 'wallet', warn: true },
+        { at: 'receipts', text: 'RCS events on disk', icon: 'check' },
       ],
       changed: [
-        { sign: '-', text: 'Refund before rows: may refund twice' },
-        { sign: '-', text: 'Hold before rows: may strand a hold' },
+        { sign: '~', text: 'Refund before rows: refunded only once' },
+        { sign: '+', text: 'A page’s hold tracked in pending_holds' },
         { sign: '-', text: 'Queued webhooks live only in memory' },
       ],
-      body: ['The tests above did not hit every boundary. Known windows today:',
-        '<ul><li>Settlement refunds before writing rows, and refund rows carry no id: a crash between them can refund twice.</li><li>A campaign page’s hold commits before its rows, and its outcome rows are written in the background: a crash can strand a hold or leave sent messages queued.</li><li>Webhooks wait in memory: a crash loses those queued.</li><li>RCS webhook events are not kept on disk.</li></ul>'],
-      refs: ['internal/sending/settler.go::Settler.settle', 'internal/sending/batch.go::Service.prepareBatch', 'internal/api/webhook_emit.go::Server.MessageSettled'] },
+      body: ['Closed since the kill tests: each refund is recorded per message in <code>message_releases</code>, so a crash between refund and rows cannot refund twice; a page’s hold sits in <code>pending_holds</code> until its rows land, so it is never stranded; RCS delivery webhooks are on disk.',
+        '<ul><li>A page’s outcome rows are written in the background: a crash can leave sent messages queued, to expire with their holds released.</li><li>Webhooks to customers wait in memory: a crash loses those queued.</li></ul>'],
+      refs: ['internal/store/holds.go::ReleaseHolds', 'internal/store/holds.go::HoldPage', 'internal/sending/batch.go::Service.prepareBatch', 'internal/api/webhook_emit.go::Server.MessageSettled', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'What each file promises', short: 'Summary', tag: 'Key idea',
       show: ['coalescer', 'journal', 'binds', 'carrier', 'receipts', 'settler', 'campaigns', 'pg', 'writer', 'ch', 'spill'],
@@ -719,9 +719,9 @@ RELAY.lesson({
       changed: [
         { sign: '~', text: 'Journal and receipt log: fsync first' },
         { sign: '~', text: 'Cursor and spill: resume where it was' },
-        { sign: '~', text: 'Boot order, with RCS the known exception' },
+        { sign: '~', text: 'Boot order: every carrier before recovery' },
       ],
-      body: ['<ul><li>Send journal: an answered API send is finished at most once, or left for the reconciler.</li><li>Receipt log: an acknowledged SMPP receipt is settled.</li><li>Cursor: a campaign continues after its last prepared page.</li><li>Log spill: refused log batches survive a ClickHouse outage.</li><li>Boot and shutdown order: work starts after the parts it hands to, with RCS the known exception.</li></ul>'] },
+      body: ['<ul><li>Send journal: an answered API send is finished at most once, or left for the reconciler.</li><li>Receipt log: an acknowledged SMPP receipt or RCS delivery webhook is settled.</li><li>Cursor: a campaign continues after its last prepared page.</li><li>Log spill: refused log batches survive a ClickHouse outage.</li><li>Boot and shutdown order: work starts after the parts it hands to, RCS included.</li></ul>'] },
   ],
 });
 
@@ -736,12 +736,13 @@ RELAY.lesson({
    Each step's stat chips show the measured jump, and its commit id rides on a pill. */
 RELAY.lesson({
   id: 'the-numbers', chapter: 'scale', order: 4, title: 'The numbers', minutes: 8, level: 'Advanced',
-  summary: 'The measured throughput, from 68 messages a second to over 12,000 on two CPUs, what each jump came from, and what the tests did and did not measure.',
+  summary: 'The measured throughput, from 68 messages a second to over 22,000 on two CPUs, what each jump came from, RCS at 1 crore, and what the tests did and did not measure.',
   learn: [
     { text: 'Where the first big jump came from', at: 1 },
     { text: 'Why receipts were the hidden limit', at: 2 },
     { text: 'How the send API went from 434 ms to 2.8 ms', at: 4 },
-    { text: 'What the test conditions were', at: 7 },
+    { text: 'What the merged code carries, SMS and RCS', at: 7 },
+    { text: 'What the test conditions were', at: 9 },
   ],
   stats: [
     { id: 'rate', label: 'Throughput', icon: 'gauge' },
@@ -919,6 +920,50 @@ RELAY.lesson({
         'Ten tenants × 1 lakh, 30 ms operator, receipts after 2 s, 5% failures: two runs went from 5,446 and 4,477 to 12,044 and 13,733 messages a second.'],
       refs: ['internal/store/recent_sends.go::RecentSends', 'internal/store/message_writer.go::recentSendsHeld=100_000'] },
 
+    { title: 'The merged code: 22,280 a second', short: 'Merged SMS', tag: 'Numbers',
+      show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler', 'apiclient', 'nginx', 'coalescer', 'journal'],
+      focus: ['campaigns', 'binds', 'carrier', 'apiclient'], hot: ['binds'],
+      stats: { rate: { v: '22,196–22,280/s', tone: 'good' }, p50: '39 ms at 6,000/s', setup: '2 CPU, 8 binds', commit: 'merged' },
+      flows: [
+        { path: ['campaigns', 'binds', 'carrier'], kind: 'msg', n: 5 },
+        { path: ['carrier', 'settler'], kind: 'dlr', n: 3, delay: 0.6 },
+      ],
+      pills: [
+        { at: 'binds', text: '32 binds: ~26,000/s', icon: 'plug', tone: 'green' },
+        { at: 'campaigns', text: '1 campaign: 14,580/s', icon: 'list' },
+        { at: 'nginx', text: 'API 6,000/s: 0 errors', icon: 'check' },
+      ],
+      changed: [
+        { sign: '~', text: 'Earlier run (d0828a9): 10,736 and 18,694' },
+        { sign: '+', text: 'Merged hardening: 14,580 and 22,280' },
+        { sign: '+', text: '32 binds: 25,951–26,703; 4 CPU: flat' },
+      ],
+      body: ['An earlier run of <code>d0828a9</code> carried 10,736 messages a second for one campaign of 2 lakh and 18,694 for ten. The hardening branch, now merged into the live <code>b597a22</code>, measured 14,580 and 22,196–22,280, ten campaigns over 8 binds, each with a window of 100 (production’s default is 10).',
+        'Its send API took 6,000 requests a second with 0 errors, 39 ms at the median. With 32 binds the merged code carried 25,951–26,703; 4 CPUs gave 26,709, no more, because work in flight and the databases sharing one box set the limit.'],
+      refs: ['documentation/throughput-study/architecture-and-tests.md', 'documentation/throughput-study/REPORT.md'] },
+
+    { title: 'RCS after the fixes: 1 crore', short: 'Merged RCS', tag: 'Numbers',
+      show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler', 'apiclient', 'nginx', 'coalescer', 'journal'],
+      focus: ['binds', 'carrier', 'settler', 'ch'], hot: ['settler'],
+      stats: { rate: { v: '2,257/s, 1 crore', tone: 'good' }, p50: '–', setup: '2 CPU twin', commit: 'e2f1784' },
+      flows: [
+        { path: ['binds', 'carrier'], kind: 'msg', n: 4 },
+        { path: ['carrier', 'settler', 'ch'], kind: 'dlr', n: 4, delay: 0.6 },
+      ],
+      pills: [
+        { at: 'carrier', text: '1 crore, 0 errors', icon: 'check', tone: 'green' },
+        { at: 'settler', text: '2,396–3,034 settled/s', icon: 'receipt' },
+        { at: 'ch', text: '4 CPU: 4,252 settled/s', icon: 'cpu', small: true },
+      ],
+      changed: [
+        { sign: '+', text: 'Limiter, retries, batched webhooks merged' },
+        { sign: '~', text: '1 crore RCS: 2,257 a second end to end' },
+        { sign: '~', text: '4 CPU, 16 GB: 4,252 settled a second' },
+      ],
+      body: ['RCS was rebuilt and merged: a rate limiter and retries per account, several accounts per carrier, webhooks logged to disk and settled in batches. On a Debian twin sized like production (2 CPU, 8 GB, Kafka on), 1 crore RCS messages were sent, delivered and read with 0 errors.',
+        'That run held 2,257 a second end to end and 2,396–3,034 settled a second per round, the box at 1.85 of 2 cores. At 4 CPU and 16 GB (with pacing) it settled 4,252 a second, with 1.1% <code>carrier_unreachable</code> from a bug since fixed (<code>cdc0afc</code>); the Mac’s network was the limit.'],
+      refs: ['documentation/throughput-study/architecture-and-tests.md', 'internal/connector/rcs_limiter.go::DefaultRCSRate', 'internal/api/carrier_webhooks.go::Server.queueRCSDelivery'] },
+
     { title: 'What these numbers are not', short: 'Conditions', tag: 'Case',
       show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler', 'apiclient', 'nginx', 'coalescer', 'journal'],
       focus: ['binds', 'carrier'], hot: ['carrier'],
@@ -931,12 +976,12 @@ RELAY.lesson({
       ],
       changed: [
         { sign: '~', text: '2 CPU, 8 GB, a 30 ms simulated operator' },
-        { sign: '~', text: 'Real rate: lower of binds and Relay' },
-        { sign: '-', text: 'throughput-study runs: not committed' },
+        { sign: '~', text: 'Test binds: window 100, not 10' },
+        { sign: '-', text: 'No load test on the production server' },
       ],
-      body: ['The later figures come from a local copy of production capped at 2 CPU and 8 GB, with a simulated operator answering in 30 ms. They measure Relay, not a carrier.',
-        'In production each bind is limited twice: by the <code>max_tps</code> its operator contracted, and by its window divided by the operator’s latency (the default window of 10 at 30 ms is about 333 a second). Real throughput is the lower of the binds’ limits and Relay’s own capacity. Runs in <code>documentation/throughput-study</code> are not committed results.'],
-      refs: ['scripts/local-stack.sh', 'internal/connector/smpp.go::SMPPBind.exchange'] },
+      body: ['The later figures come from copies of production on the team’s Mac, capped at 2 CPU and 8 GB unless stated, with a simulated operator answering in 30 ms (RCS: 50 ms). They measure Relay, not a carrier, and none ran on the production server.',
+        'Each bind is limited twice: by its contracted <code>max_tps</code>, and by its window divided by the operator’s latency. The tests gave each bind a window of 100; production’s default of 10 at 30 ms allows about 333 a second, so 8 binds cap near 2,667. Real throughput is the lower of the binds’ limits and Relay’s own capacity.'],
+      refs: ['scripts/local-stack.sh', 'internal/connector/smpp.go::SMPPBind.exchange', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'What made it fast', short: 'Summary', tag: 'Key idea',
       show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler', 'apiclient', 'nginx', 'coalescer', 'journal'],
@@ -947,7 +992,7 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'coalescer', text: 'no gate check removed', icon: 'filter', tone: 'green' },
-        { at: 'ch', text: '100 ms or 50,000 rows', icon: 'database' },
+        { at: 'ch', text: 'flush at once, ≤ 50,000', icon: 'database' },
         { at: 'campaigns', text: 'pages of 500', icon: 'layers' },
       ],
       changed: [
@@ -955,7 +1000,7 @@ RELAY.lesson({
         { sign: '~', text: 'Work moved off the answer path' },
         { sign: '~', text: 'Memory tuning for the collector' },
       ],
-      body: ['<ul><li>Batches: coalesced API sends and campaign pages of 500.</li><li>One ClickHouse writer, flushing every 100 ms or at 50,000 rows; records and events both count, so about 25,000 messages.</li><li>Receipts settled in batches off the bind, mostly from memory.</li><li>Answering after the journal sync, not after the operator.</li><li>A 2-second cache, two pages in flight, 32 connections, millisecond token ticks, more memory for the collector.</li></ul>'],
+      body: ['<ul><li>Batches: coalesced API sends and campaign pages of 500.</li><li>One ClickHouse writer, flushing as soon as rows wait, up to 50,000 rows; records and events both count, so about 25,000 messages.</li><li>Receipts settled in batches off the bind, mostly from memory.</li><li>Answering after the journal sync, not after the operator.</li><li>A 2-second cache, two pages in flight, 32 connections, millisecond token ticks, more memory for the collector.</li></ul>'],
       idea: 'Most jumps came from fewer round trips; others from memory tuning and moving work off the answer path. No gate check was removed.',
       refs: ['internal/sending/batch.go::batchSize=500', 'internal/sending/campaign.go::pagesInFlight=2', 'internal/store/pool.go::defaultMaxConns=32'] },
   ],

@@ -5,6 +5,7 @@ Carrier and channel documentation in one place. Written 19 Dec 2026.
 | Folder | What is in it |
 |---|---|
 | [general/](general/) | [Status report, 19 Dec 2026](general/status-report-2026-12-19.md): is RCS working, Airtel testing, VIDEOCON codes |
+| [throughput-study/architecture-and-tests.md](throughput-study/architecture-and-tests.md) | **Start here for throughput:** the architecture as production runs it, Kafka's real status (built, off), every machine tested (2/4/8 vCPU, 8/16 GB) and what each carried |
 | [throughput-study/hundred-crore.md](throughput-study/hundred-crore.md) | 100 crore a day, SMS or RCS: every scenario, each operator's documented limits, what we send and receive, what to ask the operators |
 | [sms/](sms/) | How SMS goes out over SMPP and how a failure code becomes a plain explanation |
 | [rcs/](rcs/) | The five RCS carriers, what is built, what is not |

@@ -3,7 +3,9 @@
 
    Sits after "The throughput we provide" (0.2) in lessons/volume.js. Facts come from
    documentation/throughput-study/hundred-crore.md §3, §4 and §9, and from
-   documentation/airtel/throughput.md (Airtel's written answers). Operator documents in the repo
+   documentation/airtel/throughput.md (Airtel's written answers); Relay's measured throughput and its
+   RCS behaviour at b597a22 (several accounts, a limiter, 429 retried, webhooks through the receipt
+   log) from documentation/throughput-study/architecture-and-tests.md. Operator documents in the repo
    are cited as file refs where their names have no spaces; the others are named in the text with
    page numbers. Relay's own behaviour cites the code. Labels in the text: documented (an
    operator's or Google's text), measured (a run in the repo), our arithmetic, unconfirmed.
@@ -18,6 +20,8 @@
 {
 const DOC = 'documentation/throughput-study/hundred-crore.md';
 const AIRTEL = 'documentation/airtel/throughput.md';
+const ARCH = 'documentation/throughput-study/architecture-and-tests.md';
+const RCS_NOW = ['internal/connector/rcs_router.go::RCSRouter', 'internal/connector/rcs_limiter.go::DefaultRCSRate', 'db/migrations/00104_rcs_connection_rate.sql', 'db/migrations/00105_rcs_connections_per_carrier.sql'];
 const G_CASES = { title: 'Google RBM: agent use cases (India traffic limits)', url: 'https://developers.google.com/business-communications/rcs-business-messaging/guides/learn/agent-use-cases', date: 'accessed 2026-12-20' };
 const G_SEND = { title: 'Google RBM: send messages', url: 'https://developers.google.com/business-communications/rcs-business-messaging/guides/build/messages/send', date: 'accessed 2026-12-20' };
 const G_CAPS = { title: 'Google RBM: capabilities', url: 'https://developers.google.com/business-communications/rcs-business-messaging/guides/build/capabilities', date: 'accessed 2026-12-20' };
@@ -138,13 +142,13 @@ RELAY.lesson({
       changed: [
         { sign: '+', text: 'On submit: 88, or 9020 queue full' },
         { sign: '+', text: 'In a receipt: REJECTD, err 88 or 20' },
-        { sign: '~', text: 'Receipt 88: route_throttled' },
+        { sign: '~', text: 'Receipt 88: undelivered, refund' },
       ],
       body: ['Send past the limit and Airtel may refuse the <code>submit_sm</code> (the SMPP send request) with 88, <code>ESME_RTHROTTLED</code>, or 9020, message queue full. Airtel’s sheet shows a second path: it accepts the message, then sends a REJECTD delivery receipt with error 88 or 20.',
         'Airtel also retries inside its own network: codes 9029 (delivery-report retry error) and 9031 (retry profile limit reached) come from there.',
-        'Relay retries only 88 (<code>0x58</code>) and queue full (<code>0x14</code>) on submit, six times, then refunds; Airtel’s 9020 is not retried. A receipt with error 88 maps to <code>route_throttled</code> and is not sent again.'],
+        'Relay retries only 88 (<code>0x58</code>) and queue full (<code>0x14</code>) on submit, six times, then refunds; Airtel’s 9020 is not retried. A receipt with error 88 settles the message undelivered (a code like <code>REJECTD:088</code>), refunded and not sent again; the failure rule <code>fr-airtel-r88</code> explains it as <code>route_throttled</code>.'],
       idea: '“Too fast” at Airtel can arrive seconds later, as a failed receipt, not only as a refused send.',
-      refs: ['documentation/airtel/source/Airtel SMS Error Code Sheet Updated.xlsx', 'internal/connector/smpp.go::SMPPBind.exchangeThrottled', 'db/migrations/00094_airtel_failure_codes.sql', 'documentation/airtel/sms-error-codes.md', DOC] },
+      refs: ['documentation/airtel/source/Airtel SMS Error Code Sheet Updated.xlsx', 'internal/connector/smpp.go::SMPPBind.exchangeThrottled', 'internal/connector/smpp.go::parseDeliveryReceipt', 'db/migrations/00094_airtel_failure_codes.sql', 'documentation/airtel/sms-error-codes.md', DOC] },
 
     { title: 'Airtel IQ RCS: 40 a second per customer id', short: 'Airtel IQ', tag: 'Case',
       show: ['relay', 'iq', 'google', 'phones'],
@@ -156,18 +160,18 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'iq', text: '40 TPS · 429 above', icon: 'gauge', warn: true },
-        { at: 'relay', text: 'one account per env', icon: 'key' },
+        { at: 'relay', text: 'paced; 429 retried', icon: 'refresh' },
       ],
       changed: [
         { sign: '+', text: '40 TPS per customer id' },
         { sign: '+', text: 'One number per request' },
-        { sign: '-', text: '429 refunded, not retried' },
+        { sign: '~', text: '429 retried; refund after 6 h' },
       ],
       body: ['Airtel IQ’s RCS API document (v2.1, p.6) sets 40 TPS per customer id by default; above it the answer is HTTP 429, and a raise is asked for by email. Airtel’s written answer says 200–300 a second, raised with Google’s approval.',
-        'Each send request carries one <code>msisdn</code> (phone number); there is no bulk send (pp.29–35). Only the capability check, which asks whether a phone can take RCS, takes 500–10,000 numbers at once (p.45).',
-        'Relay keeps one Airtel IQ account per environment, so more speed means a raise, not more rows. A 429 becomes <code>carrier_throttled</code> and is refunded.'],
+        'Each send request carries one <code>msisdn</code> (phone number); there is no bulk send (pp.29–35). Only the capability check, which asks whether a phone can take RCS, takes 500–10,000 numbers at once (p.45). An agent is linked to one customer id and refused on any other.',
+        'Relay paces each account at <code>max_tps</code> (Airtel 40 if unset). Accounts split an agent by TPS only where a carrier lets an agent sit on several; more Airtel speed means more agents or a higher grant. A 429 is retried; refunded after 6 h, a full queue, a removed account, or a restart (~48 h).'],
       idea: 'Airtel IQ’s unit is one request, one number, one message. The limit belongs to the customer id.',
-      refs: ['docs/Airtel IQ - RCS API Documentation.pdf', 'internal/connector/rcs_airtel.go::airtelSendErrorCode', 'internal/api/rcs_connections.go::Server.ReloadRCSConnections', AIRTEL, DOC] },
+      refs: ['docs/Airtel IQ - RCS API Documentation.pdf', ...RCS_NOW, 'internal/connector/rcs_account.go::rcsRetryHorizon=6 * time.Hour', 'internal/connector/rcs_account.go::rcsLaterMax=200_000', 'internal/connector/rcs_account.go::RCSRouter.sendLater', 'internal/connector/rcs_throttle.go::maxRetryAfter=5 * time.Minute', ARCH, AIRTEL, DOC] },
 
     { title: 'Airtel IQ webhooks: no failure event', short: 'IQ webhooks', tag: 'Key idea',
       show: ['relay', 'iq', 'google', 'phones'],
@@ -315,20 +319,20 @@ RELAY.lesson({
         { path: ['relay', 'others', 'phones'], kind: 'msg', n: 2, delay: 0.6 },
       ],
       pills: [
-        { at: 'relay', text: '18,694/s, 10 campaigns', icon: 'bolt' },
+        { at: 'relay', text: '22,280/s, 10 campaigns', icon: 'bolt' },
         { at: 'airtel', text: '× binds, if per bind', icon: 'plug' },
         { at: 'others', text: 'unknown until asked', icon: 'alert', warn: true },
       ],
       changed: [
-        { sign: '+', text: 'Relay: 10,736–18,694/s measured' },
+        { sign: '+', text: 'Relay: 22,196–22,280/s, 8 binds' },
         { sign: '~', text: 'Airtel: 500–600 per connection' },
         { sign: '-', text: 'Live binds not in the repo' },
       ],
-      body: ['<b>Relay can provide</b> (measured, one 2-vCPU server, a simulated operator): 10,736 messages a second for one campaign, 18,694 for ten; below 6,000 a second through the single-message API (not clean at 6,000 on 2 vCPU). <b>Relay is providing</b>: whatever binds the live <code>connections</code> table holds, which the repo does not record.',
+      body: ['<b>Relay can provide</b> (measured on the merged hardening code, now in production, a 2-vCPU copy, a simulated operator, binds with window 100 and <code>max_tps</code> 12,500): 14,580 a second for one campaign; 22,196–22,280 for ten on 8 binds; 25,951–26,703 on 32; the single-message API 6,000 a second, 0 errors.',
         '<b>Operators let us use</b>: Airtel 500–600 TPS (1,000 max) per connection: × approved binds if that is per bind, 500 in all if per account (unconfirmed). Jio, Vi, BSNL and VIDEOCON: unknown until asked.',
-        '<b>Sustained</b>: the lowest of Relay’s rate, the sum of binds × TPS ÷ segments, and each bind’s window ÷ round trip.'],
-      idea: 'For SMS, approved binds × TPS is usually the lower number: filling Relay’s 18,694/s takes about 38 binds at 500 TPS, if the TPS is per bind (our arithmetic).',
-      refs: [DOC, AIRTEL] },
+        '<b>Relay is providing</b>: whatever binds the live <code>connections</code> table holds; the repo does not record it. <b>Sustained</b>: Relay’s rate, or the sum over binds of min(TPS, window ÷ round trip) ÷ segments, whichever is lower. Production’s default window is 10: at 30 ms that is about 333 a second a bind.'],
+      idea: 'For SMS, approved binds × TPS is usually the lower number: filling Relay’s 22,280/s takes about 45 binds at 500 TPS, if the TPS is per bind (our arithmetic).',
+      refs: [ARCH, 'cmd/loadtest/main.go', 'internal/connector/smpp_window.go', DOC, AIRTEL] },
 
     { title: 'RCS: what we provide, and what can be sustained', short: 'RCS today', tag: 'Numbers',
       show: RCS_NODES,
@@ -340,20 +344,20 @@ RELAY.lesson({
         { path: ['phones', 'google', 'vi', 'relay'], kind: 'dlr', n: 1, delay: 1, label: 'webhook' },
       ],
       pills: [
-        { at: 'relay', text: '30–50 webhooks/s', icon: 'inbox', warn: true },
+        { at: 'relay', text: '≈2,400–3,000 settled/s', icon: 'inbox' },
         { at: 'iq', text: '40 per customer id', icon: 'gauge' },
         { at: [2.5, 6.5, 0], text: '≥200 per account', icon: 'gauge' },
       ],
       changed: [
-        { sign: '+', text: '≈3,000 sends/s, ten campaigns' },
-        { sign: '-', text: 'Only 30–50 webhooks/s settled' },
-        { sign: '-', text: 'One account, no limiter' },
+        { sign: '+', text: '≈2,400–3,000 settled/s, 2 vCPU' },
+        { sign: '~', text: 'Webhooks: disk log, batched' },
+        { sign: '~', text: 'Accounts per carrier, paced' },
       ],
-      body: ['<b>Relay can provide</b>: about 3,000 sends a second across ten campaigns, but only about 30–50 delivery webhooks a second settled platform-wide (measured on the unmerged <code>feat/rcs-scale</code> branch, same constants as live, fake carrier at 50 ms). <b>Relay is providing</b>: one account per carrier, no limiter, no retry after 429.',
-        '<b>Operators let us use</b>: Airtel 40 a second per customer id by its document; its email quotes 200–300, raisable with Google’s approval; which applies to our id is unconfirmed. Jio at least 200 per account, Vi unpublished, TrustSignal unknown, all under Google’s promotional caps.',
-        '<b>Sustained</b> today is set by the webhook path: at most about 13–21 lakh fully settled messages a day, falling as the table grows (our arithmetic: 30–50 webhooks a second × 86,400 ÷ 2 webhooks a message).'],
-      idea: 'For RCS the ceiling today is Relay’s own webhook path, not the operators.',
-      refs: ['internal/api/rcs_connections.go::Server.ReloadRCSConnections', 'internal/connector/rcs_airtel.go::airtelSendErrorCode', DOC],
+      body: ['<b>Relay can provide</b> (measured, 2-vCPU / 8 GB twin, simulated carrier): 1 crore RCS messages, 0 errors, 2,396–3,034 settled a second per round; webhooks are logged to disk, then settled in batches. A 40 cap ran at 39/s and never went over; a 300 cap averaged 299/s, with one second at 304.',
+        '<b>Relay is providing</b> the router built from <code>rcs_connections</code> rows: several accounts per carrier, each paced at its <code>max_tps</code> (Airtel 40, Jio 200 if unset), 429s retried; limits are per process. With <code>RCS_VENDOR</code> set, one gateway would send unpaced, 8 at a time, refunding 429s; production sets none.',
+        '<b>Operators let us use</b>: Airtel 40 per customer id by document, 200–300 by email (unconfirmed); Jio ≥200 an account; Vi, TrustSignal unknown; all under Google’s caps. <b>Sustained</b>: the lowest of the accounts’ summed TPS and Relay’s ~2,400–3,000 settled a second per 2-vCPU box (~20–26 crore a day, our arithmetic).'],
+      idea: 'For RCS the ceiling is now the operators’ grants: Airtel’s default 40 a second is about 60 times below what one Relay box settles.',
+      refs: [...RCS_NOW, 'internal/connector/rcs_slots.go::inFlightFor', 'internal/api/carrier_webhooks.go::Server.queueRCSDelivery', 'cmd/control-api/main.go', 'internal/connector/connector.go::submitEach', ARCH, DOC],
       sources: [G_CASES] },
 
     { title: 'What to ask as throughput grows', short: 'Questions', tag: 'Insight',
