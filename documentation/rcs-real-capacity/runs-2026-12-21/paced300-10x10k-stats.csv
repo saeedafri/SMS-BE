@@ -1,0 +1,576 @@
+1797829020,box,78%,2597MiB,9507
+1797829020,relay-local-api,0.09%,465MiB / 1.5GiB
+1797829020,relay-local-kafka,2.21%,465MiB / 1.25GiB
+1797829020,relay-local-postgres,168.56%,242.8MiB / 2GiB
+1797829020,relay-local-clickhouse,0.82%,505.8MiB / 2GiB
+1797829020,relay-local-redis,0.18%,6.578MiB / 192MiB
+1797829024,box,33%,2651MiB,9507
+1797829024,relay-local-api,0.37%,467.3MiB / 1.5GiB
+1797829024,relay-local-kafka,1.43%,464.6MiB / 1.25GiB
+1797829024,relay-local-postgres,0.09%,242.9MiB / 2GiB
+1797829024,relay-local-clickhouse,5.03%,492.2MiB / 2GiB
+1797829024,relay-local-redis,1.39%,6.543MiB / 192MiB
+1797829028,box,28%,2665MiB,9507
+1797829028,relay-local-api,2.85%,442.7MiB / 1.5GiB
+1797829028,relay-local-kafka,2.16%,464.6MiB / 1.25GiB
+1797829028,relay-local-postgres,0.08%,242.8MiB / 2GiB
+1797829028,relay-local-clickhouse,4.39%,508.1MiB / 2GiB
+1797829028,relay-local-redis,1.09%,6.543MiB / 192MiB
+1797829032,box,9%,2674MiB,9507
+1797829032,relay-local-api,0.52%,402.1MiB / 1.5GiB
+1797829032,relay-local-kafka,1.91%,466.2MiB / 1.25GiB
+1797829032,relay-local-postgres,0.03%,242.9MiB / 2GiB
+1797829032,relay-local-clickhouse,21.82%,537.8MiB / 2GiB
+1797829032,relay-local-redis,1.64%,6.648MiB / 192MiB
+1797829036,box,18%,2661MiB,9556
+1797829036,relay-local-api,0.27%,235.2MiB / 1.5GiB
+1797829036,relay-local-kafka,95.65%,468.3MiB / 1.25GiB
+1797829036,relay-local-postgres,0.04%,242.8MiB / 2GiB
+1797829036,relay-local-clickhouse,2.46%,498.9MiB / 2GiB
+1797829036,relay-local-redis,1.21%,6.648MiB / 192MiB
+1797829040,box,26%,2630MiB,9556
+1797829040,relay-local-api,0.46%,233.2MiB / 1.5GiB
+1797829040,relay-local-kafka,2.29%,465.1MiB / 1.25GiB
+1797829040,relay-local-postgres,4.24%,243.1MiB / 2GiB
+1797829040,relay-local-clickhouse,12.86%,484.7MiB / 2GiB
+1797829040,relay-local-redis,1.19%,6.648MiB / 192MiB
+1797829044,box,12%,2629MiB,9556
+1797829044,relay-local-api,3.05%,233.2MiB / 1.5GiB
+1797829044,relay-local-kafka,3.23%,465.4MiB / 1.25GiB
+1797829044,relay-local-postgres,0.04%,243.1MiB / 2GiB
+1797829044,relay-local-clickhouse,5.25%,484.7MiB / 2GiB
+1797829044,relay-local-redis,1.16%,6.672MiB / 192MiB
+1797829048,box,16%,2626MiB,9556
+1797829048,relay-local-api,0.55%,233.5MiB / 1.5GiB
+1797829048,relay-local-kafka,80.89%,467.3MiB / 1.25GiB
+1797829048,relay-local-postgres,0.07%,243.1MiB / 2GiB
+1797829048,relay-local-clickhouse,4.61%,499.5MiB / 2GiB
+1797829048,relay-local-redis,1.34%,6.672MiB / 192MiB
+1797829052,box,21%,2646MiB,9556
+1797829052,relay-local-api,0.40%,233.4MiB / 1.5GiB
+1797829052,relay-local-kafka,1.72%,465.2MiB / 1.25GiB
+1797829052,relay-local-postgres,0.08%,243.1MiB / 2GiB
+1797829052,relay-local-clickhouse,47.99%,494.3MiB / 2GiB
+1797829052,relay-local-redis,4.13%,6.461MiB / 192MiB
+1797829057,box,14%,2642MiB,9556
+1797829057,relay-local-api,0.46%,233MiB / 1.5GiB
+1797829057,relay-local-kafka,4.92%,469.9MiB / 1.25GiB
+1797829057,relay-local-postgres,3.41%,243.3MiB / 2GiB
+1797829057,relay-local-clickhouse,3.85%,488MiB / 2GiB
+1797829057,relay-local-redis,1.11%,4.699MiB / 192MiB
+1797829061,box,24%,2753MiB,9556
+1797829061,relay-local-api,17.53%,332.7MiB / 1.5GiB
+1797829061,relay-local-kafka,1.63%,468.5MiB / 1.25GiB
+1797829061,relay-local-postgres,71.86%,295MiB / 2GiB
+1797829061,relay-local-clickhouse,11.72%,491.8MiB / 2GiB
+1797829061,relay-local-redis,0.73%,4.699MiB / 192MiB
+1797829065,box,42%,2720MiB,9606
+1797829065,relay-local-api,19.28%,380.6MiB / 1.5GiB
+1797829065,relay-local-kafka,1.31%,469.1MiB / 1.25GiB
+1797829065,relay-local-postgres,1.99%,296MiB / 2GiB
+1797829065,relay-local-clickhouse,8.58%,537MiB / 2GiB
+1797829065,relay-local-redis,0.65%,4.754MiB / 192MiB
+1797829069,box,47%,2703MiB,9606
+1797829069,relay-local-api,12.00%,383.1MiB / 1.5GiB
+1797829069,relay-local-kafka,85.39%,593.5MiB / 1.25GiB
+1797829069,relay-local-postgres,1.34%,296MiB / 2GiB
+1797829069,relay-local-clickhouse,6.41%,523.8MiB / 2GiB
+1797829069,relay-local-redis,0.27%,4.754MiB / 192MiB
+1797829073,box,53%,2734MiB,9606
+1797829073,relay-local-api,15.81%,387.2MiB / 1.5GiB
+1797829073,relay-local-kafka,1.54%,472.2MiB / 1.25GiB
+1797829073,relay-local-postgres,1.73%,296MiB / 2GiB
+1797829073,relay-local-clickhouse,24.48%,541.3MiB / 2GiB
+1797829073,relay-local-redis,0.43%,5.059MiB / 192MiB
+1797829077,box,49%,2710MiB,9606
+1797829077,relay-local-api,14.97%,394.3MiB / 1.5GiB
+1797829077,relay-local-kafka,0.95%,471.8MiB / 1.25GiB
+1797829077,relay-local-postgres,1.85%,296MiB / 2GiB
+1797829077,relay-local-clickhouse,9.11%,533.3MiB / 2GiB
+1797829077,relay-local-redis,0.44%,4.754MiB / 192MiB
+1797829081,box,47%,2712MiB,9606
+1797829081,relay-local-api,13.84%,408.5MiB / 1.5GiB
+1797829081,relay-local-kafka,1.33%,469.9MiB / 1.25GiB
+1797829081,relay-local-postgres,2.98%,296.1MiB / 2GiB
+1797829081,relay-local-clickhouse,23.60%,541MiB / 2GiB
+1797829081,relay-local-redis,0.34%,4.754MiB / 192MiB
+1797829085,box,57%,2779MiB,9606
+1797829085,relay-local-api,15.77%,411.1MiB / 1.5GiB
+1797829085,relay-local-kafka,2.59%,471.9MiB / 1.25GiB
+1797829085,relay-local-postgres,1.93%,298.1MiB / 2GiB
+1797829085,relay-local-clickhouse,25.62%,637MiB / 2GiB
+1797829085,relay-local-redis,0.38%,4.754MiB / 192MiB
+1797829089,box,53%,2822MiB,9606
+1797829089,relay-local-api,14.40%,416.7MiB / 1.5GiB
+1797829089,relay-local-kafka,0.63%,470.1MiB / 1.25GiB
+1797829089,relay-local-postgres,1.85%,298MiB / 2GiB
+1797829089,relay-local-clickhouse,8.80%,596.9MiB / 2GiB
+1797829089,relay-local-redis,0.44%,4.754MiB / 192MiB
+1797829093,box,56%,2898MiB,9606
+1797829093,relay-local-api,11.93%,378.2MiB / 1.5GiB
+1797829093,relay-local-kafka,0.74%,470.7MiB / 1.25GiB
+1797829093,relay-local-postgres,1.92%,298.7MiB / 2GiB
+1797829093,relay-local-clickhouse,20.78%,595.3MiB / 2GiB
+1797829093,relay-local-redis,0.33%,4.98MiB / 192MiB
+1797829097,box,50%,2898MiB,9595
+1797829097,relay-local-api,12.84%,399.5MiB / 1.5GiB
+1797829097,relay-local-kafka,3.97%,478.1MiB / 1.25GiB
+1797829097,relay-local-postgres,1.64%,299.7MiB / 2GiB
+1797829097,relay-local-clickhouse,26.39%,602MiB / 2GiB
+1797829097,relay-local-redis,0.39%,4.754MiB / 192MiB
+1797829101,box,49%,2908MiB,9595
+1797829101,relay-local-api,12.95%,427.1MiB / 1.5GiB
+1797829101,relay-local-kafka,0.54%,471.1MiB / 1.25GiB
+1797829101,relay-local-postgres,5.00%,300.5MiB / 2GiB
+1797829101,relay-local-clickhouse,49.74%,607.8MiB / 2GiB
+1797829101,relay-local-redis,1.13%,4.844MiB / 192MiB
+1797829105,box,60%,3260MiB,9595
+1797829105,relay-local-api,18.67%,432.7MiB / 1.5GiB
+1797829105,relay-local-kafka,2.20%,471.2MiB / 1.25GiB
+1797829105,relay-local-postgres,5.19%,341.8MiB / 2GiB
+1797829105,relay-local-clickhouse,32.54%,644.2MiB / 2GiB
+1797829105,relay-local-redis,0.42%,6.504MiB / 192MiB
+1797829109,box,51%,2637MiB,9595
+1797829109,relay-local-api,12.65%,449.2MiB / 1.5GiB
+1797829109,relay-local-kafka,0.64%,468.1MiB / 1.25GiB
+1797829109,relay-local-postgres,1.73%,341.9MiB / 2GiB
+1797829109,relay-local-clickhouse,10.29%,640.3MiB / 2GiB
+1797829109,relay-local-redis,0.38%,6.504MiB / 192MiB
+1797829113,box,51%,2667MiB,9595
+1797829113,relay-local-api,10.01%,443.1MiB / 1.5GiB
+1797829113,relay-local-kafka,91.68%,593.1MiB / 1.25GiB
+1797829113,relay-local-postgres,1.33%,341.9MiB / 2GiB
+1797829113,relay-local-clickhouse,6.95%,574.8MiB / 2GiB
+1797829113,relay-local-redis,0.26%,6.547MiB / 192MiB
+1797829117,box,54%,2767MiB,9595
+1797829117,relay-local-api,14.50%,461.5MiB / 1.5GiB
+1797829117,relay-local-kafka,1.31%,468.6MiB / 1.25GiB
+1797829117,relay-local-postgres,1.82%,341.9MiB / 2GiB
+1797829117,relay-local-clickhouse,10.06%,588MiB / 2GiB
+1797829117,relay-local-redis,0.41%,6.508MiB / 192MiB
+1797829121,box,52%,2811MiB,9595
+1797829121,relay-local-api,13.46%,472.3MiB / 1.5GiB
+1797829121,relay-local-kafka,1.14%,469.7MiB / 1.25GiB
+1797829121,relay-local-postgres,4.52%,343.7MiB / 2GiB
+1797829121,relay-local-clickhouse,46.00%,780.9MiB / 2GiB
+1797829121,relay-local-redis,1.49%,6.516MiB / 192MiB
+1797829125,box,59%,3006MiB,9662
+1797829125,relay-local-api,14.74%,483.2MiB / 1.5GiB
+1797829125,relay-local-kafka,0.83%,469.6MiB / 1.25GiB
+1797829125,relay-local-postgres,3.59%,344.5MiB / 2GiB
+1797829125,relay-local-clickhouse,17.42%,742.1MiB / 2GiB
+1797829125,relay-local-redis,0.48%,6.508MiB / 192MiB
+1797829129,box,56%,3029MiB,9662
+1797829129,relay-local-api,11.51%,452.6MiB / 1.5GiB
+1797829129,relay-local-kafka,0.54%,468.6MiB / 1.25GiB
+1797829129,relay-local-postgres,1.77%,344.5MiB / 2GiB
+1797829129,relay-local-clickhouse,42.53%,668MiB / 2GiB
+1797829129,relay-local-redis,0.34%,6.508MiB / 192MiB
+1797829133,box,53%,3045MiB,9662
+1797829133,relay-local-api,11.95%,460.6MiB / 1.5GiB
+1797829133,relay-local-kafka,0.75%,476.2MiB / 1.25GiB
+1797829133,relay-local-postgres,1.86%,345.1MiB / 2GiB
+1797829133,relay-local-clickhouse,22.08%,689.3MiB / 2GiB
+1797829133,relay-local-redis,0.39%,6.508MiB / 192MiB
+1797829137,box,57%,2970MiB,9662
+1797829137,relay-local-api,11.59%,473.1MiB / 1.5GiB
+1797829137,relay-local-kafka,1.57%,472.6MiB / 1.25GiB
+1797829137,relay-local-postgres,1.60%,345MiB / 2GiB
+1797829137,relay-local-clickhouse,48.87%,743.5MiB / 2GiB
+1797829137,relay-local-redis,0.32%,6.508MiB / 192MiB
+1797829141,box,62%,3139MiB,9662
+1797829141,relay-local-api,12.08%,478.8MiB / 1.5GiB
+1797829141,relay-local-kafka,0.55%,470.1MiB / 1.25GiB
+1797829141,relay-local-postgres,3.53%,345.6MiB / 2GiB
+1797829141,relay-local-clickhouse,28.23%,809.2MiB / 2GiB
+1797829141,relay-local-redis,1.30%,6.695MiB / 192MiB
+1797829145,box,54%,3041MiB,9662
+1797829145,relay-local-api,11.97%,478.9MiB / 1.5GiB
+1797829145,relay-local-kafka,18.26%,502.1MiB / 1.25GiB
+1797829145,relay-local-postgres,1.99%,345.4MiB / 2GiB
+1797829145,relay-local-clickhouse,15.08%,623.3MiB / 2GiB
+1797829145,relay-local-redis,0.34%,6.695MiB / 192MiB
+1797829149,box,53%,3265MiB,9662
+1797829149,relay-local-api,13.40%,475.5MiB / 1.5GiB
+1797829149,relay-local-kafka,1.37%,467.8MiB / 1.25GiB
+1797829149,relay-local-postgres,1.79%,305.4MiB / 2GiB
+1797829149,relay-local-clickhouse,9.06%,610.7MiB / 2GiB
+1797829149,relay-local-redis,0.40%,4.719MiB / 192MiB
+1797829153,box,49%,3202MiB,9662
+1797829153,relay-local-api,16.62%,493.1MiB / 1.5GiB
+1797829153,relay-local-kafka,2.13%,467.8MiB / 1.25GiB
+1797829153,relay-local-postgres,2.08%,310.1MiB / 2GiB
+1797829153,relay-local-clickhouse,40.98%,739.9MiB / 2GiB
+1797829153,relay-local-redis,0.39%,4.727MiB / 192MiB
+1797829157,box,60%,3317MiB,9911
+1797829157,relay-local-api,9.75%,502.6MiB / 1.5GiB
+1797829157,relay-local-kafka,49.48%,469.4MiB / 1.25GiB
+1797829157,relay-local-postgres,1.62%,310.2MiB / 2GiB
+1797829157,relay-local-clickhouse,37.92%,785.6MiB / 2GiB
+1797829157,relay-local-redis,0.28%,4.727MiB / 192MiB
+1797829161,box,57%,2978MiB,9911
+1797829161,relay-local-api,13.12%,491.1MiB / 1.5GiB
+1797829161,relay-local-kafka,2.86%,469MiB / 1.25GiB
+1797829161,relay-local-postgres,3.55%,311.4MiB / 2GiB
+1797829161,relay-local-clickhouse,15.31%,818.6MiB / 2GiB
+1797829161,relay-local-redis,1.93%,4.75MiB / 192MiB
+1797829165,box,52%,3089MiB,9911
+1797829165,relay-local-api,10.73%,506.3MiB / 1.5GiB
+1797829165,relay-local-kafka,0.98%,469.3MiB / 1.25GiB
+1797829165,relay-local-postgres,2.04%,312.3MiB / 2GiB
+1797829165,relay-local-clickhouse,56.71%,802.8MiB / 2GiB
+1797829165,relay-local-redis,0.32%,4.727MiB / 192MiB
+1797829169,box,62%,3214MiB,9911
+1797829169,relay-local-api,11.52%,505.8MiB / 1.5GiB
+1797829169,relay-local-kafka,1.08%,467.7MiB / 1.25GiB
+1797829169,relay-local-postgres,1.78%,313.3MiB / 2GiB
+1797829169,relay-local-clickhouse,59.70%,845MiB / 2GiB
+1797829169,relay-local-redis,0.32%,4.727MiB / 192MiB
+1797829173,box,68%,3308MiB,9911
+1797829173,relay-local-api,10.76%,504.2MiB / 1.5GiB
+1797829173,relay-local-kafka,0.72%,468.5MiB / 1.25GiB
+1797829173,relay-local-postgres,1.86%,315.1MiB / 2GiB
+1797829173,relay-local-clickhouse,74.11%,910.9MiB / 2GiB
+1797829173,relay-local-redis,0.34%,4.738MiB / 192MiB
+1797829177,box,59%,3276MiB,9911
+1797829177,relay-local-api,14.88%,504.2MiB / 1.5GiB
+1797829177,relay-local-kafka,0.57%,468.5MiB / 1.25GiB
+1797829177,relay-local-postgres,1.66%,315.2MiB / 2GiB
+1797829177,relay-local-clickhouse,8.47%,696MiB / 2GiB
+1797829177,relay-local-redis,0.44%,4.738MiB / 192MiB
+1797829181,box,54%,3190MiB,9911
+1797829181,relay-local-api,14.90%,515.1MiB / 1.5GiB
+1797829181,relay-local-kafka,0.89%,468.8MiB / 1.25GiB
+1797829181,relay-local-postgres,2.91%,315MiB / 2GiB
+1797829181,relay-local-clickhouse,8.16%,683.2MiB / 2GiB
+1797829181,relay-local-redis,1.74%,4.965MiB / 192MiB
+1797829185,box,47%,3176MiB,10113
+1797829185,relay-local-api,14.28%,507.7MiB / 1.5GiB
+1797829185,relay-local-kafka,0.85%,467.8MiB / 1.25GiB
+1797829185,relay-local-postgres,3.03%,315.2MiB / 2GiB
+1797829185,relay-local-clickhouse,73.20%,741.5MiB / 2GiB
+1797829185,relay-local-redis,0.29%,4.965MiB / 192MiB
+1797829189,box,61%,3187MiB,10113
+1797829189,relay-local-api,9.81%,517.2MiB / 1.5GiB
+1797829189,relay-local-kafka,59.34%,562.5MiB / 1.25GiB
+1797829189,relay-local-postgres,1.40%,315.4MiB / 2GiB
+1797829189,relay-local-clickhouse,47.08%,840.1MiB / 2GiB
+1797829189,relay-local-redis,0.31%,4.727MiB / 192MiB
+1797829193,box,58%,3201MiB,10113
+1797829193,relay-local-api,13.39%,495.5MiB / 1.5GiB
+1797829193,relay-local-kafka,1.19%,466.8MiB / 1.25GiB
+1797829193,relay-local-postgres,1.39%,322MiB / 2GiB
+1797829193,relay-local-clickhouse,61.30%,753.3MiB / 2GiB
+1797829193,relay-local-redis,0.28%,6.703MiB / 192MiB
+1797829197,box,59%,3447MiB,10113
+1797829197,relay-local-api,12.33%,512.9MiB / 1.5GiB
+1797829197,relay-local-kafka,1.17%,466.7MiB / 1.25GiB
+1797829197,relay-local-postgres,2.69%,322.2MiB / 2GiB
+1797829197,relay-local-clickhouse,59.51%,779.3MiB / 2GiB
+1797829197,relay-local-redis,0.27%,6.473MiB / 192MiB
+1797829201,box,58%,3440MiB,10113
+1797829201,relay-local-api,10.89%,514.4MiB / 1.5GiB
+1797829201,relay-local-kafka,27.89%,472.7MiB / 1.25GiB
+1797829201,relay-local-postgres,2.46%,322.1MiB / 2GiB
+1797829201,relay-local-clickhouse,35.98%,849.4MiB / 2GiB
+1797829201,relay-local-redis,1.32%,6.605MiB / 192MiB
+1797829205,box,70%,3459MiB,10113
+1797829205,relay-local-api,15.03%,529.3MiB / 1.5GiB
+1797829205,relay-local-kafka,1.17%,467.1MiB / 1.25GiB
+1797829205,relay-local-postgres,3.50%,322.1MiB / 2GiB
+1797829205,relay-local-clickhouse,78.35%,830.6MiB / 2GiB
+1797829205,relay-local-redis,0.31%,6.477MiB / 192MiB
+1797829209,box,67%,3089MiB,10113
+1797829209,relay-local-api,12.51%,530.1MiB / 1.5GiB
+1797829209,relay-local-kafka,0.85%,467MiB / 1.25GiB
+1797829209,relay-local-postgres,1.32%,322.2MiB / 2GiB
+1797829209,relay-local-clickhouse,9.79%,804.2MiB / 2GiB
+1797829209,relay-local-redis,0.38%,6.477MiB / 192MiB
+1797829213,box,53%,3183MiB,10113
+1797829213,relay-local-api,9.86%,528.9MiB / 1.5GiB
+1797829213,relay-local-kafka,0.71%,469.6MiB / 1.25GiB
+1797829213,relay-local-postgres,1.25%,322.4MiB / 2GiB
+1797829213,relay-local-clickhouse,50.51%,740.7MiB / 2GiB
+1797829213,relay-local-redis,0.25%,6.477MiB / 192MiB
+1797829217,box,52%,3186MiB,10407
+1797829217,relay-local-api,13.72%,527.1MiB / 1.5GiB
+1797829217,relay-local-kafka,0.56%,467.1MiB / 1.25GiB
+1797829217,relay-local-postgres,1.28%,322.3MiB / 2GiB
+1797829217,relay-local-clickhouse,10.39%,702.2MiB / 2GiB
+1797829217,relay-local-redis,0.38%,6.477MiB / 192MiB
+1797829221,box,58%,3216MiB,10407
+1797829221,relay-local-api,9.97%,548MiB / 1.5GiB
+1797829221,relay-local-kafka,1.55%,468MiB / 1.25GiB
+1797829221,relay-local-postgres,1.27%,324.1MiB / 2GiB
+1797829221,relay-local-clickhouse,91.72%,868.1MiB / 2GiB
+1797829221,relay-local-redis,1.13%,6.699MiB / 192MiB
+1797829225,box,68%,3400MiB,10407
+1797829225,relay-local-api,14.07%,545.9MiB / 1.5GiB
+1797829225,relay-local-kafka,0.50%,467MiB / 1.25GiB
+1797829225,relay-local-postgres,2.34%,324.1MiB / 2GiB
+1797829225,relay-local-clickhouse,12.37%,751.4MiB / 2GiB
+1797829225,relay-local-redis,0.30%,6.477MiB / 192MiB
+1797829229,box,57%,3385MiB,10407
+1797829229,relay-local-api,15.23%,544.6MiB / 1.5GiB
+1797829229,relay-local-kafka,0.58%,467.2MiB / 1.25GiB
+1797829229,relay-local-postgres,1.34%,324.2MiB / 2GiB
+1797829229,relay-local-clickhouse,10.31%,797.5MiB / 2GiB
+1797829229,relay-local-redis,0.33%,6.477MiB / 192MiB
+1797829233,box,53%,3358MiB,10407
+1797829233,relay-local-api,10.25%,544.7MiB / 1.5GiB
+1797829233,relay-local-kafka,62.67%,560.9MiB / 1.25GiB
+1797829233,relay-local-postgres,1.25%,324.3MiB / 2GiB
+1797829233,relay-local-clickhouse,26.78%,893.5MiB / 2GiB
+1797829233,relay-local-redis,0.28%,6.414MiB / 192MiB
+1797829237,box,72%,3443MiB,10407
+1797829237,relay-local-api,14.05%,550.7MiB / 1.5GiB
+1797829237,relay-local-kafka,2.82%,470.4MiB / 1.25GiB
+1797829237,relay-local-postgres,3.30%,317.8MiB / 2GiB
+1797829237,relay-local-clickhouse,80.69%,955.2MiB / 2GiB
+1797829237,relay-local-redis,0.31%,4.656MiB / 192MiB
+1797829241,box,70%,3139MiB,10407
+1797829241,relay-local-api,8.78%,532.3MiB / 1.5GiB
+1797829241,relay-local-kafka,3.12%,472.2MiB / 1.25GiB
+1797829241,relay-local-postgres,1.26%,318.4MiB / 2GiB
+1797829241,relay-local-clickhouse,80.49%,940.4MiB / 2GiB
+1797829241,relay-local-redis,1.72%,5.148MiB / 192MiB
+1797829245,box,59%,3227MiB,10795
+1797829245,relay-local-api,12.66%,533.4MiB / 1.5GiB
+1797829245,relay-local-kafka,31.65%,468.3MiB / 1.25GiB
+1797829245,relay-local-postgres,1.37%,318.3MiB / 2GiB
+1797829245,relay-local-clickhouse,9.24%,715.4MiB / 2GiB
+1797829245,relay-local-redis,0.35%,4.703MiB / 192MiB
+1797829250,box,53%,3245MiB,10795
+1797829250,relay-local-api,13.48%,545MiB / 1.5GiB
+1797829250,relay-local-kafka,0.65%,468MiB / 1.25GiB
+1797829250,relay-local-postgres,1.67%,318.5MiB / 2GiB
+1797829250,relay-local-clickhouse,9.98%,731.6MiB / 2GiB
+1797829250,relay-local-redis,0.38%,4.703MiB / 192MiB
+1797829254,box,52%,3235MiB,10795
+1797829254,relay-local-api,13.23%,536.3MiB / 1.5GiB
+1797829254,relay-local-kafka,1.58%,468.9MiB / 1.25GiB
+1797829254,relay-local-postgres,2.60%,319.4MiB / 2GiB
+1797829254,relay-local-clickhouse,97.82%,962.5MiB / 2GiB
+1797829254,relay-local-redis,0.28%,4.711MiB / 192MiB
+1797829258,box,78%,3289MiB,10795
+1797829258,relay-local-api,12.06%,536.7MiB / 1.5GiB
+1797829258,relay-local-kafka,0.80%,479.5MiB / 1.25GiB
+1797829258,relay-local-postgres,1.33%,319.8MiB / 2GiB
+1797829258,relay-local-clickhouse,16.97%,823.8MiB / 2GiB
+1797829258,relay-local-redis,0.33%,4.703MiB / 192MiB
+1797829262,box,49%,3303MiB,10795
+1797829262,relay-local-api,11.78%,528MiB / 1.5GiB
+1797829262,relay-local-kafka,0.92%,468.8MiB / 1.25GiB
+1797829262,relay-local-postgres,1.29%,319.7MiB / 2GiB
+1797829262,relay-local-clickhouse,33.43%,924.4MiB / 2GiB
+1797829262,relay-local-redis,1.75%,4.949MiB / 192MiB
+1797829266,box,58%,3331MiB,10795
+1797829266,relay-local-api,13.21%,543.2MiB / 1.5GiB
+1797829266,relay-local-kafka,0.70%,471MiB / 1.25GiB
+1797829266,relay-local-postgres,1.30%,319.6MiB / 2GiB
+1797829266,relay-local-clickhouse,61.75%,992.8MiB / 2GiB
+1797829266,relay-local-redis,0.27%,4.703MiB / 192MiB
+1797829270,box,67%,3386MiB,10795
+1797829270,relay-local-api,14.50%,545.5MiB / 1.5GiB
+1797829270,relay-local-kafka,1.43%,468.1MiB / 1.25GiB
+1797829270,relay-local-postgres,2.71%,319.8MiB / 2GiB
+1797829270,relay-local-clickhouse,97.04%,1.026GiB / 2GiB
+1797829270,relay-local-redis,0.29%,4.703MiB / 192MiB
+1797829274,box,69%,3421MiB,10795
+1797829274,relay-local-api,10.52%,546.2MiB / 1.5GiB
+1797829274,relay-local-kafka,0.82%,470.1MiB / 1.25GiB
+1797829274,relay-local-postgres,1.22%,319.7MiB / 2GiB
+1797829274,relay-local-clickhouse,80.26%,1.027GiB / 2GiB
+1797829274,relay-local-redis,0.27%,4.805MiB / 192MiB
+1797829278,box,61%,3500MiB,11238
+1797829278,relay-local-api,9.19%,555.5MiB / 1.5GiB
+1797829278,relay-local-kafka,83.76%,595.1MiB / 1.25GiB
+1797829278,relay-local-postgres,1.07%,319.6MiB / 2GiB
+1797829278,relay-local-clickhouse,7.10%,869.9MiB / 2GiB
+1797829278,relay-local-redis,0.21%,4.703MiB / 192MiB
+1797829282,box,55%,3376MiB,11238
+1797829282,relay-local-api,12.23%,574.8MiB / 1.5GiB
+1797829282,relay-local-kafka,1.75%,478MiB / 1.25GiB
+1797829282,relay-local-postgres,1.24%,320.8MiB / 2GiB
+1797829282,relay-local-clickhouse,9.99%,769.8MiB / 2GiB
+1797829282,relay-local-redis,1.51%,6.449MiB / 192MiB
+1797829286,box,51%,3457MiB,11238
+1797829286,relay-local-api,19.18%,572.5MiB / 1.5GiB
+1797829286,relay-local-kafka,1.12%,477.3MiB / 1.25GiB
+1797829286,relay-local-postgres,4.02%,320.8MiB / 2GiB
+1797829286,relay-local-clickhouse,69.00%,852.9MiB / 2GiB
+1797829286,relay-local-redis,0.29%,6.449MiB / 192MiB
+1797829290,box,60%,3046MiB,11238
+1797829290,relay-local-api,10.90%,563.4MiB / 1.5GiB
+1797829290,relay-local-kafka,0.73%,480.2MiB / 1.25GiB
+1797829290,relay-local-postgres,1.25%,324.3MiB / 2GiB
+1797829290,relay-local-clickhouse,35.66%,820.7MiB / 2GiB
+1797829290,relay-local-redis,0.33%,6.449MiB / 192MiB
+1797829294,box,60%,3170MiB,11238
+1797829294,relay-local-api,13.48%,545.6MiB / 1.5GiB
+1797829294,relay-local-kafka,1.11%,489.1MiB / 1.25GiB
+1797829294,relay-local-postgres,1.28%,325MiB / 2GiB
+1797829294,relay-local-clickhouse,37.50%,787.8MiB / 2GiB
+1797829294,relay-local-redis,0.29%,6.684MiB / 192MiB
+1797829298,box,50%,3176MiB,11238
+1797829298,relay-local-api,11.59%,551.2MiB / 1.5GiB
+1797829298,relay-local-kafka,0.70%,481.4MiB / 1.25GiB
+1797829298,relay-local-postgres,2.93%,325.2MiB / 2GiB
+1797829298,relay-local-clickhouse,53.95%,778.6MiB / 2GiB
+1797829298,relay-local-redis,0.25%,6.453MiB / 192MiB
+1797829302,box,61%,3190MiB,11238
+1797829302,relay-local-api,10.70%,556.7MiB / 1.5GiB
+1797829302,relay-local-kafka,1.10%,484.3MiB / 1.25GiB
+1797829302,relay-local-postgres,1.24%,325.4MiB / 2GiB
+1797829302,relay-local-clickhouse,37.05%,799.3MiB / 2GiB
+1797829302,relay-local-redis,1.13%,6.688MiB / 192MiB
+1797829306,box,58%,3170MiB,11470
+1797829306,relay-local-api,15.43%,559MiB / 1.5GiB
+1797829306,relay-local-kafka,0.63%,483.7MiB / 1.25GiB
+1797829306,relay-local-postgres,3.73%,327.3MiB / 2GiB
+1797829306,relay-local-clickhouse,36.71%,862.9MiB / 2GiB
+1797829306,relay-local-redis,0.29%,6.453MiB / 192MiB
+1797829310,box,57%,3174MiB,11470
+1797829310,relay-local-api,11.80%,563.4MiB / 1.5GiB
+1797829310,relay-local-kafka,13.73%,510.2MiB / 1.25GiB
+1797829310,relay-local-postgres,1.67%,327MiB / 2GiB
+1797829310,relay-local-clickhouse,13.38%,821.7MiB / 2GiB
+1797829310,relay-local-redis,0.36%,6.453MiB / 192MiB
+1797829314,box,58%,3178MiB,11470
+1797829314,relay-local-api,16.25%,590.8MiB / 1.5GiB
+1797829314,relay-local-kafka,0.49%,486.6MiB / 1.25GiB
+1797829314,relay-local-postgres,1.36%,327.2MiB / 2GiB
+1797829314,relay-local-clickhouse,12.10%,779.9MiB / 2GiB
+1797829314,relay-local-redis,0.34%,6.727MiB / 192MiB
+1797829318,box,47%,3176MiB,11470
+1797829318,relay-local-api,11.31%,593.8MiB / 1.5GiB
+1797829318,relay-local-kafka,0.97%,485.8MiB / 1.25GiB
+1797829318,relay-local-postgres,1.26%,327.3MiB / 2GiB
+1797829318,relay-local-clickhouse,33.23%,778.3MiB / 2GiB
+1797829318,relay-local-redis,0.29%,6.453MiB / 192MiB
+1797829322,box,56%,3182MiB,11470
+1797829322,relay-local-api,12.87%,599.7MiB / 1.5GiB
+1797829322,relay-local-kafka,73.55%,488.4MiB / 1.25GiB
+1797829322,relay-local-postgres,1.25%,327.3MiB / 2GiB
+1797829322,relay-local-clickhouse,46.48%,818.8MiB / 2GiB
+1797829322,relay-local-redis,1.01%,6.703MiB / 192MiB
+1797829326,box,61%,3222MiB,11470
+1797829326,relay-local-api,13.85%,599.5MiB / 1.5GiB
+1797829326,relay-local-kafka,0.54%,487.8MiB / 1.25GiB
+1797829326,relay-local-postgres,1.54%,327.4MiB / 2GiB
+1797829326,relay-local-clickhouse,33.57%,819.4MiB / 2GiB
+1797829326,relay-local-redis,0.24%,6.691MiB / 192MiB
+1797829330,box,55%,3624MiB,11470
+1797829330,relay-local-api,12.68%,592.2MiB / 1.5GiB
+1797829330,relay-local-kafka,0.56%,481.8MiB / 1.25GiB
+1797829330,relay-local-postgres,1.41%,326.6MiB / 2GiB
+1797829330,relay-local-clickhouse,15.45%,823.7MiB / 2GiB
+1797829330,relay-local-redis,0.33%,4.676MiB / 192MiB
+1797829334,box,57%,3527MiB,11470
+1797829334,relay-local-api,20.16%,587.6MiB / 1.5GiB
+1797829334,relay-local-kafka,1.18%,484.5MiB / 1.25GiB
+1797829334,relay-local-postgres,1.55%,326.5MiB / 2GiB
+1797829334,relay-local-clickhouse,21.28%,855.2MiB / 2GiB
+1797829334,relay-local-redis,0.37%,4.688MiB / 192MiB
+1797829338,box,68%,3083MiB,11732
+1797829338,relay-local-api,17.09%,596.7MiB / 1.5GiB
+1797829338,relay-local-kafka,0.94%,484.8MiB / 1.25GiB
+1797829338,relay-local-postgres,1.29%,326.2MiB / 2GiB
+1797829338,relay-local-clickhouse,67.84%,889.2MiB / 2GiB
+1797829338,relay-local-redis,0.28%,4.688MiB / 192MiB
+1797829342,box,64%,3171MiB,11732
+1797829342,relay-local-api,12.09%,598.1MiB / 1.5GiB
+1797829342,relay-local-kafka,1.95%,486MiB / 1.25GiB
+1797829342,relay-local-postgres,1.26%,326.3MiB / 2GiB
+1797829342,relay-local-clickhouse,37.58%,853.1MiB / 2GiB
+1797829342,relay-local-redis,1.32%,4.938MiB / 192MiB
+1797829346,box,58%,3269MiB,11732
+1797829346,relay-local-api,12.06%,601.5MiB / 1.5GiB
+1797829346,relay-local-kafka,0.49%,484.9MiB / 1.25GiB
+1797829346,relay-local-postgres,1.20%,326.2MiB / 2GiB
+1797829346,relay-local-clickhouse,45.85%,853.1MiB / 2GiB
+1797829346,relay-local-redis,0.29%,4.688MiB / 192MiB
+1797829350,box,48%,3243MiB,11732
+1797829350,relay-local-api,15.71%,623.6MiB / 1.5GiB
+1797829350,relay-local-kafka,0.56%,485.1MiB / 1.25GiB
+1797829350,relay-local-postgres,1.36%,326.2MiB / 2GiB
+1797829350,relay-local-clickhouse,13.02%,837.7MiB / 2GiB
+1797829350,relay-local-redis,0.32%,4.688MiB / 192MiB
+1797829354,box,48%,3250MiB,11732
+1797829354,relay-local-api,14.73%,623.2MiB / 1.5GiB
+1797829354,relay-local-kafka,1.93%,486.7MiB / 1.25GiB
+1797829354,relay-local-postgres,2.46%,326.7MiB / 2GiB
+1797829354,relay-local-clickhouse,72.76%,923.9MiB / 2GiB
+1797829354,relay-local-redis,0.36%,4.688MiB / 192MiB
+1797829358,box,70%,3429MiB,11732
+1797829358,relay-local-api,12.58%,623.2MiB / 1.5GiB
+1797829358,relay-local-kafka,0.71%,487.3MiB / 1.25GiB
+1797829358,relay-local-postgres,1.41%,326.9MiB / 2GiB
+1797829358,relay-local-clickhouse,11.32%,950.6MiB / 2GiB
+1797829358,relay-local-redis,0.33%,4.688MiB / 192MiB
+1797829362,box,50%,3407MiB,11732
+1797829362,relay-local-api,11.45%,609.8MiB / 1.5GiB
+1797829362,relay-local-kafka,0.91%,486.1MiB / 1.25GiB
+1797829362,relay-local-postgres,1.38%,326.8MiB / 2GiB
+1797829362,relay-local-clickhouse,28.22%,945.5MiB / 2GiB
+1797829362,relay-local-redis,1.23%,4.934MiB / 192MiB
+1797829366,box,54%,3489MiB,11732
+1797829366,relay-local-api,10.27%,608.8MiB / 1.5GiB
+1797829366,relay-local-kafka,83.43%,610.8MiB / 1.25GiB
+1797829366,relay-local-postgres,1.19%,326.8MiB / 2GiB
+1797829366,relay-local-clickhouse,42.08%,959.5MiB / 2GiB
+1797829366,relay-local-redis,0.23%,4.688MiB / 192MiB
+1797829370,box,67%,3559MiB,12039
+1797829370,relay-local-api,12.57%,602.5MiB / 1.5GiB
+1797829370,relay-local-kafka,1.36%,486MiB / 1.25GiB
+1797829370,relay-local-postgres,1.46%,327MiB / 2GiB
+1797829370,relay-local-clickhouse,47.59%,985.1MiB / 2GiB
+1797829370,relay-local-redis,0.32%,4.688MiB / 192MiB
+1797829374,box,66%,3827MiB,12039
+1797829374,relay-local-api,11.60%,572.7MiB / 1.5GiB
+1797829374,relay-local-kafka,0.78%,491.8MiB / 1.25GiB
+1797829374,relay-local-postgres,1.28%,327.6MiB / 2GiB
+1797829374,relay-local-clickhouse,111.40%,1.088GiB / 2GiB
+1797829374,relay-local-redis,0.25%,6.414MiB / 192MiB
+1797829378,box,62%,3702MiB,12039
+1797829378,relay-local-api,11.58%,577.7MiB / 1.5GiB
+1797829378,relay-local-kafka,0.75%,492MiB / 1.25GiB
+1797829378,relay-local-postgres,1.31%,327.9MiB / 2GiB
+1797829378,relay-local-clickhouse,16.56%,956.2MiB / 2GiB
+1797829378,relay-local-redis,0.34%,6.414MiB / 192MiB
+1797829382,box,53%,3512MiB,12039
+1797829382,relay-local-api,14.27%,569.4MiB / 1.5GiB
+1797829382,relay-local-kafka,0.69%,492.3MiB / 1.25GiB
+1797829382,relay-local-postgres,1.30%,327.8MiB / 2GiB
+1797829382,relay-local-clickhouse,8.27%,873.2MiB / 2GiB
+1797829382,relay-local-redis,1.48%,6.629MiB / 192MiB
+1797829386,box,50%,3090MiB,12039
+1797829386,relay-local-api,13.71%,595.4MiB / 1.5GiB
+1797829386,relay-local-kafka,1.62%,493.7MiB / 1.25GiB
+1797829386,relay-local-postgres,1.27%,327.8MiB / 2GiB
+1797829386,relay-local-clickhouse,64.34%,911.4MiB / 2GiB
+1797829386,relay-local-redis,0.30%,6.418MiB / 192MiB
+1797829390,box,67%,3410MiB,12039
+1797829390,relay-local-api,16.27%,532MiB / 1.5GiB
+1797829390,relay-local-kafka,0.66%,494.6MiB / 1.25GiB
+1797829390,relay-local-postgres,1.52%,327.6MiB / 2GiB
+1797829390,relay-local-clickhouse,52.86%,1015MiB / 2GiB
+1797829390,relay-local-redis,0.39%,6.418MiB / 192MiB
+1797829394,box,61%,3464MiB,12039
+1797829394,relay-local-api,12.42%,496.5MiB / 1.5GiB
+1797829394,relay-local-kafka,0.97%,495.6MiB / 1.25GiB
+1797829394,relay-local-postgres,1.48%,327.6MiB / 2GiB
+1797829394,relay-local-clickhouse,92.12%,1.126GiB / 2GiB
+1797829394,relay-local-redis,0.26%,6.664MiB / 192MiB
+1797829398,box,69%,3496MiB,12533
+1797829398,relay-local-api,5.61%,503.7MiB / 1.5GiB
+1797829398,relay-local-kafka,1.01%,500.7MiB / 1.25GiB
+1797829398,relay-local-postgres,1.63%,327.8MiB / 2GiB
+1797829398,relay-local-clickhouse,100.66%,1.143GiB / 2GiB
+1797829398,relay-local-redis,0.35%,6.418MiB / 192MiB
+1797829402,box,72%,3649MiB,12533
+1797829402,relay-local-api,0.12%,477.6MiB / 1.5GiB
+1797829402,relay-local-kafka,0.41%,498.6MiB / 1.25GiB
+1797829402,relay-local-postgres,122.84%,353.3MiB / 2GiB
+1797829402,relay-local-clickhouse,1.25%,1.087GiB / 2GiB
+1797829402,relay-local-redis,0.23%,6.418MiB / 192MiB

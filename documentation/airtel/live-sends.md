@@ -23,6 +23,7 @@ First real messages through Airtel IQ (no secrets in this file; credentials stay
 |---|---|---|---|---|
 | 20 Dec 2026 21:02 | +917408485420 | transactional | Testing_RCS | HTTP 200, `INITIATED`, messageRequestId `01maa1a55fxew1dxkb1nw9yckh` |
 | 20 Dec 2026 21:20 | +917408485420 | transactional | Testing_RCS | **Through Relay** (`POST /v1/messages`, Textify Digitals account): message `d250250d-688d-4132-ba5d-eda5cd3894dc`, carrier AIRTEL, status accepted, Airtel ref `01maa2bkhn0x1zh9n58xkh8jqn`, 35 paise |
+| 21 Dec 2026 10:06 IST | +917408485420 | promotional | textify_sample_1 | **Through Relay** (`POST /v1/messages`, Textify Digitals account, sender TXTPRM, promotional agent): message `9478ddf0-4802-4af3-90b6-ba9b74a5db37`, carrier AIRTEL, status accepted, Airtel ref `01mabe63dcrgde3wcwgn36659g`, 35 paise |
 | scheduled 21 Dec 10:05 | +917408485420 | promotional | textify_sample_1 | through Relay; held until the 10:00-21:00 promotional window |
 | when Airtel approves | +917408485420 | transactional | textify_registration_confirmation (name=Afzal) | through Relay; template submitted by Relay, Airtel review PENDING |
 
@@ -53,6 +54,5 @@ so until Airtel registers it the approval is checked with Airtel and then attach
 
 - Delivery reports: Airtel must register `https://srv2130239.hstgr.cloud/v1/carrier-webhooks/rcs/airtel/<RCS_WEBHOOK_TOKEN>`.
   Until then only "accepted" (INITIATED) is known; "delivered" is seen on the handset.
-- Sends through Relay itself (tenant, agent launch on AIRTEL with the real agent id, template carrier registration,
-  connection enabled). The two sends above went straight to Airtel's API from the server.
+- Done 20–21 Dec: transactional and promotional sends now go through Relay (rows above). The two earliest sends went straight to Airtel's API.
 - Rotate the credentials: they have been in the public repo (`docs/Account Details.docx`) since 3 Nov 2026.

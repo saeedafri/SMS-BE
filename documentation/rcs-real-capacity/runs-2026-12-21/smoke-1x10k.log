@@ -1,0 +1,34 @@
+     0s requests=0 accepted=0 refused=0 inflight=0 peak=0 webhooks=0/0 err=0 | done 0/1 queued=0 sent=0 delivered=0 failed=0 rejected=0
+     2s requests=10000 accepted=10000 refused=0 inflight=0 peak=512 webhooks=0/10000 err=0 | done 0/1 queued=0 sent=10000 delivered=0 failed=0 rejected=0
+     4s requests=10000 accepted=10000 refused=0 inflight=0 peak=512 webhooks=18033/19971 err=0 | done 0/1 queued=0 sent=29 delivered=9971 failed=0 rejected=0
+     6s requests=10000 accepted=10000 refused=0 inflight=0 peak=512 webhooks=19954/19987 err=0 | done 0/1 queued=0 sent=13 delivered=9987 failed=0 rejected=0
+     8s requests=10000 accepted=10000 refused=0 inflight=0 peak=512 webhooks=20000/20000 err=0 | done 1/1 queued=0 sent=0 delivered=10000 failed=0 rejected=0
+
+RCS N=10000 x 1 tenants  launch 0.1s  wall 8.0s  submit 10099/s  settle 1723/s
+carrier requests 10099/s  peak concurrency 512
+webhooks map[errors:map[] failed:0 latencyMax:4.018s latencyP50:11.2ms latencyP90:23.3ms latencyP95:27.7ms latencyP99:209.4ms peakConcurrency:512 perSecond:3973.563090049284 posted:20000 reads:10000 retries:0]
+pacing map[carrierHandlerMax:52ms carrierHandlerP50:50ms carrierHandlerP99:52ms max1s:7006 max30sAvg:0 p50Second:7006 p99Second:7006 seconds:2]
+campaign 93473433-2999-4afa-beae-cc3e7f386ec1 sent: delivered 10000 failed 0 rejected 0 sent 0 queued 0
+carrier map[accepted:10000 badRequests:0 peakConcurrency:512 refused:0 requests:10000 undelivered:0 webhookFailed:0 webhookPeakConcurrency:512 webhookReads:10000 webhookRetries:0 webhooksPosted:20000]
+wallet map[charged:350000 expected:350000]
+outcomes map[delivered:10000 read_at set:10000]
+relay-local-api          cpu avg  17.9% peak  45.4%  mem avg    252MiB peak    296MiB
+relay-local-postgres     cpu avg   1.4% peak   6.2%  mem avg    124MiB peak    132MiB
+relay-local-clickhouse   cpu avg  23.7% peak  53.8%  mem avg    515MiB peak    526MiB
+relay-local-redis        cpu avg   0.9% peak   1.4%  mem avg      5MiB peak      5MiB
+postgres: contacts +7888896 bytes (789/contact), campaign +188416 bytes (19/msg)
+clickhouse: +590678 bytes (59/msg) map[campaign_counts:559 message_events:222972 message_rollup_hourly:3892 messages:267186 server_log:132495377]
+postgres active (samples): []
+clickhouse map[avgMs:3.7 calls:71 readRows:40000 sample:INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co seconds:0.3 writtenRows:40000]
+clickhouse map[avgMs:3 calls:71 readRows:80000 sample:INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F seconds:0.2 writtenRows:90000]
+clickhouse map[avgMs:8.4 calls:10 readRows:0 sample:INSERT INTO server_log (at, level, msg, request_id, method, route, status, duration_ms, auth, tenant_id, user_id, operat seconds:0.1 writtenRows:0]
+clickhouse map[avgMs:6.3 calls:20 readRows:0 sample:INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native seconds:0.1 writtenRows:0]
+clickhouse map[avgMs:5.6 calls:20 readRows:0 sample:INSERT INTO sms.message_refs (key, tenant_id, message_id, created_at) FORMAT Native seconds:0.1 writtenRows:10000]
+clickhouse map[avgMs:6.5 calls:6 readRows:28 sample: SELECT campaign_id, status, sum(delta) FROM campaign_counts WHERE tenant_id = '001da782-91da-4dc4-a236-a3324700e54f' AN seconds:0 writtenRows:0]
+clickhouse parts map[mergeSeconds:0 merges:14 newParts:71 rowsInserted:40000 rowsMerged:111000 table:messages]
+clickhouse parts map[mergeSeconds:0 merges:18 newParts:71 rowsInserted:40000 rowsMerged:463185 table:message_events]
+clickhouse parts map[mergeSeconds:0 merges:2 newParts:10 rowsInserted:20010 rowsMerged:25021 table:server_log]
+clickhouse parts map[mergeSeconds:0 merges:11 newParts:54 rowsInserted:88 rowsMerged:21 table:campaign_counts]
+clickhouse parts map[mergeSeconds:0 merges:10 newParts:54 rowsInserted:54 rowsMerged:23 table:message_rollup_hourly]
+api errors: map[]
+errors: []
