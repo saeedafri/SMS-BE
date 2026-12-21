@@ -51,6 +51,7 @@ type trustsignal struct {
 	// so a paced run can show the busiest single second, not only the average.
 	secMu     sync.Mutex
 	perSecond map[int64]int64
+	handled   []time.Duration // time inside the fake carrier per send, its delay included
 }
 
 func startTrustsignal(addr string, ts *trustsignal) (*http.Server, error) {
@@ -82,7 +83,14 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ts.requests.Add(1)
-	arrived := time.Now().Unix()
+	entered := time.Now()
+	defer func() {
+		took := time.Since(entered)
+		ts.secMu.Lock()
+		ts.handled = append(ts.handled, took)
+		ts.secMu.Unlock()
+	}()
+	arrived := entered.Unix()
 	ts.secMu.Lock()
 	if ts.perSecond == nil {
 		ts.perSecond = map[int64]int64{}
@@ -184,6 +192,15 @@ func (ts *trustsignal) pacing(capTPS int) map[string]any {
 		"p50Second": inner[len(inner)/2], "p99Second": inner[min(len(inner)-1, len(inner)*99/100)]}
 	if capTPS > 0 {
 		out["capTPS"], out["secondsOverCap"], out["maxOverCap"] = capTPS, over, maxOver
+	}
+	if len(ts.handled) > 0 {
+		sorted := slices.Clone(ts.handled)
+		slices.Sort(sorted)
+		at := func(q float64) string {
+			return sorted[min(int(q*float64(len(sorted))), len(sorted)-1)].Round(100 * time.Microsecond).String()
+		}
+		out["carrierHandlerP50"], out["carrierHandlerP99"], out["carrierHandlerMax"] =
+			at(0.50), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
 	}
 	return out
 }
