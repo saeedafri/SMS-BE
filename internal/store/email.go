@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/saeedafri/sms-be/internal/platform/secrets"
 )
 
 // EmailIdentity derives an email sender's domain state from its records, and
@@ -131,27 +134,43 @@ func SetEmailSendingStatus(ctx context.Context, pool *pgxpool.Pool, tenantID uui
 	return nil
 }
 
-// UnsubscribeTokens returns each address's unsubscribe token, minting one
-// for an address that has none. One token per tenant and address.
-func UnsubscribeTokens(ctx context.Context, pool *pgxpool.Pool, id Identity, emails []string,
-	life time.Duration) (map[string]string, error) {
+// UnsubscribeTokens returns each address's unsubscribe token, minting one for
+// an address that has none it can give back. One address keeps one link across
+// every email, so a recipient who unsubscribes from an old email unsubscribes
+// from all of them.
+//
+// Only the token's SHA-256 is what a link is checked against. A copy sealed
+// with box is what lets the sender hand the same token out again; with no box,
+// or a row from before tokens were sealed, the address gets a fresh token and
+// its older links keep working through their own hashes.
+func UnsubscribeTokens(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, id Identity,
+	emails []string, life time.Duration) (map[string]string, error) {
 
 	out := map[string]string{}
 	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT email, token FROM email_unsubscribe_tokens
-			WHERE email = ANY($1) AND expires_at > now()`, emails)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var email, token string
-			if err := rows.Scan(&email, &token); err != nil {
-				rows.Close()
+		if box != nil {
+			rows, err := tx.Query(ctx, `SELECT email, token_sealed FROM email_unsubscribe_tokens
+				WHERE email = ANY($1) AND expires_at > now() AND token_sealed IS NOT NULL`, emails)
+			if err != nil {
 				return err
 			}
-			out[email] = token
+			for rows.Next() {
+				var email, sealed string
+				if err := rows.Scan(&email, &sealed); err != nil {
+					rows.Close()
+					return err
+				}
+				// A row sealed under a rotated key cannot be opened; a fresh
+				// token replaces it rather than failing the page.
+				if token, err := box.Decrypt(sealed); err == nil {
+					out[email] = token
+				}
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
 		}
-		rows.Close()
 		for _, email := range emails {
 			if _, have := out[email]; have || email == "" {
 				continue
@@ -161,9 +180,19 @@ func UnsubscribeTokens(ctx context.Context, pool *pgxpool.Pool, id Identity, ema
 				return err
 			}
 			token := hex.EncodeToString(raw)
+			var sealed *string
+			if box != nil {
+				value, err := box.Encrypt(token)
+				if err != nil {
+					return err
+				}
+				sealed = &value
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO email_unsubscribe_tokens
-				(token, tenant_id, email, expires_at) VALUES ($1, $2, $3, now() + $4::interval)`,
-				token, id.TenantID, email, fmt.Sprintf("%d seconds", int(life.Seconds()))); err != nil {
+				(token_hash, token_sealed, tenant_id, email, expires_at)
+				VALUES ($1, $2, $3, $4, now() + $5::interval)`,
+				unsubscribeTokenHash(token), sealed, id.TenantID, email,
+				fmt.Sprintf("%d seconds", int(life.Seconds()))); err != nil {
 				return err
 			}
 			out[email] = token
@@ -174,6 +203,13 @@ func UnsubscribeTokens(ctx context.Context, pool *pgxpool.Pool, id Identity, ema
 		return nil, fmt.Errorf("store: unsubscribe tokens: %w", err)
 	}
 	return out, nil
+}
+
+// unsubscribeTokenHash is what email_unsubscribe_tokens is keyed by. Migration
+// 00096 computed the same digest in SQL for the tokens that existed then.
+func unsubscribeTokenHash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
 }
 
 // UnsubscribeTarget is what an unexpired token names.
@@ -190,7 +226,7 @@ func FindUnsubscribeToken(ctx context.Context, operator *pgxpool.Pool, token str
 	err := operator.QueryRow(ctx, `
 		SELECT t.tenant_id, n.name, t.email FROM email_unsubscribe_tokens t
 		JOIN tenants n ON n.id = t.tenant_id
-		WHERE t.token = $1 AND t.expires_at > now()`, token).
+		WHERE t.token_hash = $1 AND t.expires_at > now()`, unsubscribeTokenHash(token)).
 		Scan(&target.TenantID, &target.TenantName, &target.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UnsubscribeTarget{}, ErrNotFound

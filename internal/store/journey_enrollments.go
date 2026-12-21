@@ -18,6 +18,13 @@ type Enrollment struct {
 	Waiting   bool
 	NextRunAt time.Time
 	State     string
+	// SendingMessageID is the message a send step is sending, written down
+	// before the send and cleared once the step is saved as done. Set on a
+	// claimed enrolment, it means a cycle died or failed mid-step: the message
+	// may already exist, and must then not be sent again. SendingSince is when
+	// that send began.
+	SendingMessageID *uuid.UUID
+	SendingSince     *time.Time
 }
 
 // ActiveJourney names an active journey and whose it is.
@@ -99,7 +106,8 @@ func ClaimDueEnrollments(ctx context.Context, pool *pgxpool.Pool, id Identity,
 			    WHERE journey_id = $1 AND state = 'active' AND next_run_at <= $2
 			    ORDER BY next_run_at LIMIT $4
 			    FOR UPDATE SKIP LOCKED)
-			RETURNING id, contact_id, step_index, waiting, next_run_at, state`,
+			RETURNING id, contact_id, step_index, waiting, next_run_at, state,
+			    sending_message_id, sending_since`,
 			journeyID, now, leaseUntil, limit)
 		if err != nil {
 			return err
@@ -108,7 +116,7 @@ func ClaimDueEnrollments(ctx context.Context, pool *pgxpool.Pool, id Identity,
 		for rows.Next() {
 			var e Enrollment
 			if err := rows.Scan(&e.ID, &e.ContactID, &e.StepIndex, &e.Waiting,
-				&e.NextRunAt, &e.State); err != nil {
+				&e.NextRunAt, &e.State, &e.SendingMessageID, &e.SendingSince); err != nil {
 				return err
 			}
 			out = append(out, e)
@@ -126,8 +134,10 @@ func SaveEnrollment(ctx context.Context, pool *pgxpool.Pool, id Identity, e Enro
 	err := WithTenant(ctx, pool, id.TenantID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			UPDATE journey_enrollments
-			SET step_index = $2, waiting = $3, next_run_at = $4, state = $5, updated_at = now()
-			WHERE id = $1`, e.ID, e.StepIndex, e.Waiting, e.NextRunAt, e.State)
+			SET step_index = $2, waiting = $3, next_run_at = $4, state = $5,
+			    sending_message_id = $6, sending_since = $7, updated_at = now()
+			WHERE id = $1`, e.ID, e.StepIndex, e.Waiting, e.NextRunAt, e.State,
+			e.SendingMessageID, e.SendingSince)
 		return err
 	})
 	if err != nil {

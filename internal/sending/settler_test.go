@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/saeedafri/sms-be/internal/connector"
+	"github.com/saeedafri/sms-be/internal/domain/messaging"
 	"github.com/saeedafri/sms-be/internal/sending"
 	"github.com/saeedafri/sms-be/internal/store"
 )
@@ -215,4 +216,65 @@ func TestReceiptsSurviveAProcessKilledBeforeSettlingThem(t *testing.T) {
 		left, _ := filepath.Glob(filepath.Join(dir, "receipts-*.log"))
 		return len(left) == 0
 	})
+}
+
+// resurrect writes a message back as it was, above every version since: what
+// ClickHouse shows for a message whose settled row never landed — the process
+// died between the refund and the row, or a second path read the message
+// before the first path's row was written.
+func (f *fixture) resurrect(id uuid.UUID, status string) {
+	f.t.Helper()
+	record, err := store.LoadMessageState(context.Background(), f.service.ClickHouse, f.identity.TenantID, id)
+	if err != nil {
+		f.t.Fatalf("read message %s: %v", id, err)
+	}
+	record.Status, record.CostMinor, record.Version = status, 12, record.Version+100
+	record.ErrorCode, record.ErrorClass = nil, nil
+	if err := store.InsertMessages(context.Background(), f.service.ClickHouse,
+		[]store.MessageRecord{record}); err != nil {
+		f.t.Fatalf("resurrect: %v", err)
+	}
+}
+
+// The double refund on a crash. Settlement refunds in Postgres and writes the
+// message's settled row a writer flush later; a process that died in between
+// left the message looking accepted, and the receipt log's replay — then the
+// reconciler's expiry — each refunded it again.
+func TestASettlementReplayedAfterACrashRefundsOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	ref := uuid.NewString()
+	id := f.seedSubmitted(uuid.New(), "AIRTEL", ref, true)
+	before := f.balance()
+	settler := f.startSettler()
+
+	receipt := sending.SettleRequest{Carrier: "AIRTEL", To: messaging.StateUndelivered,
+		Report: connector.DeliveryReport{CarrierRef: ref, ErrorCode: "UNDELIV:001", Stat: "UNDELIV"}}
+	if err := settler.Settle(ctx, receipt); err != nil {
+		t.Fatalf("settle: %v", err)
+	}
+	createdAt := f.message(id).CreatedAt
+	if released := f.balance() - before; released != 12 {
+		t.Fatalf("released %d by the receipt, want 12", released)
+	}
+
+	// The crash: the refund committed, the undelivered row did not land.
+	f.resurrect(id, "accepted")
+	// After the restart the receipt log replays the receipt, and the reconciler
+	// expires the message it still finds accepted.
+	if err := settler.Settle(ctx, receipt); err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	f.resurrect(id, "accepted")
+	if err := settler.Settle(ctx, sending.SettleRequest{Identity: f.identity, To: messaging.StateExpired,
+		CreatedAt: createdAt, Report: connector.DeliveryReport{MessageID: id.String(),
+			ErrorCode: "EXPIRED", Stat: "EXPIRED"}}); err != nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if got := f.message(id).Status; got != "expired" {
+		t.Errorf("message is %s after the expiry, want expired: the expiry never settled", got)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Errorf("released %d in all, want the one hold of 12: a replay refunded it again", released)
+	}
 }

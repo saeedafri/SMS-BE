@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/saeedafri/sms-be/internal/sending"
 	"github.com/saeedafri/sms-be/internal/store"
 
@@ -87,6 +89,8 @@ func (s *Server) runJourney(ctx context.Context, service *sending.Service,
 
 // advanceEnrollment runs one contact forward from where they are: through
 // every send step it reaches, until a wait holds them or the steps run out.
+// Each send step is written down before it is sent and saved once it is done,
+// so a step is never sent twice, whenever the process stops.
 func (s *Server) advanceEnrollment(ctx context.Context, service *sending.Service,
 	identity store.Identity, journey store.Journey, steps []gen.JourneyStep,
 	e store.Enrollment) error {
@@ -120,17 +124,51 @@ func (s *Server) advanceEnrollment(ctx context.Context, service *sending.Service
 			continue
 		}
 
+		// A send this step began and never saved as done: the cycle running it
+		// died, or its send failed. If its message exists the step went out —
+		// or was refused at the gate, which is recorded the same way — and
+		// sending again would send it twice.
+		if e.SendingMessageID != nil && e.SendingSince != nil {
+			sent, err := service.JourneyStepSent(ctx, identity, *e.SendingMessageID, *e.SendingSince)
+			if err != nil {
+				e.NextRunAt = now.Add(journeyRetry)
+				return errors.Join(err, store.SaveEnrollment(ctx, s.DB, identity, e))
+			}
+			e.SendingMessageID, e.SendingSince = nil, nil
+			if sent {
+				e.StepIndex++
+				if err := store.SaveEnrollment(ctx, s.DB, identity, e); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+
 		contact, err := store.GetContact(ctx, s.DB, identity, e.ContactID)
 		if err != nil {
 			e.NextRunAt = now.Add(journeyRetry)
 			return errors.Join(err, store.SaveEnrollment(ctx, s.DB, identity, e))
 		}
+		// Written down before the send: the id the message will carry and when
+		// it began. The contact's place used to be saved only after every
+		// consecutive send step had run, so a process that died during the
+		// second left the contact on the first, and the next cycle sent both
+		// again. The real clock, not s.now: it bounds a search of the rows the
+		// send path writes, which carry the real time.
+		messageID, since := uuid.New(), time.Now().UTC()
+		e.SendingMessageID, e.SendingSince = &messageID, &since
+		if err := store.SaveEnrollment(ctx, s.DB, identity, e); err != nil {
+			return err // nothing was sent; the lease brings the contact back
+		}
 		outcome, err := service.SendJourneyStep(ctx, identity, journey,
-			senderID, templateID, contact)
+			senderID, templateID, contact, messageID)
 		if err != nil {
+			// The id stays written down: the send may have got as far as its
+			// rows, and the next cycle looks before it sends again.
 			e.NextRunAt = now.Add(journeyRetry)
 			return errors.Join(err, store.SaveEnrollment(ctx, s.DB, identity, e))
 		}
+		e.SendingMessageID, e.SendingSince = nil, nil
 		switch outcome {
 		case sending.JourneySuppressed:
 			e.State = "exited_suppressed"
@@ -139,6 +177,10 @@ func (s *Server) advanceEnrollment(ctx context.Context, service *sending.Service
 			return store.SaveEnrollment(ctx, s.DB, identity, e)
 		default:
 			e.StepIndex++
+		}
+		// Saved after every step, not once at the end.
+		if err := store.SaveEnrollment(ctx, s.DB, identity, e); err != nil {
+			return err
 		}
 	}
 	return store.SaveEnrollment(ctx, s.DB, identity, e)

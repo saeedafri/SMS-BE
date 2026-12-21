@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/saeedafri/sms-be/internal/connector"
 	"github.com/saeedafri/sms-be/internal/store"
@@ -136,6 +137,20 @@ func (s *Server) RCSGateway(c store.RCSConnection) (connector.RCSGateway, error)
 	}
 }
 
+// RCSConnectionRate is the pace an account sends at: its own max_tps, or
+// its vendor's documented default when none is set.
+func RCSConnectionRate(c store.RCSConnection) connector.RCSRate {
+	rate := connector.DefaultRCSRate(c.Vendor)
+	if c.MaxTPS != nil {
+		rate.TPS = *c.MaxTPS
+	}
+	if c.BurstPercent > 0 {
+		rate.BurstPercent = c.BurstPercent
+		rate.BurstWindow = time.Duration(c.BurstWindowSeconds) * time.Second
+	}
+	return rate
+}
+
 // ReloadRCSConnections brings the RCS router in line with rcs_connections:
 // every active account in this deployment's environment is held, anything else
 // is dropped. Run at boot and then every minute, like ReloadSMPPBinds.
@@ -148,6 +163,8 @@ func (s *Server) ReloadRCSConnections(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Every active account is held, several per operator (migration 00105),
+	// each keyed by its own id.
 	var accounts []connector.RCSAccount
 	active := map[string]store.RCSConnection{}
 	for _, c := range connections {
@@ -156,18 +173,19 @@ func (s *Server) ReloadRCSConnections(ctx context.Context) error {
 		}
 		c := c
 		carrier := connector.RCSIntegrations[c.Vendor]
-		active[carrier] = c
-		accounts = append(accounts, connector.RCSAccount{Carrier: carrier,
+		active[c.ID.String()] = c
+		accounts = append(accounts, connector.RCSAccount{ID: c.ID.String(), Carrier: carrier,
 			Version: c.ID.String() + "@" + c.UpdatedAt.String(),
-			Build:   func() (connector.RCSGateway, error) { return s.RCSGateway(c) }})
+			Rate:    RCSConnectionRate(c), Agents: c.Agents,
+			Build: func() (connector.RCSGateway, error) { return s.RCSGateway(c) }})
 	}
 	failures := s.RCS.Sync(accounts)
 
-	for carrier, c := range active {
+	for key, c := range active {
 		health, detail := "ok", ""
-		if err := failures[carrier]; err != nil {
+		if err := failures[key]; err != nil {
 			health, detail = "error", err.Error()
-		} else if gateway, ok := s.RCS.For(carrier); ok {
+		} else if gateway, ok := s.RCS.Gateway(key); ok {
 			if h := gateway.Health(ctx); !h.Healthy {
 				health, detail = "error", h.Detail
 			}
@@ -192,11 +210,23 @@ func (s *Server) BootRCS(ctx context.Context) string {
 	if s.RCS == nil {
 		return "rcs connections: not used, the environment names the RCS carrier"
 	}
+	// A message a carrier throttled past its caller's wait is retried by the
+	// router and settled like a late SMPP submit: through the receipt log, so
+	// an acceptance survives a restart. Set before the first account loads,
+	// so no send ever sees the router without it.
+	if s.RCS.Late == nil {
+		s.RCS.Late = s.queueLateSubmit
+	}
 	if err := s.ReloadRCSConnections(ctx); err != nil {
 		return fmt.Sprintf("rcs connections at boot: could not be read: %v", err)
 	}
 	carriers := s.RCSOperators()
 	line := fmt.Sprintf("rcs connections at boot: operators=%v", carriers)
+	if unpaced := s.RCS.Unpaced(); len(unpaced) > 0 {
+		// Not fatal: they sent unpaced before max_tps existed. Named because a
+		// carrier that throttles them is then answering with 429s we retry.
+		line += fmt.Sprintf(" — no max_tps set for %v, sending unpaced (operator-admin rcs-connection rate)", unpaced)
+	}
 	if len(carriers) > 0 && s.CarrierWebhookToken == "" {
 		line += " — RCS_WEBHOOK_TOKEN is not set, so no delivery reports will be accepted"
 	}

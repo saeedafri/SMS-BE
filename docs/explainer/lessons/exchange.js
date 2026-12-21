@@ -1,6 +1,8 @@
 /* Chapter 03, lesson 3.5: what goes to the operator, what comes back, what the customer sees.
    Facts from documentation/throughput-study/hundred-crore.md §7, each checked against the code it
-   cites (20 Dec 2026). Screen x grows with gx - gy, screen y with gx + gy.
+   cites (20 Dec 2026). Steps 9-11 updated 21 Dec 2026 for b597a22 from
+   documentation/throughput-study/architecture-and-tests.md (RCS pacing and retries, webhooks on
+   the receipt log, ZSTD storage, refunds once). Screen x grows with gx - gy, screen y with gx + gy.
 
    Seen from above (gx across, gy down), the scene is a square with arms:
      column gx = -1   customer [-1,11] → Relay API [-1,7] → SMS bind [-1,3] → operator SMSC [-1,-1]
@@ -242,18 +244,19 @@ RELAY.lesson({
         { path: ['vendor', 'rcs'], kind: 'ok', n: 1, delay: 1.8, label: 'request id' },
       ],
       pills: [
-        { at: 'rcs', text: 'no binds, no segments', icon: 'cloud' },
+        { at: 'rcs', text: 'lost reply → expired', icon: 'alert', warn: true },
         { at: 'vendor', text: 'INITIATED ≠ delivered', icon: 'hourglass' },
-        { at: 'api', text: '429: refunded, no retry', icon: 'x', warn: true, small: true },
+        { at: 'api', text: '429: paused, retried', icon: 'refresh', small: true },
       ],
       changed: [
         { sign: '+', text: 'One HTTPS request per message, per vendor shape' },
-        { sign: '~', text: 'A request id, or Relay’s own id, is the carrier ref' },
-        { sign: '-', text: 'A 429 is refunded as carrier_throttled' },
+        { sign: '~', text: 'Paced per account; a 429 is retried up to 6 h' },
+        { sign: '-', text: 'Lost reply: no carrier ref, expired at 48 h' },
       ],
-      body: ['RCS has no binds and no segments: each message is one HTTPS request. Airtel gets <code>customerId</code>, <code>subAccountId</code>, <code>agentId</code>, <code>msisdn</code>, <code>templateId</code>, <code>templateVariableData</code> and <code>ttl</code>. Jio gets plain text with Relay’s id as <code>messageId</code>; Vi a template code and parameters; TrustSignal <code>to</code>, <code>template_id</code>, <code>rcs_variables</code> and <code>ttl</code>.',
-        'The answer carries a request id (Airtel <code>messageRequestId</code>, TrustSignal <code>transaction_id</code>), or Relay’s own id serves, as the carrier ref. Airtel’s INITIATED means taken, not delivered. A 429 (too many requests) is refunded as <code>carrier_throttled</code> and not retried.'],
-      refs: ['internal/connector/rcs_airtel.go::AirtelRCS.submitOne', 'internal/connector/rcs_jio.go::JioRCS.submitOne', 'internal/connector/rcs_vi.go::ViRCS.submitOne', 'internal/connector/rcs_trustsignal.go::TrustsignalRCS.submitOne'] },
+      body: ['Each RCS message is one HTTPS request, with no binds or segments. Airtel gets <code>customerId</code>, <code>subAccountId</code>, <code>agentId</code>, <code>msisdn</code>, <code>templateId</code>, <code>templateVariableData</code> and <code>ttl</code>. Jio gets plain text with Relay’s id as <code>messageId</code>; Vi a template code and parameters; TrustSignal <code>to</code>, <code>template_id</code>, <code>rcs_variables</code> and <code>ttl</code>. The answer’s request id, or Relay’s id, is the carrier ref.',
+        'Airtel’s INITIATED means taken, not delivered. A send whose reply is lost stays submitted with its hold, never sent again. Today its webhook cannot settle it (no carrier ref is kept, and submitted → delivered is not a legal move), so the reconciler expires and refunds it after ~48 h, even if it arrived.',
+        'Production uses the router built from <code>rcs_connections</code> rows: several accounts per carrier, each paced to its TPS (unset: Airtel 40, Jio 200) by a per-process limiter. A 429 pauses the account and is retried; refunded only if still throttled after 6 h. With <code>RCS_VENDOR</code> set, one gateway sends unpaced and refunds a 429 at once.'],
+      refs: ['internal/connector/rcs_airtel.go::AirtelRCS.submitOne', 'internal/connector/rcs_jio.go::JioRCS.submitOne', 'internal/connector/rcs_vi.go::ViRCS.submitOne', 'internal/connector/rcs_trustsignal.go::TrustsignalRCS.submitOne', 'internal/connector/rcs_account.go::RCSRouter.sendWithRetry', 'internal/connector/rcs_limiter.go::DefaultRCSRate', 'internal/connector/rcs_send_outcome.go::SubmitTimeout', 'internal/sending/batch.go::refsFor', 'internal/domain/messaging/state.go::legalTransitions', 'internal/platform/config/config.go::Config.RCSCarrierName', 'internal/connector/connector.go::submitEach', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'RCS back: webhooks', short: 'RCS events', tag: 'How it works',
       show: ['cust', 'api', 'rcs', 'vendor', 'settler', 'bind', 'ch'],
@@ -262,18 +265,18 @@ RELAY.lesson({
       flows: [{ path: ['vendor', 'rcs', 'settler'], kind: 'dlr', n: 2, label: 'DELIVERED' }],
       pills: [
         { at: 'vendor', text: 'billing update ignored', icon: 'ban', warn: true },
-        { at: 'settler', text: 'READ sets read_at', icon: 'eye' },
+        { at: 'settler', text: 'on disk, then 200', icon: 'disk' },
         { at: 'ch', text: 'Airtel: no fail event', icon: 'alert', warn: true, small: true },
       ],
       changed: [
-        { sign: '+', text: 'DELIVERED or READ: delivered' },
-        { sign: '+', text: 'FAILED or TTL revoke: undelivered, refunded' },
+        { sign: '+', text: 'Receipt log first, then settled in batches' },
+        { sign: '+', text: 'DELIVERED or READ: delivered; FAILED: refunded' },
         { sign: '-', text: 'BILLING_CATEGORY_UPDATE ignored: expires' },
       ],
-      body: ['Vendors POST events to <code>/v1/carrier-webhooks/rcs/{vendor}/{token}</code>. <code>receiveRCSWebhook</code> checks the token and hands the body to that vendor’s parser. DELIVERED or READ makes the message delivered, and READ also sets <code>read_at</code>. FAILED, and Airtel’s TTL revoke whether it succeeded or failed, make it undelivered and refunded.',
-        'A real gap: for the first two messages of a conversation Airtel sends BILLING_CATEGORY_UPDATE <em>instead of</em> DELIVERED and READ, and Relay ignores it. Those messages are never marked delivered: they expire, are refunded, and the customer sees them as failed.',
+      body: ['Vendors POST events to <code>/v1/carrier-webhooks/rcs/{vendor}/{token}</code>. <code>receiveRCSWebhook</code> checks the token and hands the body to that vendor’s parser. A delivery event is appended to the receipt log on disk and answered 200 once written (503 after 5 s, so the carrier sends it again), then settled in batches like an SMPP receipt.',
+        'DELIVERED or READ makes the message delivered; READ also sets <code>read_at</code>. FAILED, and Airtel’s TTL revoke, make it undelivered and refunded. A real gap: for a conversation’s first two messages Airtel sends BILLING_CATEGORY_UPDATE <em>instead of</em> DELIVERED and READ, and Relay ignores it. Those expire, are refunded, and the customer sees them failed.',
         'Also ignored: Airtel’s SENT and billing fields, Jio’s SEND_MESSAGE_SUCCESS, TrustSignal’s clicks and error text, capability feature lists. Airtel’s document lists no delivery-failure event at all.'],
-      refs: ['internal/api/carrier_webhooks.go::Server.receiveRCSWebhook', 'internal/connector/rcs_webhook.go::ParseAirtelWebhook', 'documentation/throughput-study/hundred-crore.md'] },
+      refs: ['internal/api/carrier_webhooks.go::Server.receiveRCSWebhook', 'internal/api/carrier_webhooks.go::Server.queueRCSDelivery', 'internal/connector/rcs_webhook.go::ParseAirtelWebhook', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'What Relay keeps', short: 'Stored', tag: 'How it works',
       show: ['api', 'bind', 'rcs', 'settler', 'ch', 'pg'],
@@ -284,19 +287,19 @@ RELAY.lesson({
         { path: ['settler', 'pg'], kind: 'money', n: 1, delay: 1.2, label: 'charge or refund' },
       ],
       pills: [
-        { at: 'ch', text: '~239 B a message', icon: 'disk' },
-        { at: 'pg', text: 'charge, then refund', icon: 'wallet' },
+        { at: 'ch', text: '~165 B SMS, ~120 B RCS', icon: 'disk' },
+        { at: 'pg', text: 'refund once a message', icon: 'wallet' },
         { at: 'settler', text: 'OTP text never kept', icon: 'lock', small: true },
       ],
       changed: [
         { sign: '+', text: 'messages: a new row version per change' },
         { sign: '~', text: 'message_events 90 days; rollups kept' },
-        { sign: '~', text: 'Refunds batched per tenant and campaign' },
+        { sign: '~', text: 'Refunds batched; once per message ever' },
       ],
       body: ['ClickHouse <code>messages</code> gets a new row version on every change: status, segments, cost, carrier, route, carrier ref, error code and class, created, sent, delivered and read times, and the receipt that settled it as <code>dlr_*</code> columns. A one-time code’s text is never stored.',
-        '<code>message_events</code> keeps each state change for 90 days; hourly rollups are kept for good; each tenant keeps messages for 30 to 365 days. Postgres <code>wallet_ledger</code> gets a <code>charge</code> row holding the money per message or batch. Refunds are batched: one ledger entry per tenant, currency and campaign.',
-        'It comes to about 239 bytes a message in ClickHouse on realistic traffic: about 239 GB a day at 100 crore.'],
-      refs: ['db/clickhouse/001_messages.sql', 'db/clickhouse/006_message_text_and_dlr.sql', 'db/clickhouse/012_server_log.sql', 'internal/sending/settler.go::Settler', 'documentation/throughput-study/hundred-crore.md'] },
+        '<code>message_events</code> keeps each state change for 90 days; hourly rollups for good; each tenant keeps messages for 30 to 365 days. Postgres <code>wallet_ledger</code> gets a <code>charge</code> row holding the money per message or batch. Refunds are batched, one ledger entry per tenant, currency, campaign and journey, and <code>message_releases</code> keeps each message to one refund.',
+        'With ZSTD on every column it comes to about 165 bytes a message for SMS on realistic traffic, and 115 to 127 for RCS (measured): 120 to 165 GB a day at 100 crore.'],
+      refs: ['db/clickhouse/001_messages.sql', 'db/clickhouse/006_message_text_and_dlr.sql', 'db/clickhouse/012_server_log.sql', 'db/clickhouse/015_zstd_codecs.sql', 'db/migrations/00098_refund_once.sql', 'internal/sending/settler.go::Settler', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'What the customer sees', short: 'Customer', tag: 'How it works',
       show: ['cust', 'api', 'bind', 'rcs', 'settler', 'ch', 'view'],

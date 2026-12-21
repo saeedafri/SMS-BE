@@ -32,6 +32,9 @@ type SettleRequest struct {
 	// finish is called once the request is done with for good — settled,
 	// found to change nothing, or given up on — and never for a retry.
 	finish func()
+	// changed is called once the request has moved its message: its new row
+	// is written. Not for a report that found nothing to change.
+	changed func()
 }
 
 func (r SettleRequest) finished() {
@@ -364,46 +367,35 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 	// 4. Money first, in one transaction, then rows. If the refunds fail
 	// nothing has happened and the whole batch is tried again. Once they have
 	// landed the rows must follow, so their write is retried until it does:
-	// settling stalls while ClickHouse is away rather than leaving refunded
-	// messages that a retry would refund again.
-	type refundKey struct {
-		tenant   uuid.UUID
-		currency string
-		campaign uuid.UUID
-	}
-	refunds := map[refundKey]int64{}
-	counted := map[refundKey]int{}
+	// settling stalls while ClickHouse is away.
+	//
+	// A process that dies between the two leaves refunded messages that still
+	// look unsettled, and the receipt log's replay or the reconciler's next
+	// sweep settles them again. Each release is recorded by message in the
+	// transaction that moves its money, so that second settlement writes the
+	// rows and moves none.
+	var releases []store.HoldRelease
 	write := store.MessageWrite{Records: make([]store.MessageRecord, 0, len(changes)),
 		Events: make([]store.MessageEvent, 0, len(changes)), Rollups: make([]store.RollupRow, 0, len(changes))}
 	for _, a := range changes {
 		if a.change.release > 0 {
-			key := refundKey{tenant: a.identity.TenantID, currency: a.change.record.Currency}
-			if a.change.record.CampaignID != nil {
-				key.campaign = *a.change.record.CampaignID
-			}
-			refunds[key] += a.change.release
-			counted[key]++
+			record := a.change.record
+			releases = append(releases, store.HoldRelease{TenantID: a.identity.TenantID,
+				MessageID: record.ID, Currency: record.Currency, AmountMinor: a.change.release,
+				CampaignID: record.CampaignID, JourneyID: record.JourneyID, JourneyName: record.JourneyName})
 		}
 		part := a.change.write(a.identity)
 		write.Records = append(write.Records, part.Records...)
 		write.Events = append(write.Events, part.Events...)
 		write.Rollups = append(write.Rollups, part.Rollups...)
 	}
-	var entries []store.TenantLedgerEntry
-	for key, amount := range refunds {
-		entry := store.LedgerEntry{Currency: key.currency, Type: "refund", AmountMinor: amount,
-			Description: fmt.Sprintf("Released holds for %d undelivered messages", counted[key])}
-		if key.campaign != uuid.Nil {
-			campaign := key.campaign
-			entry.CampaignID = &campaign
-		}
-		entries = append(entries, store.TenantLedgerEntry{TenantID: key.tenant, Entry: entry})
-	}
 	// Their own deadline: the lookups above must not spend the time the money
 	// and the rows need.
 	writeCtx, cancelWrite := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancelWrite()
-	if err := store.AppendLedgerEntries(writeCtx, service.DB, entries); err != nil {
+	if _, err := store.ReleaseHolds(writeCtx, service.DB, releases,
+		describeRelease("Released hold for an undelivered message",
+			"Released holds for %d undelivered messages")); err != nil {
 		t.fail(ready, fmt.Errorf("sending: release holds: %w", err))
 		return
 	}
@@ -439,6 +431,11 @@ func (t *Settler) settle(ctx context.Context, service *Service, batch []SettleRe
 			}
 			return has
 		})
+	}
+	for _, a := range changes {
+		if changed := ready[a.request].changed; changed != nil {
+			changed()
+		}
 	}
 	t.Settled.Add(int64(len(changes)))
 	for i, request := range ready {

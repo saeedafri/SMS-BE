@@ -42,6 +42,12 @@ var linkPattern = regexp.MustCompile(`(?i)https?://[^\s<>"']+`)
 
 // LinksIn are the links a text carries, trailing punctuation trimmed.
 func LinksIn(text string) []string {
+	// Every link the pattern matches contains "://" literally, and most SMS
+	// carry none: this skips the regexp for them. It ran on every recipient
+	// of every campaign page, 1.7% of API CPU at 21k msg/s (rea-findings.md).
+	if !strings.Contains(text, "://") {
+		return nil
+	}
 	var out []string
 	for _, link := range linkPattern.FindAllString(text, -1) {
 		out = append(out, strings.TrimRight(link, ".,;:!?)]}"))
@@ -54,11 +60,17 @@ func LinksIn(text string) []string {
 // every link; a text with no link needs no list; a public shortener is
 // refused even when listed.
 func UnapprovedLink(text string, approved []string) (host, reason string) {
+	links := LinksIn(text)
+	if len(links) == 0 {
+		return "", ""
+	}
+	// Built only for a text that has a link to judge: parsing every approved
+	// entry as a URL, per recipient, cost more than the check itself.
 	allowed := make(map[string]bool, len(approved))
 	for _, entry := range approved {
 		allowed[LinkHost(entry)] = true
 	}
-	for _, link := range LinksIn(text) {
+	for _, link := range links {
 		host := LinkHost(link)
 		switch {
 		case host == "":

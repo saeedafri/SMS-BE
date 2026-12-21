@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/saeedafri/sms-be/internal/platform/telemetry"
 )
 
 // ServerLog keeps every line the process logs in ClickHouse's server_log for
@@ -278,12 +280,19 @@ func (row *serverLogRow) set(key string, v slog.Value, extra map[string]any) {
 		row.userAgent = text()
 	case "error_code":
 		row.errorCode = text()
-	case "token", "password", "secret", "email_hash", "otp", "authorization":
-		// Kept a year and readable by anyone who can query ClickHouse:
-		// credentials, and hashes of what may be a password typed into the
-		// email box, stay in stdout only.
-		extra[key] = "[redacted]"
 	default:
+		// Kept a year and readable by anyone who can query ClickHouse:
+		// credentials, hashes of what may be a password typed into the email
+		// box, and the no-mail fallback token stdout alone is allowed to carry.
+		if telemetry.IsSecretKey(key) || key == telemetry.MailFallbackTokenKey {
+			extra[key] = telemetry.Redacted
+			return
+		}
+		// Passwords inside URLs and whole email addresses, the same as stdout.
+		if scrubbed, changed := telemetry.Scrub(key, v); changed {
+			extra[key] = scrubbed.String()
+			return
+		}
 		switch v.Kind() {
 		case slog.KindAny:
 			if err, ok := v.Any().(error); ok {

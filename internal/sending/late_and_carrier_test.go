@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/saeedafri/sms-be/internal/connector"
+	"github.com/saeedafri/sms-be/internal/domain/messaging"
+	"github.com/saeedafri/sms-be/internal/sending"
 	"github.com/saeedafri/sms-be/internal/store"
 )
 
@@ -76,5 +78,88 @@ func TestALateSubmitOutcomeIsApplied(t *testing.T) {
 	}
 	if spent := before - f.balance(); spent != 24 {
 		t.Errorf("spent %d, want two accepted holds (24) and the refused one released", spent)
+	}
+}
+
+// A late refusal and the reconciler's expiry of the same message. Each read the
+// message queued — the other's row had not landed — and each refunded it.
+func TestALateRefusalAfterAnExpiryRefundsOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	id, now := uuid.New(), time.Now().UTC().Truncate(time.Millisecond)
+	queued := store.MessageRecord{TenantID: f.identity.TenantID, ID: id, Channel: "SMS", Country: "IN",
+		SenderHeader: "SENDCO", Msisdn: "919876543210", Status: "queued", FraudFlag: "none",
+		Segments: 1, CostMinor: 12, Currency: "INR", CreatedAt: now, UpdatedAt: now, Version: 1}
+	if err := store.InsertMessages(ctx, f.service.ClickHouse, []store.MessageRecord{queued}); err != nil {
+		t.Fatal(err)
+	}
+	before := f.balance()
+
+	settler := f.startSettler()
+	if err := settler.Settle(ctx, sending.SettleRequest{Identity: f.identity, To: messaging.StateExpired,
+		CreatedAt: now, Report: connector.DeliveryReport{MessageID: id.String(),
+			ErrorCode: "EXPIRED", Stat: "EXPIRED"}}); err != nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Fatalf("expiry released %d, want 12", released)
+	}
+
+	// The late outcome read the message before the expiry's row landed.
+	f.resurrect(id, "queued")
+	if err := f.service.ApplyLateSubmit(ctx, connector.LateSubmit{MessageID: id.String(),
+		TenantID: f.identity.TenantID.String(), CreatedAt: now, Accepted: false,
+		ErrorCode: "0x00000045"}); err != nil {
+		t.Fatalf("late submit: %v", err)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Errorf("released %d in all, want 12: the late refusal refunded an expired message again", released)
+	}
+}
+
+// review-sendpath-money finding 6: a batch of late outcomes is one read, one
+// refund transaction and one write, whatever its size. 2,000 outcomes — half
+// accepted, half refused — all land, the refused ones refund once, and a
+// second apply of the same batch (the applier's retry) moves nothing.
+func TestABigLateBatchIsAppliedOnceAsOneUnit(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	const n = 2_000
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	rows := make([]store.MessageRecord, n)
+	lates := make([]connector.LateSubmit, n)
+	for i := range rows {
+		id := uuid.New()
+		rows[i] = store.MessageRecord{TenantID: f.identity.TenantID, ID: id, Channel: "SMS", Country: "IN",
+			SenderHeader: "SENDCO", Msisdn: "919876543210", Status: "submitted", FraudFlag: "none",
+			Segments: 1, CostMinor: 12, Currency: "INR", Carrier: "AIRTEL", CreatedAt: now, UpdatedAt: now, Version: 2}
+		lates[i] = connector.LateSubmit{MessageID: id.String(), TenantID: f.identity.TenantID.String(),
+			CreatedAt: now, Carrier: "AIRTEL", Accepted: i%2 == 0}
+		if i%2 == 0 {
+			lates[i].CarrierRef = "big-" + id.String()
+		} else {
+			lates[i].ErrorCode = "0x00000045"
+		}
+	}
+	if err := store.InsertMessages(ctx, f.service.ClickHouse, rows); err != nil {
+		t.Fatal(err)
+	}
+	before := f.balance()
+	start := time.Now()
+	if err := f.service.ApplyLateSubmits(ctx, lates); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	t.Logf("%d late outcomes applied in %v", n, time.Since(start))
+	if err := f.service.ApplyLateSubmits(ctx, lates); err != nil {
+		t.Fatalf("apply again: %v", err)
+	}
+	if released := f.balance() - before; released != 12*n/2 {
+		t.Errorf("released %d, want %d: each refused message once", released, 12*n/2)
+	}
+	for i, row := range rows {
+		want := map[bool]string{true: "accepted", false: "carrier_rejected"}[i%2 == 0]
+		if got := f.message(row.ID).Status; got != want {
+			t.Fatalf("message %d is %s, want %s", i, got, want)
+		}
 	}
 }

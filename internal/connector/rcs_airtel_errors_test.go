@@ -3,6 +3,7 @@ package connector
 import (
 	"errors"
 	"fmt"
+	"net"
 	"testing"
 )
 
@@ -39,11 +40,18 @@ func TestEveryDocumentedAirtelSendFailureHasItsOwnCode(t *testing.T) {
 		{airtelError{status: 403, message: "You cannot consume this service"}, "carrier_unauthorized"},
 		{airtelError{status: 404, message: "no Route matched with those values"}, "platform_request_invalid"},
 		{airtelError{status: 415, message: "Unsupported Media Type"}, "platform_request_invalid"},
-		{airtelError{status: 499, message: "unreadable body: EOF"}, "carrier_unreachable"},
-		{airtelError{status: 504, message: "The upstream server is timing out"}, "carrier_unreachable"},
+		// 499 and 504: Airtel's upstream was still working on it, so it may yet be accepted.
+		{airtelError{status: 499, message: "unreadable body: EOF"}, SubmitTimeout},
+		{airtelError{status: 504, message: "The upstream server is timing out"}, SubmitTimeout},
+		{airtelError{status: 408, message: "Request timeout"}, "carrier_unreachable"},
 		{airtelError{status: 503, message: "Service unavailable"}, "carrier_unavailable"},
 		{airtelError{status: 400, message: "Bad request"}, "carrier_rejected"},
-		{fmt.Errorf("airtel rcs: %w", errors.New("connection reset")), "carrier_unreachable"},
+		// A reset after the request was written: it may have been accepted.
+		{fmt.Errorf("airtel rcs: %w", errors.New("connection reset")), SubmitTimeout},
+		// Failed before anything left: safe to refuse at once.
+		{fmt.Errorf("airtel rcs: %w", &net.OpError{Op: "dial", Err: errors.New("connection refused")}), "carrier_unreachable"},
+		{fmt.Errorf("airtel rcs: %w", &net.DNSError{Err: "no such host", Name: "iqconversation.airtel.in"}), "carrier_unreachable"},
+		{notSent(errors.New("could not encode")), "carrier_unreachable"},
 		{ErrRCSThrottled, "carrier_throttled"},
 	} {
 		if got := airtelSendErrorCode(tc.err); got != tc.want {

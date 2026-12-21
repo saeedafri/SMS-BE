@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/saeedafri/sms-be/internal/domain/audience"
 )
@@ -27,7 +28,29 @@ import (
 // entirely, which is a different message and is exactly what the operator will
 // drop.
 func MatchesTemplate(templateBody, submitted string) bool {
-	return templatePattern(templateBody).MatchString(submitted)
+	matcher := templatePattern(templateBody)
+	// A campaign page renders the same text for many recipients, and the
+	// gate checks each one: the same (template, text) pair gives the same
+	// answer, so the last one is remembered per template. A personalised
+	// text misses and runs the regexp, as before. MatchString was 1.7% of
+	// API CPU at 21k msg/s (rea-findings.md).
+	if last := matcher.last.Load(); last != nil && last.text == submitted {
+		return last.matches
+	}
+	matches := matcher.re.MatchString(submitted)
+	matcher.last.Store(&templateVerdict{text: submitted, matches: matches})
+	return matches
+}
+
+// templateMatcher is a template's compiled pattern and its latest verdict.
+type templateMatcher struct {
+	re   *regexp.Regexp
+	last atomic.Pointer[templateVerdict]
+}
+
+type templateVerdict struct {
+	text    string
+	matches bool
 }
 
 // dltVariableMax is the most characters DLT takes in one variable value. A
@@ -48,9 +71,9 @@ var templatePatterns sync.Map
 // ({#url#}) rather than {#var#}, and our tracked {{link}} is longer than 30
 // characters. ponytail: a link slot is known by its name ({{link}}, {{url}},
 // {{track_url}}) until templates record each variable's DLT type.
-func templatePattern(body string) *regexp.Regexp {
+func templatePattern(body string) *templateMatcher {
 	if cached, ok := templatePatterns.Load(body); ok {
-		return cached.(*regexp.Regexp)
+		return cached.(*templateMatcher)
 	}
 	var pattern strings.Builder
 	pattern.WriteString(`\A`)
@@ -77,9 +100,9 @@ func templatePattern(body string) *regexp.Regexp {
 		remainder = remainder[open+close+len("}}"):]
 	}
 	pattern.WriteString(`\z`)
-	compiled := regexp.MustCompile(pattern.String())
-	templatePatterns.Store(body, compiled)
-	return compiled
+	compiled := &templateMatcher{re: regexp.MustCompile(pattern.String())}
+	actual, _ := templatePatterns.LoadOrStore(body, compiled)
+	return actual.(*templateMatcher)
 }
 
 func isLinkSlot(name string) bool {

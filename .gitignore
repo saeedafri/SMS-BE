@@ -7,6 +7,8 @@ coverage.out
 
 # local stack (scripts/local-stack.sh)
 /deploy/local/release/
+# the load-test operator's TOTP secret (cmd/loadtest enrols operator MFA)
+/deploy/local/*.totp
 
 # Playwright MCP scratch output
 .playwright-mcp/

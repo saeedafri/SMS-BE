@@ -21,6 +21,7 @@ import (
 	"github.com/saeedafri/sms-be/internal/domain/billing"
 	"github.com/saeedafri/sms-be/internal/domain/compliance"
 	"github.com/saeedafri/sms-be/internal/domain/messaging"
+	"github.com/saeedafri/sms-be/internal/platform/secrets"
 	"github.com/saeedafri/sms-be/internal/store"
 )
 
@@ -35,6 +36,11 @@ type Service struct {
 	DB         *pgxpool.Pool
 	ClickHouse driver.Conn
 	Connector  connector.Connector
+
+	// Secrets seals the unsubscribe tokens marketing email carries, so one
+	// address keeps one link across emails while the table holds only hashes.
+	// Nil mints a fresh token per page; every link still works.
+	Secrets *secrets.Box
 
 	// Carriers routes a channel to its own gateway. Zero value means every
 	// channel goes to Connector, which is how this behaved before RCS had a
@@ -84,6 +90,11 @@ type Service struct {
 	// where it arrives, which is what tests and one-off tools do.
 	Settler *Settler
 
+	// Sweep is the reconciler's place in its catch-up through older messages.
+	// The worker keeps one for the life of the process; nil starts a fresh one
+	// for each run.
+	Sweep *ReconcileSweep
+
 	// Writer gathers ClickHouse message writes into large inserts. Nil writes
 	// each straight through ClickHouse, which is what tests and tools do.
 	Writer *store.MessageWriter
@@ -104,6 +115,11 @@ type Service struct {
 	// Async runs the fallback-after-failure off the delivery report's own path.
 	// Nil runs it inline, which is what tests and the background workers want.
 	Async func(func(context.Context))
+
+	// Idempotency stores the answer of a keyed send on its idempotency key,
+	// from the batch that sends it and from RecoverSends after a crash. Nil
+	// leaves that to the API handler alone, which is what tests and tools do.
+	Idempotency IdempotencyRecorder
 
 	// LinkBaseURL is the public origin a campaign's {{link}} is built on,
 	// LINK_BASE_URL. Empty means no link can be made, and a message that needs
@@ -181,6 +197,21 @@ func (s *Service) gatewayFor(channel, carrier string) (connector.Connector, bool
 	return dedicated, true
 }
 
+// rcsGatewayFor is the RCS gateway that can answer for an agent on a
+// carrier: with several accounts per operator (migration 00105) only an
+// account the agent is launched under can check capability for it.
+func (s *Service) rcsGatewayFor(carrier, agentID string) (connector.Connector, bool) {
+	dedicated, ok := s.Carriers.Dedicated("RCS")
+	if !ok {
+		return nil, false
+	}
+	if router, several := dedicated.(*connector.RCSRouter); several {
+		gateway, found := router.ForAgent(carrier, agentID)
+		return gateway, found
+	}
+	return dedicated, true
+}
+
 // rcsAgentFor is the agent identity one message goes out under.
 //
 // Non-RCS channels have none: no other channel reaches a carrier through an
@@ -246,9 +277,15 @@ type SendRequest struct {
 	// never stored, and the carrier receipt's text field is blanked.
 	OneTimeCode bool
 
-	// TestMode is a send made with a developer test key. On a channel in
-	// sandbox mode it is simulated rather than refused.
+	// TestMode is a send made with a developer test key. It is simulated on
+	// every channel: never handed to a carrier, never billed.
 	TestMode bool
+
+	// Idempotency is the key the API claimed for this send; nil for none. The
+	// batch that sends it stores its answer on the key (Service.Idempotency),
+	// so a send that went out is answered on retry even when the request that
+	// claimed the key is gone.
+	Idempotency *IdempotencyRef
 }
 
 // storedText is the text a message row keeps: nil when there is none to show, and
@@ -284,6 +321,16 @@ func (s *Service) Send(ctx context.Context, identity store.Identity, request Sen
 	// what a deployment gets before Start is called.
 	if s.Coalescer != nil {
 		return s.Coalescer.submit(ctx, identity, request)
+	}
+	// A keyed send runs to its end whatever its caller's deadline, as a
+	// coalesced one does once a batch has taken it. Cut off between the hold
+	// and the carrier's answer, its outcome is unknown: the API must keep the
+	// key claimed, and the retry that later takes the stale claim over sends
+	// it a second time. Bounded like a batch, so the caller still hears back.
+	if request.Idempotency != nil {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), coalesceTimeout)
+		defer cancel()
+		return s.sendOne(detached, identity, request)
 	}
 	return s.sendOne(ctx, identity, request)
 }
@@ -337,10 +384,16 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 		return SendResult{}, err
 	}
 	rate, err := store.CachedPricingRate(ctx, s.DB, s.Hot, identity.TenantID, sender.Country, sender.Channel, "")
+	// Only a corridor with no price is a refusal. A failed read is the send
+	// path failing, and calling it no_rate would send the customer off to
+	// price a corridor that has one.
+	if err != nil && !errors.Is(err, store.ErrNotFound) && disposition != SendRefused {
+		return SendResult{}, err
+	}
 	if err != nil && disposition != SendRefused {
 		return SendResult{Status: "rejected", FailureCode: "no_rate",
 				Currency: refusalCurrency(identity, sender.Country)},
-			fmt.Errorf("sending: no rate for %s/%s", sender.Country, sender.Channel)
+			fmt.Errorf("%w: %s/%s", messaging.ErrNoRate, sender.Country, sender.Channel)
 	}
 	if err != nil {
 		rate = store.PricingRate{Currency: refusalCurrency(identity, sender.Country)}
@@ -462,7 +515,9 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	}
 
 	messageID := uuid.New()
-	now := time.Now().UTC()
+	// To the millisecond ClickHouse keeps, so the pending hold below and the
+	// row name the same created_at: the sweep finds the message by it.
+	now := time.Now().UTC().Truncate(time.Millisecond)
 	sentByKind, sentByID := identity.Sender()
 
 	if gateErr != nil {
@@ -487,17 +542,26 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	// 6. Hold the money. The hold is taken before submission so a carrier can
 	// never receive a message we have not reserved payment for. A simulated
 	// message costs nothing, so it holds nothing: the ledger has no zero row.
+	//
+	// Recorded in pending_holds with the message, and cleared once its queued
+	// row lands. A row write that failed after the hold used to keep the money
+	// for good, because the reconciler finds messages and there was none
+	// (review-sendpath-money, finding 7); the unrecorded-hold sweep now gives
+	// it back.
+	var pendingHoldID uuid.UUID
 	if cost > 0 {
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
+		held, err := store.HoldPage(ctx, s.DB, identity, store.LedgerEntry{
 			Currency: rate.Currency, Type: "charge", AmountMinor: cost,
 			Description: "Message hold " + messageID.String(),
-		}); err != nil {
+		}, store.PendingHold{MessageIDs: []uuid.UUID{messageID}, Costs: []int64{cost}, CreatedAt: now})
+		if err != nil {
 			if errors.Is(err, store.ErrInsufficientFunds) {
 				return SendResult{Status: "rejected", FailureCode: "insufficient_balance"},
 					messaging.ErrInsufficientFunds
 			}
 			return SendResult{}, err
 		}
+		pendingHoldID = held.ID
 	}
 
 	// 7. Pick the path, record as queued, then submit.
@@ -521,6 +585,9 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	}, "", string(messaging.StateQueued), ""); err != nil {
 		return SendResult{}, err
 	}
+	if pendingHoldID != uuid.Nil {
+		s.clearPendingHolds(ctx, []pendingHold{{tenantID: identity.TenantID, id: pendingHoldID}})
+	}
 
 	carrierTemplateID := ""
 	if template.CarrierTemplateID != nil {
@@ -534,6 +601,10 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	}
 	receipts, err := gateway.Submit(ctx, []connector.Submission{{
 		MessageID: messageID.String(), Msisdn: msisdn, Sender: sender.Header,
+		// Echoed on a LateSubmit, so a message the RCS router retried after
+		// this call returned is read back by primary key, as the coalesced
+		// and campaign paths already allow.
+		TenantID: identity.TenantID.String(), CreatedAt: now,
 		Body:    sentText,
 		Channel: sender.Channel, Country: sender.Country,
 		Carrier: carrier, DLTEntityID: entityID, DLTTemplateID: dltTemplateID,
@@ -561,7 +632,8 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 	// A refusal or a carrier rejection releases the hold immediately: nothing
 	// was delivered, so nothing is owed.
 	if outcome.release {
-		if err := s.release(ctx, identity, rate.Currency, cost, messageID); err != nil {
+		if err := s.release(ctx, store.HoldRelease{TenantID: identity.TenantID, MessageID: messageID,
+			Currency: rate.Currency, AmountMinor: cost, CampaignID: request.CampaignID}); err != nil {
 			return SendResult{}, err
 		}
 	}
@@ -639,6 +711,9 @@ func outcomeOf(receipt connector.Receipt, found bool) receiptOutcome {
 	if code, ours := ourRefusals[receipt.ErrorCode]; ours {
 		return receiptOutcome{state: messaging.StateRejected, code: code, release: true}
 	}
+	// An RCS carrier_throttled reaching here is final: the RCS router retried
+	// it (connector/rcs_account.go) until its validity closed, or handed it to
+	// its retry queue and returned no receipt, which is the pending case above.
 	code := receipt.ErrorCode
 	if code == "" {
 		code = "SUBMIT_FAILED"
@@ -684,36 +759,50 @@ func (s *Service) ApplyDeliveryReport(ctx context.Context, identity store.Identi
 func (s *Service) settle(ctx context.Context, identity store.Identity,
 	report connector.DeliveryReport, to messaging.State) error {
 
+	if s.Settler != nil {
+		if _, err := uuid.Parse(report.MessageID); err != nil {
+			return fmt.Errorf("sending: bad message id in report: %w", err)
+		}
+		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
+	}
+	_, err := s.settleDirect(ctx, identity, report, to)
+	return err
+}
+
+// settleDirect settles one report without a Settler. changed reports whether
+// the message moved.
+func (s *Service) settleDirect(ctx context.Context, identity store.Identity,
+	report connector.DeliveryReport, to messaging.State) (changed bool, err error) {
+
 	messageID, err := uuid.Parse(report.MessageID)
 	if err != nil {
-		return fmt.Errorf("sending: bad message id in report: %w", err)
-	}
-	if s.Settler != nil {
-		return s.Settler.Settle(ctx, SettleRequest{Identity: identity, Report: report, To: to})
+		return false, fmt.Errorf("sending: bad message id in report: %w", err)
 	}
 	current, err := store.LoadMessageState(ctx, s.ClickHouse, identity.TenantID, messageID)
 	if errors.Is(err, store.ErrNotFound) {
 		// A report for a message we never sent is dropped rather than trusted.
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	change, ok := settlementFor(current, report, to)
 	if !ok {
-		return nil
+		return false, nil
 	}
 	if change.release > 0 {
-		if err := s.release(ctx, identity, current.Currency, change.release, messageID); err != nil {
-			return err
+		release := recordRelease(current, change.release)
+		release.TenantID, release.MessageID = identity.TenantID, messageID
+		if err := s.release(ctx, release); err != nil {
+			return false, err
 		}
 	}
 	if err := store.WriteMessages(ctx, s.Writer, s.ClickHouse, change.write(identity)); err != nil {
-		return err
+		return false, err
 	}
 	s.afterSettlement(ctx, identity, change, nil)
 	s.campaignProgressed(ctx, identity, change.record.CampaignID)
-	return nil
+	return true, nil
 }
 
 // settlement is what one report does to one message: the row that replaces
@@ -908,33 +997,60 @@ func applyReceipt(record *store.MessageRecord, report connector.DeliveryReport) 
 		if record.OTP {
 			raw = connector.BlankReceiptText(raw)
 		}
+		// Stored empty when the row's own fields rebuild it exactly, which a
+		// standard receipt always does; kept verbatim otherwise. NULL still
+		// means "no raw receipt" (a webhook channel). Readers go through
+		// connector.ExpandReceipt.
+		var ref, text string
+		if record.CarrierRef != nil {
+			ref = *record.CarrierRef
+		}
+		if record.RenderedText != nil {
+			text = *record.RenderedText
+		}
+		raw = connector.CompactReceipt(raw, ref, stat, receiptErr, report.SubmittedAt, report.DoneAt, text)
 		record.DLRRaw = &raw
 	}
 }
 
-// release returns held money to the wallet.
-func (s *Service) release(ctx context.Context, identity store.Identity,
-	currency string, amount int64, messageID uuid.UUID) error {
-
-	if amount <= 0 {
+// release returns held money to the wallet, once per message whatever path
+// asks: a second release of the same message moves nothing. A deleted tenant
+// has no wallet left to credit, and is skipped rather than failed — its
+// messages outlive it in ClickHouse, and failing here would fail them on every
+// sweep, forever.
+//
+// The release names the message's campaign or journey, so a spend view that
+// nets charges against refunds by campaign_id does not overstate a campaign
+// by every refund made here (review-sendpath-money finding 13).
+func (s *Service) release(ctx context.Context, release store.HoldRelease) error {
+	if release.AmountMinor <= 0 {
 		return nil
 	}
-	_, err := store.AppendLedgerEntry(ctx, s.DB, identity, store.LedgerEntry{
-		Currency: currency, Type: "refund", AmountMinor: amount,
-		Description: "Released hold for undelivered message " + messageID.String(),
-	})
-	// A deleted tenant has no wallet left to credit. Its messages outlive it in
-	// ClickHouse, and failing here would fail them on every sweep, forever.
-	if store.TenantGone(err) {
-		return nil
-	}
+	_, err := store.ReleaseHolds(ctx, s.DB, []store.HoldRelease{release},
+		func(int) string { return "Released hold for undelivered message " + release.MessageID.String() })
 	return err
+}
+
+// recordRelease is the release of amount held for record's message.
+func recordRelease(record store.MessageRecord, amount int64) store.HoldRelease {
+	return store.HoldRelease{TenantID: record.TenantID, MessageID: record.ID,
+		Currency: record.Currency, AmountMinor: amount, CampaignID: record.CampaignID,
+		JourneyID: record.JourneyID, JourneyName: record.JourneyName}
 }
 
 // record writes the message row, its transition event, and the rollup in one
 // place, so the three can never disagree about what happened.
 func (s *Service) record(ctx context.Context, identity store.Identity,
 	record store.MessageRecord, from, to, errorCode string) error {
+
+	return store.WriteMessages(ctx, s.Writer, s.ClickHouse,
+		messageWrite(identity, record, from, to, errorCode))
+}
+
+// messageWrite is one message's row, its transition event and its rollup, as
+// record writes them.
+func messageWrite(identity store.Identity, record store.MessageRecord,
+	from, to, errorCode string) store.MessageWrite {
 
 	record.TenantID = identity.TenantID
 	if record.FraudFlag == "" {
@@ -946,7 +1062,7 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 	}
 	// Rollups are permanent while raw rows age out, so they are written on the
 	// same path rather than derived later from data that may be gone.
-	return store.WriteMessages(ctx, s.Writer, s.ClickHouse, store.MessageWrite{
+	return store.MessageWrite{
 		Records: []store.MessageRecord{record},
 		Refs:    refsFor([]store.MessageRecord{record}),
 		Events: []store.MessageEvent{{
@@ -959,7 +1075,17 @@ func (s *Service) record(ctx context.Context, identity store.Identity,
 			MessageCount: 1, SegmentCount: uint64(record.Segments),
 			CostMinor: record.CostMinor, Currency: record.Currency,
 		}},
-	})
+	}
+}
+
+// appendWrite adds b's rows to a's, so many messages go to the writer as one
+// request.
+func appendWrite(a, b store.MessageWrite) store.MessageWrite {
+	a.Records = append(a.Records, b.Records...)
+	a.Events = append(a.Events, b.Events...)
+	a.Rollups = append(a.Rollups, b.Rollups...)
+	a.Refs = append(a.Refs, b.Refs...)
+	return a
 }
 
 // carrierTemplateStatusFor returns the carrier's verdict on a template, and

@@ -237,6 +237,15 @@ func (s *Service) LaunchCampaign(ctx context.Context, identity store.Identity,
 	if err != nil {
 		return 0, 0, err
 	}
+	// Resumed after the process running it died. The page it died on may have
+	// taken its hold and never written its rows; that page is read again below
+	// and held for again, so its first hold comes back first — before the
+	// balance is read, or a tight wallet would refuse recipients it can afford.
+	if campaign.Status == "sending" {
+		if err := s.releaseCampaignHolds(ctx, identity, campaign.ID); err != nil {
+			return 0, 0, err
+		}
+	}
 	balances, err := store.ListWalletBalances(ctx, s.DB, identity)
 	if err != nil {
 		return 0, 0, err

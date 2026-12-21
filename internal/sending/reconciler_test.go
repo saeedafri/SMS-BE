@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/saeedafri/sms-be/internal/sending"
 	"github.com/saeedafri/sms-be/internal/store"
 )
 
@@ -150,5 +153,46 @@ func TestReconcilerIgnoresSettledMessages(t *testing.T) {
 	}
 	if after := f.balance(); after != before-12 {
 		t.Fatalf("balance = %d, want %d — a delivered message must stay charged", after, before-12)
+	}
+}
+
+// The reconciler's band. It read only messages created in the six hours before
+// its cutoff, so a message it missed there — the reconciler was down for longer,
+// or a run's limit was full — stayed held for ever. Its catch-up walks the rest
+// of the table, a band at a time.
+func TestAStaleMessageOlderThanTheBandIsStillExpired(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	// Accepted three days ago and never reported on: older than the validity
+	// window and its six-hour band both.
+	at := time.Now().UTC().Add(-sending.DefaultValidityWindow - sending.ReconcileLookback - 18*time.Hour).
+		Truncate(time.Millisecond)
+	id := uuid.New()
+	ref := "band-" + id.String()
+	if err := store.InsertMessages(ctx, f.service.ClickHouse, []store.MessageRecord{{
+		TenantID: f.identity.TenantID, ID: id, Channel: "SMS", Country: "IN", SenderHeader: "SENDCO",
+		Msisdn: "919876543210", Status: "accepted", FraudFlag: "none", Segments: 1, CostMinor: 12,
+		Currency: "INR", CarrierRef: &ref, CreatedAt: at, UpdatedAt: at, Version: 2,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	before := f.balance()
+
+	// One reconciler, run as the worker runs it: every fifteen minutes, the
+	// same sweep carried from run to run.
+	sweep := &sending.ReconcileSweep{}
+	for run := 0; run < 4 && f.message(id).Status == "accepted"; run++ {
+		reconciler := *f.service
+		reconciler.Sweep = sweep
+		if _, err := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, 50_000); err != nil &&
+			strings.Contains(err.Error(), f.identity.TenantID.String()) {
+			t.Fatalf("reconcile: %v", err)
+		}
+	}
+	if got := f.message(id).Status; got != "expired" {
+		t.Errorf("a message older than the band is %s, want expired", got)
+	}
+	if released := f.balance() - before; released != 12 {
+		t.Errorf("released %d, want its hold of 12", released)
 	}
 }

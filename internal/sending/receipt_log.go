@@ -34,6 +34,9 @@ type ReceiptLog struct {
 	settler *Settler
 	logger  *slog.Logger
 	in      chan loggedReceipt
+	// late receives the late submit outcomes logged here, with the function
+	// that marks one done. Nil drops them as soon as they are on disk.
+	late func(connector.LateSubmit, func())
 
 	mu       sync.Mutex
 	segments map[uint64]*receiptSegment
@@ -44,7 +47,13 @@ type ReceiptLog struct {
 type loggedReceipt struct {
 	Carrier string                   `json:"c"`
 	Report  connector.DeliveryReport `json:"r"`
-	ack     func()
+	// Late, when set, makes the entry a late submit outcome rather than a
+	// receipt. It shares the log so a late acceptance survives a crash or a
+	// deploy the same way a receipt does: in memory only, a lost acceptance
+	// left a message the handset received to be expired and refunded 48 h
+	// later (review-sendpath-money finding 2).
+	Late *connector.LateSubmit `json:"l,omitempty"`
+	ack  func()
 }
 
 type receiptSegment struct {
@@ -70,10 +79,20 @@ const (
 // OpenReceiptLog opens the log in dir and hands every receipt a previous
 // process left unsettled to settler.
 func OpenReceiptLog(dir string, settler *Settler, logger *slog.Logger) (*ReceiptLog, int, error) {
+	return OpenReceiptLogWithLate(dir, settler, nil, logger)
+}
+
+// OpenReceiptLogWithLate is OpenReceiptLog that also keeps late submit
+// outcomes (AppendLate) until late calls the function it is handed for each:
+// once the outcome is applied. Outcomes a previous process left unapplied are
+// handed to late again, from a goroutine, so a boot never waits on them.
+func OpenReceiptLogWithLate(dir string, settler *Settler, late func(connector.LateSubmit, func()),
+	logger *slog.Logger) (*ReceiptLog, int, error) {
+
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, 0, fmt.Errorf("receipt log: %w", err)
 	}
-	l := &ReceiptLog{dir: dir, settler: settler, logger: logger,
+	l := &ReceiptLog{dir: dir, settler: settler, logger: logger, late: late,
 		in: make(chan loggedReceipt, 20_000), segments: map[uint64]*receiptSegment{}}
 	replayed, err := l.replay()
 	if err != nil {
@@ -87,6 +106,12 @@ func OpenReceiptLog(dir string, settler *Settler, logger *slog.Logger) (*Receipt
 // than dropping anything.
 func (l *ReceiptLog) Append(carrier string, report connector.DeliveryReport, ack func()) {
 	l.in <- loggedReceipt{Carrier: strings.ToUpper(carrier), Report: report, ack: ack}
+}
+
+// AppendLate logs a late submit outcome and hands it to the late handler once
+// it is on disk. Like Append, it blocks only when the log is far behind.
+func (l *ReceiptLog) AppendLate(late connector.LateSubmit) {
+	l.in <- loggedReceipt{Carrier: strings.ToUpper(late.Carrier), Late: &late}
 }
 
 // Run writes receipts as they arrive until ctx ends, then writes what is still
@@ -152,6 +177,13 @@ func (l *ReceiptLog) commit(group []loggedReceipt) {
 			l.logger.Error("receipts not logged; not answered, the operator will send them again",
 				"count", len(group), "error", err)
 		}
+		// A late outcome has no sender to send it again: applied from memory
+		// rather than lost.
+		for _, receipt := range group {
+			if receipt.Late != nil && l.late != nil {
+				l.late(*receipt.Late, func() {})
+			}
+		}
 		return
 	}
 	l.mu.Lock()
@@ -162,8 +194,22 @@ func (l *ReceiptLog) commit(group []loggedReceipt) {
 		if receipt.ack != nil {
 			receipt.ack()
 		}
-		l.settler.receipt(receipt.Carrier, receipt.Report, l.settledIn(segment.id))
+		l.hand(receipt, l.settledIn(segment.id))
 	}
+}
+
+// hand passes one logged entry on: a receipt to the settler, a late outcome to
+// the late handler. done marks it finished in its segment.
+func (l *ReceiptLog) hand(receipt loggedReceipt, done func()) {
+	if receipt.Late == nil {
+		l.settler.receipt(receipt.Carrier, receipt.Report, done)
+		return
+	}
+	if l.late == nil {
+		done()
+		return
+	}
+	l.late(*receipt.Late, done)
 }
 
 func (l *ReceiptLog) segmentFor(adding int) (*receiptSegment, error) {
@@ -238,6 +284,25 @@ func (l *ReceiptLog) replay() (int, error) {
 	}
 	sort.Strings(paths)
 	replayed := 0
+	type replayedLate struct {
+		receipt loggedReceipt
+		done    func()
+	}
+	var lates []replayedLate
+	// Handed on only once every segment is registered, so marking one done
+	// never races the map being filled. From a goroutine: the late queue may
+	// be full and applying needs ClickHouse, and a boot must not wait on
+	// either.
+	defer func() {
+		if len(lates) == 0 {
+			return
+		}
+		go func() {
+			for _, late := range lates {
+				l.hand(late.receipt, late.done)
+			}
+		}()
+	}()
 	for _, path := range paths {
 		id, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "receipts-"), ".log"), 10, 64)
 		if err != nil {
@@ -261,12 +326,22 @@ func (l *ReceiptLog) replay() (int, error) {
 		}
 		_ = file.Close()
 		segment := &receiptSegment{id: id, path: path, sealed: true, pending: len(receipts)}
+		// Locked: the settler is already running, and a receipt handed to it
+		// from an earlier segment may be marked done while this one is added.
+		l.mu.Lock()
 		l.segments[id] = segment
 		if len(receipts) == 0 {
 			l.removeIfSettledLocked(segment)
+		}
+		l.mu.Unlock()
+		if len(receipts) == 0 {
 			continue
 		}
 		for _, receipt := range receipts {
+			if receipt.Late != nil {
+				lates = append(lates, replayedLate{receipt, l.settledIn(id)})
+				continue
+			}
 			l.settler.receipt(receipt.Carrier, receipt.Report, l.settledIn(id))
 		}
 		replayed += len(receipts)

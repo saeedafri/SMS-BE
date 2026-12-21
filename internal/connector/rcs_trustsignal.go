@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // TrustsignalRCS is Trustsignal's RCS API, which Sigmo (sigmo.ai) resells
@@ -69,6 +70,9 @@ func (t *TrustsignalRCS) Reachable(context.Context, string, []string) ([]string,
 // trustsignalReply is the envelope every call answers with. A refusal can come
 // back as 200 with success false, so the status line alone proves nothing.
 type trustsignalReply struct {
+	// retryAfter is a 429's Retry-After header, not part of the body.
+	retryAfter time.Duration
+
 	Success bool   `json:"success"`
 	Message string `json:"message"`
 	Errors  []struct {
@@ -132,7 +136,7 @@ func (t *TrustsignalRCS) call(ctx context.Context, method, path string, query ur
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return trustsignalReply{}, 0, err
+			return trustsignalReply{}, 0, notSent(err)
 		}
 		reader = bytes.NewReader(encoded)
 	} else {
@@ -141,7 +145,7 @@ func (t *TrustsignalRCS) call(ctx context.Context, method, path string, query ur
 	request, err := http.NewRequestWithContext(ctx, method,
 		strings.TrimRight(t.BaseURL, "/")+path+"?"+query.Encode(), reader)
 	if err != nil {
-		return trustsignalReply{}, 0, errors.New("trustsignal rcs: could not build the request")
+		return trustsignalReply{}, 0, notSent(errors.New("trustsignal rcs: could not build the request"))
 	}
 	request.Header.Set("Content-Type", "application/json")
 	response, err := t.client().Do(request)
@@ -156,6 +160,9 @@ func (t *TrustsignalRCS) call(ctx context.Context, method, path string, query ur
 	var reply trustsignalReply
 	// An unreadable body is still an answer; the status line says which.
 	_ = json.NewDecoder(response.Body).Decode(&reply)
+	if response.StatusCode == http.StatusTooManyRequests {
+		reply.retryAfter = retryAfter(response.Header, time.Now())
+	}
 	return reply, response.StatusCode, nil
 }
 
@@ -197,9 +204,9 @@ func (t *TrustsignalRCS) submitOne(ctx context.Context, submission Submission) R
 	reply, status, err := t.call(ctx, http.MethodPost, "/api/v1/rcs/with_fallback", nil, payload)
 	switch {
 	case err != nil:
-		return refused("carrier_unreachable")
+		return refused(rcsSendFailure(err))
 	case status == http.StatusTooManyRequests:
-		return refused("carrier_throttled")
+		return throttledReceipt(submission.MessageID, reply.retryAfter)
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return refused("carrier_unauthorized")
 	case status >= 500:

@@ -355,7 +355,7 @@ RELAY.lesson({
     { title: 'One writer for the whole process', short: 'MessageWriter', tag: 'How it works',
       show: ['send', 'writer', 'messages', 'v1', 'v2', 'v3', 'settler', 'events', 'refs'],
       focus: ['send', 'settler', 'writer', 'messages', 'events', 'refs'], hot: ['writer'],
-      stats: { flush: '100 ms or 50,000 rows' },
+      stats: { flush: 'group commit' },
       flows: [
         { path: ['send', 'writer'], kind: 'msg', n: 4 },
         { path: ['settler', 'writer'], kind: 'dlr', n: 3 },
@@ -364,7 +364,7 @@ RELAY.lesson({
         { path: ['writer', 'refs'], kind: 'ok', n: 1, delay: 0.6 },
       ],
       pills: [
-        { at: 'writer', text: '100 ms or 50,000 rows', icon: 'clock' },
+        { at: 'writer', text: 'flush at once, ≤ 50,000', icon: 'clock' },
         { at: 'refs', text: 'refs after their rows', icon: 'check', tone: 'green' },
         { at: 'send', text: 'was 6,568 parts', icon: 'alert', warn: true },
       ],
@@ -373,7 +373,7 @@ RELAY.lesson({
         { sign: '~', text: 'Write returns once rows are durable' },
         { sign: '-', text: 'No per-page inserts' },
       ],
-      body: ['Every send, campaign page and receipt hands its rows to <code>store.MessageWriter</code>, which flushes every 100 ms or once 50,000 rows wait. Each page used to insert its own rows: one measured run made 6,568 parts for 30,000 rows, and merging them cost more CPU than sending.',
+      body: ['Every send, campaign page and receipt hands its rows to <code>store.MessageWriter</code>, which flushes as soon as rows are waiting; whatever arrives during a flush goes in the next one, up to 50,000 rows. Each page used to insert its own rows: one measured run made 6,568 parts for 30,000 rows, and merging them cost more CPU than sending.',
         '<code>Write</code> returns only once the rows are durable, and refs are written after the rows they point at, so a receipt that finds a ref always finds its row.'],
       refs: ['internal/store/message_writer.go::MessageWriter', 'internal/store/message_writer.go::NewMessageWriter', 'internal/api/campaigns.go::Server.StartSettlement'] },
 

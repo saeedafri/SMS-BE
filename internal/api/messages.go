@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/go-chi/chi/v5/middleware"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -216,24 +219,52 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 	//
 	// A client whose OTP submit times out will retry, and without this the
 	// retry is a second message and a second charge with nothing tying the two
-	// together. Checked before anything else observable happens, so a replay
-	// costs one lookup and touches neither the wallet nor the carrier.
+	// together. Claimed before anything else observable happens, so a replay
+	// costs one round trip and touches neither the wallet nor the carrier.
+	//
+	// CLAIMED, not looked up. This used to read the key here and save the
+	// response at the end, with the send in between, and both ends leaked: two
+	// requests with one key in flight together both missed the read, and a
+	// request whose caller hung up returned before the save while the coalescer
+	// finished its send. Either way the retry sent and charged again.
 	idempotencyKey := ""
 	if request.Params.IdempotencyKey != nil {
 		idempotencyKey = strings.TrimSpace(*request.Params.IdempotencyKey)
 	}
+	keepClaim := func() {}
 	if idempotencyKey != "" {
-		stored, found, err := store.FindIdempotentResponse(ctx, s.DB, identity,
-			"messages.send", idempotencyKey)
-		if err != nil {
-			return nil, err
+		answer, err := s.claimSendKey(ctx, identity, idempotencyKey, sendRequestHash(request.Body))
+		if err != nil || answer != nil {
+			return answer, err
 		}
-		if found {
-			var replay gen.SendMessageResult
-			if err := json.Unmarshal(stored, &replay); err == nil {
-				return gen.SendMessage202JSONResponse(replay), nil
+		// From here the request owns the key, and it must leave an outcome on
+		// it or give it back — whether or not its caller is still listening.
+		// Detached from the caller's context so a client timeout cannot stop
+		// it between the send and the save: a send whose outcome is never
+		// stored is exactly the one its retry sends again.
+		ctx = context.WithoutCancel(ctx)
+		// Counted, so a graceful shutdown waits for it to store its outcome
+		// before the coalescer, the journal and the pool go away. A deploy
+		// used to return from main with keyed handlers between "answered" and
+		// "stored", leaving claims without outcomes that the client's retry
+		// took over five minutes later and sent again (review 2026-12-20,
+		// finding 4).
+		s.keyedSends.Add(1)
+		defer s.keyedSends.Add(-1)
+		outcomeStored := false
+		defer func() {
+			if outcomeStored {
+				return
 			}
-		}
+			if err := store.ReleaseIdempotencyKey(ctx, s.DB, identity,
+				sendKeyScope(ctx), idempotencyKey); err != nil {
+				s.Logger.Warn("idempotency key not released", "request_id",
+					middleware.GetReqID(ctx), "tenant_id", identity.TenantID.String(), "error", err)
+			}
+		}()
+		// Set on the way out once the outcome is stored, or once the send's
+		// outcome is unknown and the claim must stand until it goes stale.
+		keepClaim = func() { outcomeStored = true }
 	}
 
 	to := strings.TrimSpace(request.Body.To)
@@ -304,15 +335,43 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 		variables = *request.Body.Variables
 	}
 
-	result, err := service.Send(ctx, identity, sending.SendRequest{
+	sendCtx := ctx
+	var keyRef *sending.IdempotencyRef
+	if idempotencyKey != "" {
+		// Bounded, because nobody is waiting on it any more if the caller
+		// left. Past this a send still queued is withdrawn and never goes out;
+		// one a batch has taken is waited for, because it may already be on
+		// the wire (sending.ErrSendAbandoned, review 2026-12-20 finding 1).
+		var cancel context.CancelFunc
+		sendCtx, cancel = context.WithTimeout(ctx, s.keyedSendWait())
+		defer cancel()
+		// The batch stores the answer on the key too, so a send that went out
+		// is answered on retry even if this request never gets to.
+		keyRef = &sending.IdempotencyRef{Scope: sendKeyScope(ctx), Key: idempotencyKey}
+	}
+	result, err := service.Send(sendCtx, identity, sending.SendRequest{
 		SenderID: request.Body.SenderId, TemplateID: request.Body.TemplateId,
 		Msisdn: to, Body: body, Variables: variables,
-		TestMode: keyEnvironment(ctx) == "test",
+		TestMode:    keyEnvironment(ctx) == "test",
+		Idempotency: keyRef,
 	})
 	// Send returns a populated result AND the gate's error when it declines,
 	// because a refused send is still a recorded message with a reason. Only a
 	// failure of the send path itself is a 500 — a refusal is an answer.
 	if err != nil && !messaging.IsRefusal(err) {
+		// Withdrawn while queued: nothing was held or sent, so the key is
+		// given back (on the way out) and the retry is a real attempt.
+		if errors.Is(err, sending.ErrSendAbandoned) {
+			return gen.SendMessage429JSONResponse(errorBody("rate_limited",
+				"Sending is backed up and this message was not sent. "+
+					"Retry in a moment; the same Idempotency-Key is safe to reuse.")), nil
+		}
+		// Taken by a batch with no outcome back: it may have gone out, so the
+		// key stays claimed. A retry waits, and the batch stores the outcome
+		// on the key once it has one. Any other failure gives the key back.
+		if idempotencyKey != "" && (errors.Is(err, sending.ErrOutcomeUnknown) || sendCtx.Err() != nil) {
+			keepClaim()
+		}
 		return nil, err
 	}
 
@@ -331,6 +390,67 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 	// well-formed and the outcome is in the body — a caller integrating against
 	// this needs the message id and the reason far more than it needs a status
 	// code that collapses "we refused it" and "you sent us nonsense" into one.
+	out := sendResultBody(result)
+	// The outcome goes on the claim, for every later request with the key.
+	// Not stored, the claim is released on the way out and a retry sends.
+	if idempotencyKey != "" {
+		encoded, err := json.Marshal(out)
+		if err != nil {
+			return nil, err
+		}
+		if err := store.CompleteIdempotencyKey(ctx, s.DB, identity,
+			sendKeyScope(ctx), idempotencyKey, encoded); err != nil {
+			return nil, err
+		}
+		keepClaim()
+	}
+	return gen.SendMessage202JSONResponse(out), nil
+}
+
+// WaitKeyedSends waits up to timeout for the keyed sends in flight to store
+// their outcomes, and returns how many were still running when it gave up.
+// Called at shutdown after the coalescer has answered everything it held.
+func (s *Server) WaitKeyedSends(timeout time.Duration) int64 {
+	deadline := time.Now().Add(timeout)
+	for {
+		running := s.keyedSends.Load()
+		if running <= 0 || !time.Now().Before(deadline) {
+			return max(running, 0)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// keyedSendWait is KeyedSendWait or its default.
+func (s *Server) keyedSendWait() time.Duration {
+	if s.KeyedSendWait > 0 {
+		return s.KeyedSendWait
+	}
+	return idempotentSendWait
+}
+
+// sendKeyScope is the idempotency scope of POST /v1/messages in the caller's
+// environment: a test key's keys live apart from live ones.
+//
+// They shared one scope, and since test-key sends are simulated, a customer
+// who integrated with sk_test_ and kept deriving keys from order ids after
+// switching to sk_live_ had its first live sends answered with the simulated
+// replay: "accepted", cost 0, and no SMS sent (review 2026-12-20, finding 3).
+// Live keeps the old scope so claims made before this deploy still guard the
+// retries in flight across it. A dashboard session counts as live.
+func sendKeyScope(ctx context.Context) string {
+	if keyEnvironment(ctx) == "test" {
+		return sendKeyScopeLive + ":test"
+	}
+	return sendKeyScopeLive
+}
+
+const sendKeyScopeLive = "messages.send"
+
+// sendResultBody is the 202 body for a send's result: what the handler
+// returns and what is stored on the idempotency key, by the handler or by
+// the batch (CompleteKeyedSends), so a replay is byte-for-byte the answer.
+func sendResultBody(result sending.SendResult) gen.SendMessageResult {
 	out := gen.SendMessageResult{
 		Status:    gen.SendMessageResultStatus(result.Status),
 		Segments:  result.Segments,
@@ -345,18 +465,105 @@ func (s *Server) SendMessage(ctx context.Context, request gen.SendMessageRequest
 		code := result.FailureCode
 		out.ErrorCode = &code
 	}
-	// Stored only once the send has an outcome, so a crash mid-send leaves the
-	// key unclaimed and the client's retry is a real attempt rather than a
-	// replay of something that never happened.
-	if idempotencyKey != "" {
-		if encoded, err := json.Marshal(out); err == nil {
-			if err := store.SaveIdempotentResponse(ctx, s.DB, identity,
-				"messages.send", idempotencyKey, encoded); err != nil {
-				return nil, err
+	return out
+}
+
+// CompleteKeyedSends stores keyed sends' answers on their keys, for the send
+// batch and RecoverSends (sending.IdempotencyRecorder).
+func (s *Server) CompleteKeyedSends(ctx context.Context, tenant uuid.UUID,
+	outcomes []sending.KeyedOutcome) error {
+
+	stored := make([]store.IdempotencyOutcome, 0, len(outcomes))
+	for _, outcome := range outcomes {
+		encoded, err := json.Marshal(sendResultBody(outcome.Result))
+		if err != nil {
+			return err
+		}
+		stored = append(stored, store.IdempotencyOutcome{Scope: outcome.Scope,
+			Key: outcome.Key, Response: encoded})
+	}
+	return store.CompleteIdempotencyKeys(ctx, s.DB, store.Identity{TenantID: tenant}, stored)
+}
+
+// ReleaseKeyedSends gives back the claims of keyed sends that never happened
+// (sending.IdempotencyRecorder).
+func (s *Server) ReleaseKeyedSends(ctx context.Context, tenant uuid.UUID,
+	refs []sending.IdempotencyRef) error {
+
+	scopes, keys := make([]string, len(refs)), make([]string, len(refs))
+	for i, ref := range refs {
+		scopes[i], keys[i] = ref.Scope, ref.Key
+	}
+	return store.ReleaseIdempotencyKeys(ctx, s.DB, store.Identity{TenantID: tenant}, scopes, keys)
+}
+
+const (
+	// idempotentSendWait bounds a send that holds an idempotency key. Past a
+	// coalescer batch's own timeout, so a batch that has started finishes
+	// inside it.
+	idempotentSendWait = 2 * sending.CoalesceTimeout
+	// idempotencyStaleAfter is when a claim with no outcome is taken over: a
+	// process that died mid-send. Well past idempotentSendWait, so a live
+	// claim is never taken from the request still doing its send.
+	idempotencyStaleAfter = 5 * time.Minute
+	// idempotencyPoll is how often a duplicate checks the first request's
+	// claim for an outcome.
+	idempotencyPoll = 50 * time.Millisecond
+)
+
+// sendRequestHash binds an idempotency key to the body it was first sent with.
+// The generated body is a struct, and a map inside it marshals with sorted
+// keys, so the same request always hashes the same.
+func sendRequestHash(body *gen.SendMessageJSONRequestBody) string {
+	encoded, _ := json.Marshal(body)
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
+// claimSendKey claims an idempotency key for one send. A nil answer and nil
+// error means this request owns the key and sends; anything else is the
+// answer to give the caller now.
+//
+// A key another request is still sending under is waited on, not refused: a
+// client that retried because its first attempt timed out is owed the first
+// attempt's outcome, and it usually arrives within the batch. If the owner
+// fails and gives the key back, the next claim here takes it and this request
+// is the real attempt.
+func (s *Server) claimSendKey(ctx context.Context, identity store.Identity,
+	key, hash string) (gen.SendMessageResponseObject, error) {
+
+	deadline := time.Now().Add(idempotentSendWait)
+	for {
+		claim, stored, err := store.ClaimIdempotencyKey(ctx, s.DB, identity,
+			sendKeyScope(ctx), key, hash, idempotencyStaleAfter)
+		if err != nil {
+			return nil, err
+		}
+		switch claim {
+		case store.IdempotencyClaimed:
+			return nil, nil
+		case store.IdempotencyReplay:
+			var replay gen.SendMessageResult
+			if err := json.Unmarshal(stored, &replay); err != nil {
+				return nil, fmt.Errorf("api: stored send response: %w", err)
 			}
+			return gen.SendMessage202JSONResponse(replay), nil
+		case store.IdempotencyConflict:
+			return gen.SendMessage422JSONResponse(errorBody(codeValidation,
+				"This Idempotency-Key was already used for a different message. "+
+					"Use a new key for each new message.")), nil
+		}
+		if time.Now().After(deadline) {
+			return gen.SendMessage429JSONResponse(errorBody("idempotency_key_in_use",
+				"A request with this Idempotency-Key is still being sent. "+
+					"Retry in a moment with the same key.")), nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(idempotencyPoll):
 		}
 	}
-	return gen.SendMessage202JSONResponse(out), nil
 }
 
 // optionalEnum copies an optional generated enum parameter into a *string the

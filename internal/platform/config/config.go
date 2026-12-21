@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/saeedafri/sms-be/internal/api"
 )
@@ -199,10 +200,26 @@ type Config struct {
 	// without a valid PE-TM chain since 11 December 2024. Empty sends none.
 	DLTTelemarketerChain []string
 
+	// MessageLogLegalMinDays and MessageLogLegalMinFrom are the legal floor on
+	// the per-message record: kept at least this many days, whatever the
+	// tenant chose, from this date. DPDP Rules 2025 r.8(3) (in force 13 May
+	// 2027) requires "personal data, associated traffic data and other logs
+	// of the processing" for one year from the processing, then erasure.
+	// MESSAGE_LOG_LEGAL_MIN_DAYS, default 365, 0 for none, at most 365 (the
+	// messages table TTL, db/clickhouse/004, would erase sooner than a longer
+	// floor promises). MESSAGE_LOG_LEGAL_MIN_FROM, YYYY-MM-DD, default
+	// 2027-05-13. The tenant's setting still governs the message content.
+	MessageLogLegalMinDays int
+	MessageLogLegalMinFrom time.Time
+
 	// SMPPEnvironment picks which operator connections are bound: "live" or
 	// "test". Test binds are for operator acceptance; they must never carry
 	// customer traffic on a live deployment by accident.
 	SMPPEnvironment string
+
+	// Multinode is the multi-server switchboard: bus driver, Kafka, node
+	// identity, bind leases. All off by default; see multinode.go.
+	Multinode Multinode
 }
 
 // ClickHouseURL is deliberately not required: message logs arrive in Stage 5,
@@ -327,10 +344,25 @@ func Load() (Config, error) {
 			cfg.ApprovedLinkCountries[country] = true
 		}
 	}
+	if cfg.MessageLogLegalMinDays, err = intEnv("MESSAGE_LOG_LEGAL_MIN_DAYS", 365); err != nil {
+		return Config{}, err
+	}
+	if cfg.MessageLogLegalMinDays > 365 {
+		return Config{}, fmt.Errorf("config: MESSAGE_LOG_LEGAL_MIN_DAYS=%d is above 365, the messages "+
+			"table TTL (db/clickhouse/004); raise the TTL first or rows go before the floor promises",
+			cfg.MessageLogLegalMinDays)
+	}
+	from := envOr("MESSAGE_LOG_LEGAL_MIN_FROM", "2027-05-13")
+	if cfg.MessageLogLegalMinFrom, err = time.Parse(time.DateOnly, strings.TrimSpace(from)); err != nil {
+		return Config{}, fmt.Errorf("config: MESSAGE_LOG_LEGAL_MIN_FROM=%q must be a date, YYYY-MM-DD", from)
+	}
 	cfg.LinkDomainTarget = strings.ToLower(strings.TrimSpace(os.Getenv("LINK_DOMAIN_TARGET")))
 	cfg.BFFClientIPToken = strings.TrimSpace(os.Getenv("BFF_CLIENT_IP_TOKEN"))
 	if cfg.BFFClientIPToken != "" && len(cfg.BFFClientIPToken) < 32 {
 		return Config{}, fmt.Errorf("config: BFF_CLIENT_IP_TOKEN must be at least 32 bytes")
+	}
+	if cfg.Multinode, err = loadMultinode(); err != nil {
+		return Config{}, err
 	}
 
 	return cfg, nil

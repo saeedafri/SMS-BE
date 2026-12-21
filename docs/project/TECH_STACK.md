@@ -6,7 +6,7 @@
 - Module path: `github.com/saeedafri/sms-be`.
 - Release binaries are built with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 -trimpath -ldflags="-s -w -X main.commit=$GITHUB_SHA"`. `/healthz` reports `main.commit`.
 - Code generation: **oapi-codegen v2.8.0** (`oapi-codegen.yaml`: models, chi-server, strict-server, embedded-spec, skip-prune) writes `internal/gen/api/control.gen.go` (about 48k lines). Then `cmd/gen-unimplemented` writes `internal/api/unimplemented.go`. Run both with `make generate`.
-- Migrations: **goose v3.22.1** for Postgres (`db/migrations`, 94 files). ClickHouse migrations are plain SQL files applied by `scripts/clickhouse_migrate.py` (`db/clickhouse`, 13 files).
+- Migrations: **goose v3.22.1** for Postgres (`db/migrations`, 105 files at `b597a22`). ClickHouse migrations are plain SQL files applied by `scripts/clickhouse_migrate.py` (`db/clickhouse`, 17 files; `015_zstd_codecs.sql` puts ZSTD on every column).
 
 ## Direct Go dependencies (`go.mod`)
 
@@ -24,6 +24,7 @@
 | `github.com/boombuler/barcode` | (pseudo-version) | QR code for TOTP enrolment | `internal/domain/auth/totp.go` |
 | `golang.org/x/crypto` | v0.55.0 | `argon2` (argon2id) password hashing | `internal/domain/auth/credentials.go:34` |
 | `golang.org/x/term` | v0.45.0 | Reading passwords without echo in the CLI | `cmd/operator-admin` |
+| `github.com/twmb/franz-go` | v1.22.4 | Kafka client for the bus (`BUS_DRIVER=kafka`; **off in production**, shadow copy of settled messages only); `pkg/kfake` runs an in-memory cluster in tests | `internal/bus/kafka.go`, `cmd/control-api/multinode.go` |
 
 Standard-library pieces carry a lot of weight: `log/slog` (JSON logging), `crypto/aes` GCM (`internal/platform/secrets`, bind passwords and other secrets at rest), `crypto/hmac` SHA-256 (webhook signatures, signed media URLs), a hand-written AWS SigV4 PUT (`internal/platform/s3put`, no AWS SDK), `net/http/pprof` (behind `PPROF_ADDR`).
 

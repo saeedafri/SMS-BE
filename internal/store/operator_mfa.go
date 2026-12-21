@@ -47,20 +47,52 @@ func LoadOperatorForMfa(ctx context.Context, pool *pgxpool.Pool, operatorID uuid
 	return state, nil
 }
 
+// ErrMfaAlreadyEnabled is an enrolment over a second factor that is on.
+// Changing an authenticator is disable (which costs a current code) and then
+// enrol, never enrol alone.
+var ErrMfaAlreadyEnabled = errors.New("store: mfa is already enabled")
+
 // StageOperatorMfaSecret stores the secret without enabling MFA. Enrolment is
 // not complete until a code proves the operator actually scanned it — enabling
 // here would lock out anyone who opened the screen and walked away, and an
 // operator locked out of the console is an incident nobody can fix from the
 // console.
+//
+// Refused with ErrMfaAlreadyEnabled while MFA is on. Enrol used to overwrite
+// the secret and set mfa_enabled = false for free, so a stolen session could
+// enrol its own authenticator, confirm it, and replace the real second factor
+// and recovery codes — the takeover disable's code requirement exists to stop
+// (review 2026-12-20, finding 2). The guard is in the UPDATE itself, so no
+// enable can slip between a check and the write.
 func StageOperatorMfaSecret(ctx context.Context, pool *pgxpool.Pool,
 	operatorID uuid.UUID, secret string) error {
 
-	if _, err := pool.Exec(ctx,
-		`UPDATE operator_users SET mfa_secret = $1, mfa_enabled = false WHERE id = $2`,
-		secret, operatorID); err != nil {
+	tag, err := pool.Exec(ctx,
+		`UPDATE operator_users SET mfa_secret = $1 WHERE id = $2 AND NOT mfa_enabled`,
+		secret, operatorID)
+	if err != nil {
 		return fmt.Errorf("store: stage operator mfa secret: %w", err)
 	}
+	if tag.RowsAffected() == 0 {
+		return refusedStage(ctx, pool, `SELECT mfa_enabled FROM operator_users WHERE id = $1`, operatorID)
+	}
 	return nil
+}
+
+// refusedStage says why a staging UPDATE matched nothing: MFA is on, or the
+// account is gone.
+func refusedStage(ctx context.Context, pool *pgxpool.Pool, query string, id uuid.UUID) error {
+	var enabled bool
+	err := pool.QueryRow(ctx, query, id).Scan(&enabled)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("store: stage mfa secret: %w", err)
+	case enabled:
+		return ErrMfaAlreadyEnabled
+	}
+	return fmt.Errorf("store: stage mfa secret: no row updated")
 }
 
 // EnableOperatorMfa flips the flag and replaces any previous recovery codes.

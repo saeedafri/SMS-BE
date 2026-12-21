@@ -99,6 +99,15 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// The multi-server switchboard (deploy/multinode/RUNBOOK.md). With the
+	// defaults it opens nothing. Its stop runs after every other step below,
+	// settlement included, so the shadow sees the last settled message.
+	shadow, stopMultinode, err := startMultinode(ctx, cfg.Multinode, logger)
+	if err != nil {
+		return err
+	}
+	defer stopMultinode()
+
 	// Retry the database at startup rather than exiting. On a restart the
 	// process often comes up before Postgres is accepting connections, and
 	// crash-looping until an orchestrator gives up is worse than waiting.
@@ -202,6 +211,9 @@ func run() error {
 				return err
 			})
 
+		// One sweep for the life of the process. Its front is saved in
+		// Postgres, so the next process reads on from where this one stopped.
+		sweep := &sending.ReconcileSweep{Watermarks: store.ReconcilerWatermarks{Pool: operatorPool}}
 		// Releases money held against messages a carrier accepted and never
 		// reported on. Without it a lost report means a tenant is charged
 		// forever for a message nobody can prove arrived.
@@ -213,29 +225,32 @@ func run() error {
 					return nil
 				}
 				reconciler := &sending.Service{DB: pool, ClickHouse: conn, Logger: logger,
-					Settled: messageSettled, Notifier: notifier}
+					Settled: messageSettled, Notifier: notifier, Sweep: sweep}
 				if server := liveServer.Load(); server != nil {
 					reconciler.Settler, reconciler.Writer = server.Settler, server.Writer
 				}
-				// Batches until one comes back short. A single batch of 50,000
-				// every 15 minutes expires at most ~55 messages a second; at
-				// 100 crore a day the rest aged out of the 6 h lookback and kept
-				// their hold for good. The cap keeps one tick bounded (40 x
-				// 50,000 = 20 lakh, ~2,200/s over the interval).
-				const reconcileBatch, reconcileBatches = 50_000, 40
-				var expired int
-				for range reconcileBatches {
-					n, rerr := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, reconcileBatch)
-					expired += n
-					if err = rerr; err != nil || n < reconcileBatch || ctx.Err() != nil {
-						break
-					}
-				}
-				if err != nil {
+				// One call drains everything due: it walks forward from its saved
+				// place in pages of 50,000, within its own time budget. It used
+				// to be called up to 40 times, each re-reading a 6 h band.
+				expired, err := reconciler.Reconcile(ctx, sending.DefaultValidityWindow, 50_000)
+				// Only a failed ClickHouse read says anything about the handle;
+				// a Postgres error while refunding used to drop it as well.
+				if errors.Is(err, sending.ErrReconcileRead) {
 					clickhouse.Drop()
 				}
 				if expired > 0 {
 					logger.Info("reconciled stale messages", "expired", expired)
+				}
+
+				// Holds whose messages were never written: a page that failed
+				// or a process that died between its hold and its rows.
+				released, holdsErr := reconciler.ReleaseUnrecordedHolds(ctx, operatorPool,
+					time.Now().Add(-sending.UnrecordedHoldAge), 1000)
+				if released > 0 {
+					logger.Warn("released holds for messages never recorded", "messages", released)
+				}
+				if holdsErr != nil {
+					logger.Error("unrecorded holds not released", "error", holdsErr)
 				}
 
 				// Campaigns abandoned mid-fan-out. Same tick rather than a
@@ -358,7 +373,30 @@ func run() error {
 	}
 	if connectionSecrets == nil {
 		logger.Warn("no CONNECTION_ENCRYPTION_KEY set — operator SMPP bind " +
-			"passwords cannot be stored, so no connection can be enabled")
+			"passwords cannot be stored, so no connection can be enabled, " +
+			"and nobody can enrol a second factor")
+		// Operator MFA is required and enrolment needs the key, so every
+		// operator not yet enrolled can reach nothing but /me: the console is
+		// locked with no message but a 500 at enrolment (review 2026-12-20,
+		// finding 6). Said as an error, with the count and the way out.
+		var unenrolled int
+		if err := pool.QueryRow(ctx,
+			`SELECT count(*) FROM operator_users WHERE NOT mfa_enabled`).Scan(&unenrolled); err == nil && unenrolled > 0 {
+			logger.Error("operator console locked: operator MFA is required but cannot be "+
+				"enrolled without CONNECTION_ENCRYPTION_KEY; set the key and restart",
+				"operators_without_mfa", unenrolled)
+		}
+	} else {
+		// TOTP secrets enrolled before they were sealed. Here rather than in a
+		// goose migration because only this process holds the key. A failure
+		// costs nothing but time: an unsealed secret still verifies, and the
+		// next boot tries again.
+		if sealed, err := store.SealLegacyMfaSecrets(ctx, pool, connectionSecrets); err != nil {
+			logger.Error("sealing plaintext mfa secrets failed; will retry next boot",
+				"error", err, "sealed", sealed)
+		} else if sealed > 0 {
+			logger.Info("sealed plaintext mfa secrets", "count", sealed)
+		}
 	}
 
 	// ON, on the evidence — the second time of asking.
@@ -404,6 +442,7 @@ func run() error {
 			PerTokenMinute: cfg.AbuseTokenPerMinute, PerKeyMinute: cfg.AbuseKeyPerMinute,
 			Ignore: cfg.AbuseIgnore},
 		SendRatePerSecond: cfg.SendRatePerSecond,
+		RetentionFloor:    store.LegalFloor{Days: cfg.MessageLogLegalMinDays, From: cfg.MessageLogLegalMinFrom},
 		OperatorDB:        operatorPool, AppBaseURL: cfg.AppBaseURL, LinkBaseURL: cfg.LinkBaseURL,
 		ConfigKeys:               presentKeys(api.ChannelConfigKeyNames()),
 		EmailRegion:              strings.TrimSpace(os.Getenv("SES_REGION")),
@@ -419,6 +458,8 @@ func run() error {
 		GoogleWebhookClientToken: cfg.RCSGoogleWebhookClientToken,
 		CarrierWebhookAllowlist:  carrierWebhookAllowlist,
 		MetricsToken:             strings.TrimSpace(os.Getenv("METRICS_TOKEN")),
+		// SHADOW PUBLISH: nil unless BUS_SHADOW_PUBLISH=true with BUS_DRIVER=kafka.
+		ShadowSettled: shadowSettled(shadow),
 		Mail: &mailer.Mailer{
 			APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, Logger: logger,
 		}}
@@ -452,18 +493,7 @@ func run() error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// The first reload runs here, synchronously, before the server takes any
-	// traffic: until it has, the router cannot tell a deployment with operators
-	// from one without, and a minute of SMS after every deploy would be handed to
-	// the sandbox, marked delivered and charged.
-	logger.Info(apiServer.BootSMPP(ctx))
-	// With the binds up, whatever the last process answered and did not finish.
-	apiServer.RecoverSends(ctx)
-	// After the binds: a campaign the last process left half-sent continues from
-	// its cursor now, not when the stuck-campaign sweep next notices it.
-	if resumed, err := apiServer.ResumeOrphanedCampaigns(ctx); resumed > 0 || err != nil {
-		logger.Info("resumed campaigns left sending", "count", resumed, "error", err)
-	}
+	bootCarriersThenResume(ctx, apiServer, logger)
 
 	// Then keeps the binds in step with the console once a minute: a new
 	// connection goes live within a minute and a failed dial is retried without
@@ -474,7 +504,6 @@ func run() error {
 
 	// RCS operator accounts, the same way: enabled in the database, live within
 	// a minute.
-	logger.Info(apiServer.BootRCS(ctx))
 	go resilience.Supervise(ctx, "rcs-connections", time.Minute, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.ReloadRCSConnections)
@@ -502,7 +531,25 @@ func run() error {
 	go resilience.Supervise(ctx, "log-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.PurgeExpiredLogs)
+	// Send idempotency keys older than a day. Without it the table kept
+	// every keyed send ever made (migration 00099).
+	go resilience.Supervise(ctx, "send-key-retention", time.Hour, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		apiServer.PurgeExpiredSendKeys)
 	// Holds each tenant's message log to the retention it chose.
+	// Release records older than any window in which a second refund of
+	// their message is possible. Kept forever they grew 10-20 GB a day at
+	// 100 crore messages.
+	go resilience.Supervise(ctx, "release-retention", 10*time.Minute, logger,
+		func(name string) { metrics.RecordIncident("worker_panic", name) },
+		func(ctx context.Context) error {
+			deleted, err := sending.PruneMessageReleases(ctx, operatorPool, time.Now())
+			if deleted > 0 {
+				logger.Info("pruned message release records", "deleted", deleted)
+			}
+			return err
+		})
+
 	go resilience.Supervise(ctx, "message-retention", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.EnforceMessageRetention)
@@ -544,6 +591,14 @@ func run() error {
 	// drained. A batch in flight has money held against it and messages already
 	// recorded; abandoning it there is the one shutdown that loses something.
 	apiServer.StopSendCoalescer()
+	// Keyed sends store their outcome on their idempotency key after the
+	// batch answers them. Waited for here, while Postgres is still open: a
+	// claim left without one is sent again by the client's retry. A batch
+	// ends inside CoalesceTimeout, so this is the longest any can need.
+	if running := apiServer.WaitKeyedSends(sending.CoalesceTimeout); running > 0 {
+		logger.Warn("keyed sends still storing their outcome at shutdown; journaled ones "+
+			"are stored by recovery at next boot", "count", running)
+	}
 	// The sends already answered are finished while the binds they need are up.
 	apiServer.StopSendJournal()
 	// Campaigns stop between pages before anything they need goes away.
@@ -553,6 +608,12 @@ func run() error {
 	if apiServer.SMPP != nil {
 		apiServer.SMPP.Sync(nil, connector.SMPPEvents{}, apiServer.SMPP.Configured())
 	}
+	// Late submit outcomes the binds answered, while the writer they need is
+	// still up. Up to 65,536 used to be dropped on every deploy; what this
+	// cannot finish in time stays in the receipt log for the next process.
+	lateCtx, cancelLate := context.WithTimeout(context.Background(), api.LateDrainTimeout)
+	apiServer.DrainLateSubmits(lateCtx)
+	cancelLate()
 	apiServer.StopSettlement()
 	return err
 }
@@ -590,4 +651,37 @@ func atoiOr(value string, fallback int) int {
 		return n
 	}
 	return fallback
+}
+
+// bootSteps is what the boot sequence calls on the API server, as an interface
+// so its order can be tested without a database or a carrier.
+type bootSteps interface {
+	BootSMPP(ctx context.Context) string
+	BootRCS(ctx context.Context) string
+	RecoverSends(ctx context.Context)
+	ResumeOrphanedCampaigns(ctx context.Context) (int, error)
+}
+
+// bootCarriersThenResume brings every carrier up, then finishes the work the
+// last process left. The order is load-bearing.
+func bootCarriersThenResume(ctx context.Context, server bootSteps, logger *slog.Logger) {
+	// The first reload runs here, synchronously, before the server takes any
+	// traffic: until it has, the router cannot tell a deployment with operators
+	// from one without, and a minute of SMS after every deploy would be handed to
+	// the sandbox, marked delivered and charged.
+	logger.Info(server.BootSMPP(ctx))
+	// RCS operator accounts the same way, and for the same reason, before
+	// anything below sends. This used to run after RecoverSends and the
+	// campaign resume: with RCS configured in the database the router was
+	// still empty then, so a recovered RCS batch went to the sandbox and was
+	// marked delivered and charged, and a resumed RCS campaign was refused.
+	logger.Info(server.BootRCS(ctx))
+	// With every carrier up, whatever the last process answered and did not
+	// finish.
+	server.RecoverSends(ctx)
+	// After the carriers: a campaign the last process left half-sent continues
+	// from its cursor now, not when the stuck-campaign sweep next notices it.
+	if resumed, err := server.ResumeOrphanedCampaigns(ctx); resumed > 0 || err != nil {
+		logger.Info("resumed campaigns left sending", "count", resumed, "error", err)
+	}
 }

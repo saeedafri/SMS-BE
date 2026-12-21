@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -45,22 +46,40 @@ type Server struct {
 	// already scheduled in this process; see CampaignProgressed.
 	progressPending sync.Map
 
-	// lateSubmits feeds late SMPP submit outcomes to one batching goroutine,
-	// started on first use; see queueLateSubmit.
-	lateSubmits chan connector.LateSubmit
-	lateOnce    sync.Once
+	// late applies late SMPP submit outcomes in batches, started on first
+	// use; see queueLateSubmit.
+	late     *lateApplier
+	lateOnce sync.Once
 
 	// Hot caches the configuration rows the send path re-reads per message.
 	// Nil disables it and every send goes to Postgres for all of them.
 	Hot *store.HotCache
 
+	// ShadowSettled, when set, is handed a copy of every final state as it
+	// settles: the multi-node cutover's SHADOW PUBLISH hook (BUS_SHADOW_PUBLISH,
+	// off by default; cmd/control-api/multinode.go). It must return at once and
+	// never fail the settlement — nothing reads the copies for real yet.
+	ShadowSettled func(store.Identity, store.MessageRecord)
+
 	// Sends batches the transactional send API: the sends already in flight go
 	// through the pipeline together instead of one round trip at a time. Nil
 	// means unbatched, which is what tests get and what this did before.
 	Sends *sending.Coalescer
+	// KeyedSendWait bounds how long a send holding an idempotency key waits
+	// to be taken by a batch; zero is idempotentSendWait. A field so a test
+	// can make a queued send outwait its caller without waiting a minute.
+	KeyedSendWait time.Duration
+	// keyedSends counts the keyed sends between their claim and their
+	// stored outcome; WaitKeyedSends drains it at shutdown.
+	keyedSends atomic.Int64
 	// SendRatePerSecond is each tenant's live send budget; zero is none. The
 	// harness leaves it zero, the binary sets it from SEND_RATE_PER_SECOND.
 	SendRatePerSecond int
+	// RetentionFloor is the shortest time a per-message record is kept,
+	// whatever the tenant's own setting (DPDP Rules r.8(3)). The binary sets
+	// it from MESSAGE_LOG_LEGAL_MIN_DAYS and MESSAGE_LOG_LEGAL_MIN_FROM; the
+	// harness leaves it zero, which is no floor.
+	RetentionFloor store.LegalFloor
 	// SendJournal lets the send API answer once a batch is on disk; nil
 	// answers after the operator. See StartSendJournal.
 	SendJournal     *sending.SendJournal
@@ -122,9 +141,10 @@ type Server struct {
 	// things a public bucket should not hold.
 	Media *mediastore.Store
 
-	// Secrets encrypts values that must be recoverable — today the SMPP bind
-	// passwords. Nil when no key is configured, in which case storing a bind
-	// password refuses rather than falling back to plaintext.
+	// Secrets encrypts values that must be recoverable: SMPP bind passwords,
+	// RCS and webhook credentials, TOTP secrets and unsubscribe tokens. Nil
+	// when no key is configured, in which case storing a bind password or
+	// enrolling a second factor refuses rather than falling back to plaintext.
 	Secrets *secrets.Box
 
 	// S3 uploads scheduled reports to a customer's bucket. The zero value talks to
@@ -373,6 +393,8 @@ func NewRouter(s *Server) http.Handler {
 	// an operator login.
 	r.Use(s.restrictOperatorNetwork)
 	r.Use(s.authenticate)
+	// After authenticate: an operator with no second factor can only enrol one.
+	r.Use(s.requireOperatorSecondFactor)
 	// After authenticate, which is what says who the caller is: a viewer's
 	// writes are refused here, for every route at once.
 	r.Use(s.readOnlyViewers)

@@ -45,8 +45,13 @@ type SMPPConfig struct {
 	// BindType is transmitter, receiver or transceiver; empty means
 	// transceiver. A receiver only takes delivery receipts and is never handed
 	// a message to submit.
-	BindType    string
-	MaxTPS      int
+	BindType string
+	MaxTPS   int
+	// WindowSize is how many submit_sm may await their answer at once. It caps
+	// the bind at WindowSize ÷ response time (SMPPWindowCeiling): the schema's
+	// default of 10 is 100/s at 100 ms. Set it to what the operator allows,
+	// at least MaxTPS × response time (SMPPWindowNeeded); nothing here caps
+	// it, and the channels below are sized from it.
 	WindowSize  int
 	EnquireLink time.Duration
 	Rebind      time.Duration
@@ -152,6 +157,13 @@ type pendingSubmit struct {
 	createdAt time.Time
 	// ref is the operator's id for segment one, when this is a later segment.
 	ref string
+	// rest is the message's segments after this one, and submission the
+	// message, kept so a late acceptance of this segment carries on sending
+	// them. Without it a 3-part message whose part 2 timed out was reported
+	// accepted on part 2's late OK with part 3 never sent, and charged for
+	// three segments (review-sendpath-money.md finding 10).
+	rest       []*pdu.SubmitSM
+	submission Submission
 	// late is set once the send path stopped waiting. The response is then
 	// reported through LateSubmit instead of to the waiter.
 	late  atomic.Bool
@@ -345,12 +357,20 @@ func (b *SMPPBind) forgetAbandonedSubmits() {
 	}
 }
 
+// smppCoalesceWrites batches a bind's PDU writes (coalescingConn). A variable
+// so a test or benchmark can compare against one write(2) per PDU.
+var smppCoalesceWrites = true
+
 // smppConnector opens the session the connection is configured for. Some
 // operators issue a transmitter and a receiver as separate binds rather than
 // one transceiver, and a bind of the wrong kind is refused at login.
 func smppConnector(ctx context.Context, bindType string, auth gosmpp.Auth) gosmpp.Connector {
 	dialer := func(addr string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: smppDialTimeout}).DialContext(ctx, "tcp", addr)
+		conn, err := (&net.Dialer{Timeout: smppDialTimeout}).DialContext(ctx, "tcp", addr)
+		if err != nil || !smppCoalesceWrites {
+			return conn, err
+		}
+		return newCoalescingConn(conn), nil
 	}
 	switch bindType {
 	case "transmitter":
@@ -409,7 +429,15 @@ func (b *SMPPBind) handle(p pdu.PDU) (pdu.PDU, bool) {
 			entry.waiter <- v
 			return nil, false
 		}
-		b.events.LateSubmit(b.lateOutcome(entry, v))
+		outcome := b.lateOutcome(entry, v)
+		if outcome.Accepted && len(entry.rest) > 0 {
+			// Accepted only once EVERY segment is: send the rest, and let
+			// sendLater report the whole message. Off the read loop, which
+			// must keep reading the responses those segments wait for.
+			go b.sendLater(entry.submission, entry.rest, outcome.CarrierRef)
+			return nil, false
+		}
+		b.events.LateSubmit(outcome)
 		return nil, false
 	case *pdu.DeliverSM:
 		if report, ok := parseDeliveryReceipt(v); ok {
@@ -481,15 +509,42 @@ func (b *SMPPBind) Health(context.Context) Health {
 // A message that never left the wait for a window slot or a token gets no
 // receipt at all: nothing reached the operator, so there is nothing to say yet.
 // It is sent when the bind has room, and its outcome arrives through LateSubmit.
+//
+// The PDUs are built here, before the fan-out, and the fan-out is a pool of
+// window-size workers rather than a goroutine per message. In the 21k msg/s
+// profile (code-fixes.md #4) building inside a fresh goroutine per message cost
+// 4.2% of API CPU, almost all of it runtime.newstack/copystack: gosmpp's GSM
+// encoder grew every new 8 KB stack. No more than WindowSize submits can be on
+// the wire at once anyway, so WindowSize workers keep the window as full as a
+// goroutine per message did; window, bulk reservation and TPS are still taken
+// per segment in exchange, unchanged.
 func (b *SMPPBind) Submit(ctx context.Context, submissions []Submission) ([]Receipt, error) {
 	receipts := make([]*Receipt, len(submissions))
-	var wg sync.WaitGroup
+	parts := make([][]*pdu.SubmitSM, len(submissions))
+	encoder := newSMPPEncoder(b.config.Protocol)
 	for i := range submissions {
+		var err error
+		if parts[i], err = encoder.parts(submissions[i]); err != nil {
+			parts[i] = nil
+		}
+	}
+
+	jobs := make(chan int, len(submissions))
+	for i := range submissions {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range min(len(submissions), max(b.config.WindowSize, 1)) {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
-			receipts[i] = b.submitOne(ctx, submissions[i])
-		}(i)
+			// Every job is taken even after ctx ends: a message still queued
+			// here must reach sendLater exactly as a waiting one does.
+			for i := range jobs {
+				receipts[i] = b.submitOne(ctx, submissions[i], parts[i])
+			}
+		}()
 	}
 	wg.Wait()
 	out := make([]Receipt, 0, len(submissions))
@@ -506,8 +561,8 @@ func (b *SMPPBind) Submit(ctx context.Context, submissions []Submission) ([]Rece
 var smppClock = time.Now
 
 // submitOne returns nil when the message never reached the operator and has
-// been handed to sendLater.
-func (b *SMPPBind) submitOne(ctx context.Context, s Submission) *Receipt {
+// been handed to sendLater. parts is nil when the body could not be encoded.
+func (b *SMPPBind) submitOne(ctx context.Context, s Submission, parts []*pdu.SubmitSM) *Receipt {
 	receipt := &Receipt{MessageID: s.MessageID}
 	// The gate ran at fan-out, while the window was open. A message reaching
 	// the operator after it closed is dropped by DLT scrubbing after we charged
@@ -516,14 +571,13 @@ func (b *SMPPBind) submitOne(ctx context.Context, s Submission) *Receipt {
 		receipt.ErrorCode = "OUTSIDE_PROMOTIONAL_WINDOW"
 		return receipt
 	}
-	parts, err := smppParts(s, b.config.Protocol)
-	if err != nil {
+	if parts == nil {
 		receipt.ErrorCode = "ENCODING"
 		return receipt
 	}
 	ref := ""
 	for i, part := range parts {
-		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref)
+		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref, parts[i+1:])
 		switch {
 		case err != nil && !sent:
 			go b.sendLater(s, parts[i:], ref)
@@ -559,10 +613,11 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 		case <-ctx.Done():
 		}
 	}()
-	for _, part := range parts {
-		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref)
+	for i, part := range parts {
+		resp, sent, err := b.exchangeThrottled(ctx, part, s, ref, parts[i+1:])
 		if err != nil && sent {
-			// Sent and unanswered: handle reports the late response.
+			// Sent and unanswered: handle reports the late response, and on
+			// an acceptance sends the segments after this one.
 			return
 		}
 		if err != nil {
@@ -590,8 +645,11 @@ func (b *SMPPBind) sendLater(s Submission, parts []*pdu.SubmitSM, ref string) {
 // exchange waits for room, writes one submit_sm and waits for its response.
 // sent reports whether the submit reached the socket: a wait that ends first is
 // not a submit, and a timeout after writing is not a refusal.
+//
+// rest is the message's segments after part, which a late acceptance of part
+// still has to send.
 func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, s Submission,
-	ref string) (resp pdu.PDU, sent bool, err error) {
+	ref string, rest []*pdu.SubmitSM) (resp pdu.PDU, sent bool, err error) {
 
 	tokens := b.priorityTokens
 	if !s.Priority {
@@ -617,6 +675,9 @@ func (b *SMPPBind) exchange(ctx context.Context, part *pdu.SubmitSM, s Submissio
 
 	entry := &pendingSubmit{waiter: make(chan pdu.PDU, 1), messageID: s.MessageID,
 		tenantID: s.TenantID, createdAt: s.CreatedAt, ref: ref, since: time.Now()}
+	if len(rest) > 0 {
+		entry.rest, entry.submission = rest, s
+	}
 	part.AssignSequenceNumber()
 	seq := part.GetSequenceNumber()
 	b.pending.Store(seq, entry)
@@ -660,11 +721,11 @@ var (
 // failed and its hold was released — which turned every burst over an
 // operator's rate into failures the customer saw.
 func (b *SMPPBind) exchangeThrottled(ctx context.Context, part *pdu.SubmitSM, s Submission,
-	ref string) (pdu.PDU, bool, error) {
+	ref string, rest []*pdu.SubmitSM) (pdu.PDU, bool, error) {
 
 	wait := throttleBackoff
 	for attempt := 0; ; attempt++ {
-		resp, sent, err := b.exchange(ctx, part, s, ref)
+		resp, sent, err := b.exchange(ctx, part, s, ref, rest)
 		if err != nil || attempt == throttleRetries {
 			return resp, sent, err
 		}
@@ -688,11 +749,141 @@ func (b *SMPPBind) exchangeThrottled(ctx context.Context, part *pdu.SubmitSM, s 
 // The split is billing's, not the library's: what an operator receives must be
 // what the customer was charged for.
 func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
-	texts, gsm7 := billing.Segments(s.Body)
-	encoding := data.Encoding(data.UCS2)
-	if gsm7 {
-		encoding = data.GSM7BIT
+	return newSMPPEncoder(protocol).parts(s)
+}
+
+// smppEncoder builds the PDUs of one Submit call and remembers, per distinct
+// body, billing's split and the encoded bytes of each segment.
+//
+// A campaign page sends one body to up to 500 numbers. Splitting and encoding
+// it again for each was 7.3% of API CPU in the 21k msg/s profile
+// (rea-findings.md: smppParts, almost all in x/text transform). A personalised
+// body is simply a different key, so it is encoded on its own and can never
+// borrow another recipient's text. The memo lives for one call only: no
+// cross-tenant state, nothing to evict, bounded by the batch.
+type smppEncoder struct {
+	protocol SMPPProtocol
+	chain    []string
+	bodies   map[string]*encodedBody
+	hashes   map[string]string // DLT chain hash by entity id
+}
+
+// encodedBody is one body's segments as they go on the wire. The byte slices
+// are shared by every PDU of that body: gosmpp only reads messageData when it
+// marshals (ShortMessage.Marshal), and only GSM7BITPACKED, which Relay never
+// uses, ever writes to it.
+type encodedBody struct {
+	segments [][]byte
+	encoding data.Encoding
+	err      error
+}
+
+// smppEncoderMaxBodies caps the memo, so a batch of distinct bodies costs a
+// bounded map. Above it a body is encoded without being remembered.
+const smppEncoderMaxBodies = 1024
+
+func newSMPPEncoder(protocol SMPPProtocol) *smppEncoder {
+	return &smppEncoder{protocol: protocol, chain: protocol.chain(),
+		bodies: map[string]*encodedBody{}, hashes: map[string]string{}}
+}
+
+func (e *smppEncoder) body(text string) *encodedBody {
+	if got, ok := e.bodies[text]; ok {
+		return got
 	}
+	texts, gsm7 := billing.Segments(text)
+	body := &encodedBody{encoding: data.Encoding(data.UCS2), segments: make([][]byte, 0, len(texts))}
+	if gsm7 {
+		body.encoding = data.GSM7BIT
+	}
+	for _, segment := range texts {
+		encoded, err := encodeSegment(body.encoding, segment)
+		if err == nil && len(encoded) > data.SM_MSG_LEN {
+			// What pdu.ShortMessage refuses; checked here because the
+			// message is now set from bytes.
+			err = errShortMessageTooLong
+		}
+		if err != nil {
+			body.err = err
+			break
+		}
+		body.segments = append(body.segments, encoded)
+	}
+	if len(e.bodies) < smppEncoderMaxBodies {
+		e.bodies[text] = body
+	}
+	return body
+}
+
+var errShortMessageTooLong = errors.New("smpp: segment longer than short_message allows")
+
+// gsm7ASCII is gosmpp's own GSM7BIT encoding of each ASCII character, taken
+// from the library once at start, so the fast path below cannot disagree with
+// it; nil where the library has none.
+var gsm7ASCII = func() (table [128][]byte) {
+	for c := range 128 {
+		if encoded, err := data.GSM7BIT.Encode(string(rune(c))); err == nil && len(encoded) > 0 {
+			table[c] = encoded
+		}
+	}
+	return table
+}()
+
+// encodeSegment is encoding.Encode with a table lookup for plain-ASCII GSM-7
+// text, the usual Indian transactional SMS.
+//
+// gosmpp encodes through x/text's transform, which costs about a microsecond
+// and several allocations per message. A memo cannot help a personalised body
+// ({{name}}, {{amount}}), which is new for every recipient. Unpacked GSM-7 maps
+// each character on its own, so per-character lookups give the same bytes;
+// TestTheGSM7FastPathMatchesTheLibrary holds that for every ASCII character
+// and random strings. Anything else goes to the library.
+func encodeSegment(encoding data.Encoding, text string) ([]byte, error) {
+	if encoding != data.GSM7BIT {
+		return encoding.Encode(text)
+	}
+	out := make([]byte, 0, len(text)+8)
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c >= 0x80 || gsm7ASCII[c] == nil {
+			return encoding.Encode(text)
+		}
+		out = append(out, gsm7ASCII[c]...)
+	}
+	return out, nil
+}
+
+// chainHash is DLTChainHash, once per entity per call rather than once per
+// segment (a SHA-256 and a hex format each).
+func (e *smppEncoder) chainHash(entityID string) string {
+	hash, ok := e.hashes[entityID]
+	if !ok {
+		hash = DLTChainHash(entityID, e.chain)
+		e.hashes[entityID] = hash
+	}
+	return hash
+}
+
+// blankSubmitSM is pdu.NewSubmitSM's defaults, built once. NewSubmitSM
+// GSM-encodes an empty message through x/text on every call, only for us to
+// replace it (4.2% of API CPU with the stack growth it caused).
+var blankSubmitSM = *pdu.NewSubmitSM().(*pdu.SubmitSM)
+
+// newSubmitSM is a copy of blankSubmitSM with its own TLV map: the copy would
+// otherwise share the blank's, and every message would write into it.
+func newSubmitSM() *pdu.SubmitSM {
+	part := blankSubmitSM
+	part.OptionalParameters = make(map[pdu.Tag]pdu.Field, 3)
+	part.Message = pdu.ShortMessage{}
+	return &part
+}
+
+func (e *smppEncoder) parts(s Submission) ([]*pdu.SubmitSM, error) {
+	body := e.body(s.Body)
+	if body.err != nil {
+		return nil, body.err
+	}
+	protocol := e.protocol
 	source, err := pdu.NewAddressWithTonNpiAddr(protocol.SourceTon, protocol.SourceNpi, s.Sender)
 	if err != nil {
 		return nil, err
@@ -702,28 +893,20 @@ func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
 	if err != nil {
 		return nil, err
 	}
+	hash := e.chainHash(s.DLTEntityID)
 
+	count := len(body.segments)
 	reference := byte(time.Now().UnixNano())
-	parts := make([]*pdu.SubmitSM, 0, len(texts))
-	for i, text := range texts {
-		part := pdu.NewSubmitSM().(*pdu.SubmitSM)
+	parts := make([]*pdu.SubmitSM, 0, count)
+	for i, encoded := range body.segments {
+		part := newSubmitSM()
 		part.SourceAddr = source
 		part.DestAddr = dest
-		if len(texts) == 1 {
-			message, err := pdu.NewShortMessageWithEncoding(text, encoding)
-			if err != nil {
-				return nil, err
-			}
-			part.Message = message
-		} else {
-			encoded, err := encoding.Encode(text)
-			if err != nil {
-				return nil, err
-			}
-			if err := part.Message.SetMessageDataWithEncoding(encoded, encoding); err != nil {
-				return nil, err
-			}
-			part.Message.SetUDH(pdu.UDH{pdu.NewIEConcatMessage(byte(len(texts)), byte(i+1), reference)})
+		if err := part.Message.SetMessageDataWithEncoding(encoded, body.encoding); err != nil {
+			return nil, err
+		}
+		if count > 1 {
+			part.Message.SetUDH(pdu.UDH{pdu.NewIEConcatMessage(byte(count), byte(i+1), reference)})
 			part.EsmClass = 0x40 // UDH present
 		}
 		part.RegisteredDelivery = protocol.RegisteredDelivery
@@ -733,7 +916,7 @@ func smppParts(s Submission, protocol SMPPProtocol) ([]*pdu.SubmitSM, error) {
 		if s.DLTTemplateID != "" {
 			part.RegisterOptionalParam(pdu.Field{Tag: protocol.TemplateTag, Data: []byte(s.DLTTemplateID)})
 		}
-		if hash := DLTChainHash(s.DLTEntityID, protocol.chain()); hash != "" {
+		if hash != "" {
 			part.RegisterOptionalParam(pdu.Field{Tag: protocol.ChainTag, Data: []byte(hash)})
 		}
 		parts = append(parts, part)
@@ -793,6 +976,58 @@ var receiptText = regexp.MustCompile(`(?i)(text:).*$`)
 // line as it was.
 func BlankReceiptText(raw string) string {
 	return receiptText.ReplaceAllString(raw, "${1}")
+}
+
+// ReceiptLine is the SMPP 3.4 Appendix B receipt that a message's own row can
+// rebuild: "id:<ref> sub:001 dlvrd:<001|000> submit date:<d> done date:<d>
+// stat:<STAT> err:<err> text:<first 20 characters>". Dates are written in IST,
+// as receipts are, to the minute, or to the second when either date has
+// seconds (an operator that writes 12-digit dates).
+func ReceiptLine(ref, stat, receiptErr string, submitted, done time.Time, text string) string {
+	layout := "0601021504"
+	if submitted.Second() != 0 || done.Second() != 0 {
+		layout = "060102150405"
+	}
+	delivered := "000"
+	if stat == "DELIVRD" {
+		delivered = "001"
+	}
+	if runes := []rune(text); len(runes) > 20 {
+		text = string(runes[:20])
+	}
+	return "id:" + ref + " sub:001 dlvrd:" + delivered +
+		" submit date:" + submitted.In(receiptTime).Format(layout) +
+		" done date:" + done.In(receiptTime).Format(layout) +
+		" stat:" + stat + " err:" + receiptErr + " text:" + text
+}
+
+// CompactReceipt is what to store for a receipt: "" when ReceiptLine rebuilds
+// it byte for byte from the fields the row already keeps (carrier ref, stat,
+// err, both dates and the message text), and the receipt verbatim otherwise.
+//
+// The raw receipt was stored whole on every settled SMS, and every field in a
+// standard one is a copy of another column: 34.1 B/msg with LZ4 and 19.9 B with
+// ZSTD, the largest column of messages (storage-lab.md §2, §3.4). Nothing is
+// lost either way: a receipt in any other shape (another date layout, a
+// lower-case stat, an extra field, a text the carrier re-encoded) does not
+// match and is kept exactly as it came. ExpandReceipt is the inverse.
+func CompactReceipt(raw, ref, stat, receiptErr string, submitted, done time.Time, text string) string {
+	if raw == "" || ref == "" || submitted.IsZero() || done.IsZero() {
+		return raw
+	}
+	if raw == ReceiptLine(ref, stat, receiptErr, submitted, done, text) {
+		return ""
+	}
+	return raw
+}
+
+// ExpandReceipt returns the receipt as the carrier sent it from what
+// CompactReceipt stored.
+func ExpandReceipt(stored, ref, stat, receiptErr string, submitted, done time.Time, text string) string {
+	if stored != "" {
+		return stored
+	}
+	return ReceiptLine(ref, stat, receiptErr, submitted, done, text)
 }
 
 // parseReceiptTime reads a receipt date, which carries no zone.

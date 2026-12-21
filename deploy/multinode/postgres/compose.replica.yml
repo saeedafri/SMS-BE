@@ -1,0 +1,44 @@
+# Postgres streaming replica of Relay's primary, on a second host. Read-only:
+# it serves reports and is the failover target. Promotion is manual
+# (RUNBOOK.md "Postgres replica", "Failure drills"); Patroni with a 3-member
+# etcd is the next step when failover must be automatic.
+#
+#   docker compose -f compose.replica.yml --env-file replica.env up -d
+#
+# The image MUST match the primary's major version (deploy/docker-compose.yml:
+# postgres:16-alpine): a physical replica is a byte copy.
+
+name: relay-pg-replica
+
+services:
+  postgres-replica:
+    image: postgres:16-alpine
+    container_name: relay-pg-replica
+    restart: unless-stopped
+    entrypoint: ["/replica-entrypoint.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      PRIMARY_HOST: ${PRIMARY_HOST:?private address of the primary}
+      PRIMARY_PORT: ${PRIMARY_PORT:-15432}
+      REPLICATOR_PASSWORD: ${REPLICATOR_PASSWORD:?the password primary-setup.sql set}
+      REPLICA_SLOT: ${REPLICA_SLOT:-relay_replica_1}
+    volumes:
+      - pgreplica:/var/lib/postgresql/data
+      - ./replica-entrypoint.sh:/replica-entrypoint.sh:ro
+    ports:
+      - "${REPLICA_BIND:-127.0.0.1}:15432:5432"
+    shm_size: 256mb
+    deploy:
+      resources:
+        limits: {memory: 2G}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+volumes:
+  pgreplica:

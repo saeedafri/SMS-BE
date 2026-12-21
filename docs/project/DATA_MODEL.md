@@ -59,6 +59,9 @@ Three stores with clear jobs: **Postgres** is the system of record (and the mone
 | `tenant_send_usage` | 00058 | Daily accepted/withheld counts against the tenant send cap | `store/send_cap` |
 | `withheld_contacts` | 00065 | Which contacts a cap withheld | `store/send_cap`, `store/operator_sends` |
 | `sandbox_refunds` | 00080 | Messages refunded by `cmd/sandbox-refund` (primary key prevents a double refund) | `store/channels` |
+| `message_releases` | 00098 (retention 00102) | One row per refunded message, so a hold is released at most once (crash, late refusal and expiry cannot all refund); pruned after 4 days | `store/holds` (`ReleaseHolds`) |
+| `pending_holds` | 00098 | A page's or API batch's hold until its message rows land; given back if they never do | `store/holds` (`HoldPage`, `ResolvePendingHold`) |
+| `reconciler_watermarks` | 00101 | The reconciler's saved position, so it walks forward in 15-minute slices and no message falls out of its band | `store/reconciler_watermarks`, `sending/reconciler` |
 
 ### Audience
 
@@ -111,7 +114,8 @@ Three stores with clear jobs: **Postgres** is the system of record (and the mone
 | `operator_audit_log` | 00018 | Every operator action on a customer, never edited | `store/operator` |
 | `routes` | 00018, 00021, 00029, 00030, 00039 (label unique 00054) | Carrier routes per country and channel: priority, status, compliance standing (grey routes need `ALLOW_GREY_ROUTES`), cost per segment | `store/operator`, `store/connections`, `store/rcs_connections`, `store/rcs_agents` |
 | `connections` | 00039, 00051 (protocol), 00092 (sessions per account) | SMPP operator accounts: host, system id, sealed password, bind type, TPS, window, DLT TLV protocol, environment, sessions, health | `store/connections` |
-| `rcs_connections` | 00053 | RCS operator accounts (vendor, sealed credentials, Jio assistants) | `store/rcs_connections` |
+| `rcs_connections` | 00053, 00104 (rate: `max_tps`, `burst_percent`, `burst_window_seconds`), 00105 (several per carrier; `agents` each account serves) | RCS operator accounts (vendor, sealed credentials, Jio assistants), each paced at its contracted TPS | `store/rcs_connections`, `connector/rcs_router` |
+| `bind_leases` | 00103 | Which node owns each bind (fencing epoch). **Unused**: `BIND_LEASE_MODE=table` is refused at boot until several nodes are built | `store/bind_lease` (no callers) |
 | `tenant_channels` | 00080 | Per-tenant channel enablement (no row: SMS and RCS on, others off) | `store/channels` |
 | `channel_checks` | 00080 | Last go-live check per channel (platform-wide) | `store/channels` |
 

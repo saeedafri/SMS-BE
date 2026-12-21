@@ -1,7 +1,7 @@
 # Multi-server and Kafka: pre-built, off by default
 
 20 Dec 2026. Branch `feat/multinode-kafka` (worktree `.worktrees/multinode`, based on
-`integration/hardening` at `c514574`). Commits `557d05c` (code) and `78a0a6c` (deploy). Not pushed.
+`integration/hardening` at `c514574`). Commits `557d05c` (code) and `78a0a6c` (deploy). **Merged into `main`** (`06fcf0e`) and live in `b597a22`, switched **off** in production (no Kafka container, `BUS_DRIVER` unset → `local`; checked 21 Dec 2026).
 
 ## 1. What exists now
 
@@ -18,7 +18,7 @@
 | Shadow publisher | `internal/bus/shadow.go` + `cmd/control-api/multinode.go` | Copies each settled outcome to `relay.messages.settled` (`message.settled.v1`, no phone number or text). `Offer` never blocks: full buffer or failing cluster = dropped and counted, settlement never waits. Counters logged each minute |
 | Hook | `api.Server.ShadowSettled`, called at the top of `MessageSettled` | nil unless `BUS_SHADOW_PUBLISH=true` and `BUS_DRIVER=kafka`. The send path is not rewired |
 | Config | `internal/platform/config/multinode.go` | `BUS_*`, `NODE_ID`, `NODE_ROLE`, `KAFKA_*`, `BIND_LEASE_*` (full list in the runbook) |
-| Bind leases | `db/migrations/00099_bind_leases.sql`, `internal/store/bind_lease.go` | Lease table with owner, expiry (database clock) and epoch fencing token; acquire / renew / release. Not called by the bind loop yet |
+| Bind leases | `db/migrations/00103_bind_leases.sql` (renumbered from 00099), `internal/store/bind_lease.go` | Lease table with owner, expiry (database clock) and epoch fencing token; acquire / renew / release. Not called by the bind loop yet |
 | Deploy | `deploy/multinode/` | Kafka 4.3.2 KRaft ×3 compose, `create-topics.sh`, Relay node overlays, Postgres replica, ClickHouse 2 replicas + 3 Keepers, nginx upstream, `RUNBOOK.md` |
 
 Validation (unsafe or unknown settings stop the process; optional ones degrade with a warning):
@@ -56,7 +56,7 @@ new packages, and the bus package 5 times in a row).
 - Compose files checked with `docker compose config` (parse only): Kafka (all profiles), both node
   overlays on the base file, Postgres replica, ClickHouse (3 profiles). XML checked with `xmllint`.
 - **Not run here:** `TestBindLeaseHasOneOwnerAndFencesTheOldOne` needs the test database
-  (`make test` on the server). Migration 00099 has not been applied anywhere.
+  (`make test` on the server). Migration 00103 (was 00099) is applied with the normal deploy: an empty, unused table.
 
 ## 3. How to switch it on
 
@@ -86,7 +86,7 @@ workflow restarts `api` from the base compose file, so with the overlay approach
 the bus off until it is re-applied.
 
 Stage 3 (Postgres replica, ClickHouse replication) is independent of Kafka; templates and steps are in
-the runbook. The migration 00099 runs with the normal deploy (goose) and is harmless: an empty table.
+the runbook. The migration (00103, was 00099) runs with the normal deploy (goose) and is harmless: an empty table.
 
 ## 4. Still needed before a production cutover to several app nodes
 

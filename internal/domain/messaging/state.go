@@ -64,6 +64,30 @@ func CanTransition(from, to State) bool {
 	return false
 }
 
+// CanReach reports whether a message in from can end up in to through legal
+// transitions: one step or several. A late submit outcome is the case — the
+// send path writes a queued message straight to accepted or carrier_rejected,
+// the submit in between unrecorded — and it must still not move a message
+// anywhere the lifecycle does not lead, least of all out of a terminal state.
+func CanReach(from, to State) bool {
+	seen := map[State]bool{from: true}
+	next := []State{from}
+	for len(next) > 0 {
+		state := next[0]
+		next = next[1:]
+		for _, after := range legalTransitions[state] {
+			if after == to {
+				return true
+			}
+			if !seen[after] {
+				seen[after] = true
+				next = append(next, after)
+			}
+		}
+	}
+	return false
+}
+
 // IsTerminal reports a state a message can never leave. The reconciler uses
 // this to decide what still needs chasing.
 func IsTerminal(state State) bool {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // AirtelRCS is Airtel IQ's capability API.
@@ -151,7 +152,7 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
 		if err != nil {
-			return airtelEnvelope{}, err
+			return airtelEnvelope{}, notSent(err)
 		}
 		body = bytes.NewReader(encoded)
 	}
@@ -163,7 +164,7 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 
 	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return airtelEnvelope{}, err
+		return airtelEnvelope{}, notSent(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Basic "+a.AuthToken)
@@ -177,8 +178,22 @@ func (a *AirtelRCS) call(ctx context.Context, method, path string, query url.Val
 	// 429 is the one status worth naming. Airtel allows 40 TPS per customer id
 	// by default, and a caller that cannot tell throttling from a malformed
 	// request will retry the wrong things and back off from the right ones.
+	//
+	// Two different things arrive as 429 (RCS API document v2.1): Airtel's
+	// own gateway limit, {"message":"API rate limit exceeded"} (p.66), which
+	// clears in a second and is retried; and Google's RESOURCE_EXHAUSTED
+	// passed through (p.67), "quotas associated with reputation model and
+	// business times in India" — the agent's 28-day reach cap or the
+	// 7am-10pm promotional window, which no retry within hours can clear. The
+	// second is a refusal of this message, so it is not reported as throttling.
 	if response.StatusCode == http.StatusTooManyRequests {
-		return airtelEnvelope{}, ErrRCSThrottled
+		var envelope airtelEnvelope
+		_ = json.NewDecoder(response.Body).Decode(&envelope)
+		if text := strings.ToUpper(envelope.Message); strings.Contains(text, "RESOURCE_EXHAUSTED") ||
+			strings.Contains(text, "QUOTA") {
+			return airtelEnvelope{}, airtelError{status: response.StatusCode, message: envelope.Message}
+		}
+		return airtelEnvelope{}, rcsThrottle{after: retryAfter(response.Header, time.Now())}
 	}
 
 	var envelope airtelEnvelope
@@ -333,7 +348,8 @@ func (a *AirtelRCS) TemplateStatus(ctx context.Context, agentID, carrierTemplate
 //
 // Concurrency is capped well under the default 40 TPS. Exceeding it earns a 429
 // for the whole customer id, which would take down every tenant's sending on
-// this deployment, not just the campaign that caused it.
+// this deployment, not just the campaign that caused it. Behind the RCSRouter
+// the account's limiter and in-flight slots do this instead (SendOne).
 func (a *AirtelRCS) Submit(ctx context.Context, submissions []Submission) ([]Receipt, error) {
 	if !a.sendConfigured() {
 		return nil, ErrRCSNotConfigured
@@ -380,6 +396,9 @@ func (a *AirtelRCS) submitOne(ctx context.Context, submission Submission) Receip
 
 	envelope, err := a.call(ctx, http.MethodPost,
 		"/conversation-message-acceptor/v1/rcs/message/send", nil, body)
+	if errors.Is(err, ErrRCSThrottled) {
+		return throttledReceipt(submission.MessageID, throttleWait(err))
+	}
 	if err != nil {
 		return Receipt{
 			MessageID: submission.MessageID,
@@ -411,12 +430,13 @@ func (e airtelError) Error() string {
 // screen can group by.
 func airtelSendErrorCode(err error) string {
 	if errors.Is(err, ErrRCSThrottled) {
-		return "carrier_throttled"
+		return RCSThrottled
 	}
 	var answer airtelError
 	if !errors.As(err, &answer) {
-		// No answer at all: the request may never have reached Airtel.
-		return "carrier_unreachable"
+		// No answer at all. Refused only if it provably never left; otherwise
+		// Airtel may have accepted it (SubmitTimeout keeps the hold).
+		return rcsSendFailure(err)
 	}
 	if code := airtelErrorCode(answer.message); code != "" {
 		return code
@@ -426,8 +446,12 @@ func airtelSendErrorCode(err error) string {
 		return "carrier_unauthorized"
 	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType:
 		return "platform_request_invalid"
-	case http.StatusRequestTimeout, 499, http.StatusGatewayTimeout:
+	case http.StatusRequestTimeout:
+		// Airtel's gateway never received the whole request.
 		return "carrier_unreachable"
+	case 499, http.StatusGatewayTimeout:
+		// Airtel's upstream was still working on it: it may yet be accepted.
+		return SubmitTimeout
 	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable:
 		return "carrier_unavailable"
 	}
@@ -479,6 +503,8 @@ func airtelErrorCode(message string) string {
 		return "invalid_recipient"
 	case has("mandatory request parameter", "either message content or templateid"): // 1-2
 		return "platform_request_invalid"
+	case has("resource_exhausted", "quota"): // Google's agent quota, p.67
+		return "agent_quota_exhausted"
 	case has("communication blocked", "opted out"): // Google 650
 		return "recipient_opted_out"
 	case has("404 not found", "not_found", "has not launched on the user's carrier"):

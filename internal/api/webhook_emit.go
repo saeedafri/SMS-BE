@@ -28,26 +28,42 @@ import (
 func (s *Server) emitWebhookEvent(ctx context.Context, identity store.Identity,
 	eventType string, data any) {
 
+	subscribed, ok := s.subscribedWebhooks(ctx, identity, eventType)
+	if !ok || len(subscribed) == 0 {
+		return
+	}
+	s.emitToWebhooks(ctx, identity, eventType, data, subscribed)
+}
+
+// subscribedWebhooks are the tenant's enabled endpoints for eventType. ok is
+// false when they could not be read, which has been logged.
+func (s *Server) subscribedWebhooks(ctx context.Context, identity store.Identity,
+	eventType string) (subscribed []store.WebhookEndpoint, ok bool) {
+
 	hooks, err := s.webhookEndpoints(ctx, identity)
 	if err != nil {
 		s.Logger.Warn("webhook fan-out skipped — endpoints unreadable",
 			"event", eventType, "error", err)
-		return
+		return nil, false
 	}
 	// "enabled"/"disabled" are the stored values — there is no "active".
 	// Comparing against the wrong word skipped every endpoint and the
 	// fan-out silently delivered nothing.
-	subscribed := hooks[:0:0]
 	for _, hook := range hooks {
 		if hook.Status == "enabled" && oneOf(eventType, hook.SubscribedEvents) {
 			subscribed = append(subscribed, hook)
 		}
 	}
-	// Most settled messages go to a tenant with no endpoint for them; encoding
-	// their payload anyway was 5% of everything the API allocated under load.
-	if len(subscribed) == 0 {
-		return
-	}
+	return subscribed, true
+}
+
+// emitToWebhooks encodes the event once and delivers it to each subscribed
+// endpoint. Most settled messages go to a tenant with no endpoint for them, so
+// callers check subscribedWebhooks first: encoding their payload anyway was 5%
+// of everything the API allocated under load.
+func (s *Server) emitToWebhooks(ctx context.Context, identity store.Identity,
+	eventType string, data any, subscribed []store.WebhookEndpoint) {
+
 	// { id, type, createdAt, data } is the documented shape; "event" stays
 	// beside "type" for endpoints written against the older body.
 	payload, err := json.Marshal(map[string]any{"id": uuid.New(), "type": eventType,
@@ -201,24 +217,32 @@ func (s *Server) deliverWebhook(ctx context.Context, identity store.Identity,
 // MessageSettled tells the tenant's webhooks a message reached a final state.
 // Runs off the settle path: a slow customer endpoint must not hold receipts up.
 func (s *Server) MessageSettled(_ context.Context, identity store.Identity, record store.MessageRecord) {
+	// SHADOW PUBLISH (multi-node cutover, off by default). Before the webhook
+	// work so it sees every settled message, including those whose tenant has
+	// no endpoints; it never blocks.
+	if s.ShadowSettled != nil {
+		s.ShadowSettled(identity, record)
+	}
 	event := "message.failed"
 	if record.Status == "delivered" {
 		event = "message.delivered"
 	}
-	data := map[string]any{
-		"messageId": record.ID, "status": record.Status, "channel": record.Channel,
-		"msisdn": record.Msisdn, "segments": record.Segments,
-		"costMinor": record.CostMinor, "currency": record.Currency,
-		"errorCode": record.ErrorCode, "errorClass": record.ErrorClass,
-		"deliveredAt": record.DeliveredAt, "updatedAt": record.UpdatedAt,
-	}
 	deliver := func(ctx context.Context) {
+		// Endpoints first: the payload map and failures.Resolve ran for every
+		// settled message, webhook or not, 2.0% of API CPU at 21k msg/s with
+		// no webhook configured (code-fixes.md #9). Same endpoints, same
+		// payload when there is one.
+		subscribed, ok := s.subscribedWebhooks(ctx, identity, event)
+		if !ok || len(subscribed) == 0 {
+			return
+		}
+		data := settledWebhookData(record)
 		// The same object the message log returns for this message, so a
 		// handler can branch on layer and retryable without a second call.
 		if event == "message.failed" {
 			data["failure"] = messageFailure(s.failureRules(ctx), record)
 		}
-		s.emitWebhookEvent(ctx, identity, event, data)
+		s.emitToWebhooks(ctx, identity, event, data, subscribed)
 	}
 	pool := s.webhooks
 	if pool == nil {
@@ -235,7 +259,18 @@ func (s *Server) MessageSettled(_ context.Context, identity store.Identity, reco
 		// Every worker busy and the queue full: a customer's endpoint is slow
 		// and the receipts behind it must not wait for it. Parked as a retry,
 		// which the retry worker delivers in a minute.
-		go s.parkWebhook(identity, event, data)
+		go s.parkWebhook(identity, event, settledWebhookData(record))
+	}
+}
+
+// settledWebhookData is a message.delivered / message.failed event's data.
+func settledWebhookData(record store.MessageRecord) map[string]any {
+	return map[string]any{
+		"messageId": record.ID, "status": record.Status, "channel": record.Channel,
+		"msisdn": record.Msisdn, "segments": record.Segments,
+		"costMinor": record.CostMinor, "currency": record.Currency,
+		"errorCode": record.ErrorCode, "errorClass": record.ErrorClass,
+		"deliveredAt": record.DeliveredAt, "updatedAt": record.UpdatedAt,
 	}
 }
 

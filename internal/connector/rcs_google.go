@@ -178,7 +178,7 @@ func (g *GoogleRBM) submitOne(ctx context.Context, submission Submission) Receip
 	response, err := g.do(ctx, http.MethodPost,
 		"/v1/phones/"+url.PathEscape(submission.Msisdn)+"/agentMessages?"+query.Encode(), encoded)
 	if err != nil {
-		return refuse("carrier_unreachable")
+		return refuse(rcsSendFailure(err))
 	}
 	defer response.Body.Close()
 
@@ -190,7 +190,7 @@ func (g *GoogleRBM) submitOne(ctx context.Context, submission Submission) Receip
 		// Not RCS-capable, or a tester who has not accepted the invite.
 		return refuse("unreachable_handset")
 	case response.StatusCode == http.StatusTooManyRequests:
-		return refuse("carrier_throttled")
+		return throttledReceipt(submission.MessageID, retryAfter(response.Header, time.Now()))
 	case response.StatusCode == http.StatusUnauthorized, response.StatusCode == http.StatusForbidden:
 		return refuse("carrier_unauthorized")
 	case response.StatusCode >= 500:
@@ -203,12 +203,12 @@ func (g *GoogleRBM) submitOne(ctx context.Context, submission Submission) Receip
 func (g *GoogleRBM) do(ctx context.Context, method, path string, payload []byte) (*http.Response, error) {
 	token, err := g.accessToken(ctx)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	request, err := http.NewRequestWithContext(ctx, method,
 		strings.TrimRight(g.BaseURL, "/")+path, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+token)

@@ -178,9 +178,10 @@ RELAY.lesson({
         { sign: '-', text: 'Unused tokens are not saved' },
       ],
       body: ['A bind may only write a <code>submit_sm</code> when it holds a token. Up to 1,000 TPS it issues one per tick at <code>1 s ÷ max_tps</code>; above that it ticks every millisecond and hands out <code>max_tps ÷ 1000</code> per tick, carrying the fraction. Unused tokens are not saved, so a quiet bind never bursts.',
-        'One tick per message capped a 10,000 TPS bind at 4,811 a second; the millisecond tick carried 8,057, still below the contracted 10,000. The commit records no other test conditions. The window is a second limit: at most <code>window_size</code> submits waiting for an answer.'],
+        'One tick per message capped a 10,000 TPS bind at 4,811 a second; the millisecond tick carried 8,057, still below the contracted 10,000. The commit records no other test conditions. The window is a second limit: at most <code>window_size</code> submits waiting for an answer.',
+        'So a bind sends at most window ÷ answer time: a window of 10 at the 100 ms answer Relay plans for is 100 a second, a fifth of Airtel’s 500–600 TPS. Boot logs a warning for each bind whose window cannot reach its <code>max_tps</code>. A worker pool sized to the window keeps it full.'],
       idea: 'Exceeding an operator’s contracted TPS is how a bind gets dropped, so the limit lives in the bind itself, not in any caller.',
-      refs: ['internal/connector/smpp.go::tokenInterval', 'internal/connector/smpp.go::SMPPBind.issueTokens', 'internal/connector/smpp.go::SMPPBind.exchange'] },
+      refs: ['internal/connector/smpp.go::tokenInterval', 'internal/connector/smpp.go::SMPPBind.issueTokens', 'internal/connector/smpp.go::SMPPBind.exchange', 'internal/connector/smpp_window.go::SMPPWindowCeiling', 'internal/connector/smpp_window.go::SMPPExpectedResponse=100 * time.Millisecond', 'internal/api/connections.go::smppWindowWarnings', 'internal/connector/smpp.go::SMPPBind.Submit', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'Verify codes first, bulk still moves', short: 'Priority', tag: 'How it works',
       show: ['send', 'router', 'bindA1', 'bindA2', 'jio', 'airtel', 'jiosmsc', 'routes', 'tokens'],
@@ -279,7 +280,7 @@ RELAY.lesson({
         { sign: '~', text: 'Each bind keeps its own TPS and window' },
         { sign: '+', text: 'Next: whether it arrived, by receipt' },
       ],
-      body: ['<ul><li>One route per country and channel picks the carrier; there is no failover to another.</li><li>The console’s rows become binds within a minute, for this environment only.</li><li>Each bind keeps its own TPS and window; Verify codes go first without starving bulk.</li><li>Throttling is retried for about 12 s, then refunded; missing binds and DLT ids are refused up front at no charge.</li></ul>'],
+      body: ['<ul><li>One route per country and channel picks the carrier, with no failover.</li><li>The console’s rows become binds within a minute, for this environment only.</li><li>Each bind keeps its own TPS and window; Verify codes go first without starving bulk.</li><li>Throttling is retried for about 12 s, then refunded; missing binds and DLT ids are refused up front, free.</li></ul>'],
       idea: 'An accepted <code>submit_sm</code> only means the operator took the message. Whether it arrived comes back later as a receipt.',
       refs: ['internal/connector/smpp.go::DialSMPP'] },
   ],
@@ -314,7 +315,7 @@ RELAY.lesson({
       { id: 'pg', kind: 'db', at: [-1, 8], tone: 'violet', icon: 'database', label: 'Postgres', sub: 'accounts, launches' },
       { id: 'reload', kind: 'block', at: [-1, 4], tone: 'blue', icon: 'refresh', label: 'ReloadRCS\nConnections', sub: 'every minute' },
       { id: 'send', kind: 'block', at: [3, 8], tone: 'blue', icon: 'send', label: 'Send\npipeline', sub: 'rcsPath, chooseLeg' },
-      { id: 'rcsrouter', kind: 'block', at: [3, 4], tone: 'mint', icon: 'layers', label: 'RCSRouter', sub: 'gateway per vendor' },
+      { id: 'rcsrouter', kind: 'block', at: [3, 4], tone: 'mint', icon: 'layers', label: 'RCSRouter', sub: 'paced accounts' },
       { id: 'airtel', kind: 'tower', at: [3, 0], tone: 'orange', icon: 'antenna', label: 'Airtel IQ', sub: 'static token' },
       { id: 'vi', kind: 'tower', at: [5.5, 0], tone: 'orange', icon: 'antenna', label: 'Vi RBM', sub: 'OAuth, cached' },
       { id: 'jio', kind: 'tower', at: [8, 0], tone: 'orange', icon: 'antenna', label: 'Jio JBM', sub: 'per assistant' },
@@ -394,13 +395,14 @@ RELAY.lesson({
         { at: [-3.3, 5.75, 0], text: 'rcs_connections rows', icon: 'database', small: true },
       ],
       changed: [
-        { sign: '+', text: 'One gateway per active rcs_connections row' },
-        { sign: '~', text: 'RCS_VENDOR, or one vendor’s env, overrides' },
-        { sign: '~', text: 'An empty router leaves RCS in sandbox mode' },
+        { sign: '+', text: 'One paced account per rcs_connections row' },
+        { sign: '~', text: 'An Airtel agent sits on one account' },
+        { sign: '~', text: 'RCS_VENDOR: one unpaced gateway instead' },
       ],
-      body: ['One vendor carries all RCS when <code>RCS_VENDOR</code> names it (airtel, vi or google), or when only Airtel’s or only Vi’s credentials are present in the environment. Otherwise the <code>RCSRouter</code> holds one gateway per active row of <code>rcs_connections</code>, refreshed by <code>ReloadRCSConnections</code> every minute.',
-        '<code>RCSRouter.Sync</code> keeps a gateway whose version is unchanged, with the tokens it has cached, and rebuilds the rest. An empty router leaves RCS in sandbox mode.'],
-      refs: ['internal/platform/config/config.go::Config.RCSCarrierName', 'internal/api/rcs_connections.go::Server.ReloadRCSConnections', 'internal/connector/rcs_router.go::RCSRouter.Sync', 'internal/connector/rcs_router.go::RCSRouter'] },
+      body: ['Production uses the <code>RCSRouter</code>: one account per active row of <code>rcs_connections</code>, several per carrier if need be, refreshed by <code>ReloadRCSConnections</code> every minute. <code>RCSRouter.Sync</code> keeps an unchanged account with its cached tokens and pacing, and rebuilds the rest. An empty router leaves RCS in sandbox mode.',
+        'Each account lists the agents it serves and is paced at its <code>max_tps</code> by an in-process limiter. Accounts sharing an agent split it by TPS, where the carrier lets one agent sit on several accounts. An Airtel agent belongs to one customer id, so more Airtel throughput means more agents or a higher grant.',
+        'Instead, when <code>RCS_VENDOR</code> names one vendor (airtel, vi or google), or only Airtel’s or only Vi’s credentials are in the environment, that single gateway carries all RCS: unpaced, 8 at a time, and a 429 is refunded at once. Production sets neither.'],
+      refs: ['internal/platform/config/config.go::Config.RCSCarrierName', 'internal/api/rcs_connections.go::Server.ReloadRCSConnections', 'internal/connector/rcs_router.go::RCSRouter.Sync', 'internal/connector/rcs_router.go::RCSRouter', 'internal/connector/rcs_limiter.go::RateLimiter', 'internal/connector/connector.go::submitEach', 'db/migrations/00105_rcs_connections_per_carrier.sql', 'db/migrations/00104_rcs_connection_rate.sql', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'Which vendor carries this message', short: 'Vendor pick', tag: 'Key idea',
       show: ['send', 'rcsrouter', 'airtel', 'vi', 'jio', 'google', 'ts', 'smpp', 'pg', 'reload'],
@@ -421,7 +423,7 @@ RELAY.lesson({
         { sign: '+', text: 'First vendor with an approved launch wins' },
       ],
       body: ['<code>Service.rcsPath</code> orders the configured vendors by route priority for the country, then adds configured vendors with no active RCS route at the end; they stay eligible. The first vendor where the sender’s agent has an approved launch wins.',
-        'If none has a launch, the gate refuses the send as <code>rcs_agent_not_resolved</code>. A message naming a vendor with no account gets <code>NO_RCS_CONNECTION</code>. Today that is recorded <code>carrier_rejected</code> (shown “failed”) and refunded, although no operator saw it.'],
+        'If none has a launch, the gate refuses the send as <code>rcs_agent_not_resolved</code>. A message naming a vendor with no account for its agent gets <code>NO_RCS_CONNECTION</code>. Today that is recorded <code>carrier_rejected</code> (shown “failed”) and refunded, although no operator saw it.'],
       refs: ['internal/sending/service.go::Service.rcsPath', 'internal/store/rcs_connections.go::RCSCarriersByPriority', 'internal/store/rcs_agents.go::CachedCarrierAgentID', 'internal/domain/messaging/gate.go::ErrRCSAgentNotResolved', 'internal/connector/rcs_router.go::RCSRouter.Submit', 'internal/sending/service.go::outcomeOf'] },
 
     { title: 'Choosing a leg before sending', short: 'Legs', tag: 'How it works',
@@ -485,9 +487,9 @@ RELAY.lesson({
         { sign: '~', text: 'Same gate, consent, hold and recording' },
         { sign: '-', text: 'Never on expired; a failed fallback ends' },
       ],
-      body: ['RCS receipts come back by webhook, not through the router: the carrier webhook hands them to the settler, and <code>afterSettlement</code> runs <code>fallbackAfterFailure</code> on an <code>undelivered</code> for a campaign’s primary leg. It sends the same recipient on the fallback leg through <code>SendBatch</code>: same gate, consent, hold and recording. A claim in <code>fallback_sends</code> makes a repeated receipt send once.',
+      body: ['RCS receipts come back by webhook, through the receipt log to the settler. On an <code>undelivered</code> for a campaign’s primary leg, <code>afterSettlement</code> runs <code>fallbackAfterFailure</code>, which sends the same recipient on the fallback leg through <code>SendBatch</code>: same gate, consent, hold and recording. A claim in <code>fallback_sends</code> makes a repeated receipt send once.',
         'Never on <code>expired</code>: “acting on silence is how a platform sends a delivered message a second time.” A failure on the fallback ends there.'],
-      refs: ['internal/api/carrier_webhooks.go::Server.receiveRCSWebhook', 'internal/sending/fallback_after_failure.go::Service.fallbackAfterFailure', 'internal/sending/fallback_after_failure.go::Service.sendFallback', 'internal/sending/service.go::Service.afterSettlement', 'internal/store/campaigns.go::ClaimFallback'] },
+      refs: ['internal/api/carrier_webhooks.go::Server.receiveRCSWebhook', 'internal/api/carrier_webhooks.go::Server.queueRCSDelivery', 'internal/sending/fallback_after_failure.go::Service.fallbackAfterFailure', 'internal/sending/fallback_after_failure.go::Service.sendFallback', 'internal/sending/service.go::Service.afterSettlement', 'internal/store/campaigns.go::ClaimFallback'] },
 
     { title: 'WhatsApp and email: not live yet', short: 'Fakes', tag: 'How it works',
       show: ['send', 'rcsrouter', 'airtel', 'vi', 'jio', 'google', 'ts', 'smpp', 'pg', 'reload', 'hook', 'fakes'],
@@ -533,7 +535,7 @@ RELAY.lesson({
 /*   back    inbound SMS [3,-1]; RecentSends [7.5,-1]; lane "webhook queue" above Webhook + SSE  */
 /*   main    operator tower [-1,8] → SMPPBind [-1,3.5] → receipt log [3,3.5] → Settler [7.5,3.5]  */
 /*           → webhooks + SSE [12,3.5]                                                           */
-/*   front   RCS vendor [-1,12] → carrier webhook [3,8] → Settler;  ClickHouse [7.5,8],           */
+/*   front   RCS vendor [-1,12] → carrier webhook [3,8] → receipt log; ClickHouse [7.5,8],        */
 /*           Postgres [12,8]; lane "waiting" in front of ClickHouse                              */
 /* ------------------------------------------------------------------ */
 RELAY.lesson({
@@ -564,7 +566,7 @@ RELAY.lesson({
       { id: 'out', kind: 'block', at: [12, 3.5], tone: 'blue', icon: 'send', label: 'Webhook + SSE', sub: 'in-memory queue' },
       { id: 'ch', kind: 'db', at: [7.5, 8], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'message_refs, rows' },
       { id: 'pg', kind: 'db', at: [12, 8], tone: 'violet', icon: 'wallet', label: 'Postgres', sub: 'refund rows' },
-      { id: 'rcshook', kind: 'block', at: [3, 8], tone: 'blue', icon: 'inbox', label: 'Carrier\nwebhook', sub: 'not kept on disk' },
+      { id: 'rcshook', kind: 'block', at: [3, 8], tone: 'blue', icon: 'inbox', label: 'Carrier\nwebhook', sub: 'to the receipt log' },
       { id: 'rcsv', kind: 'tower', at: [-1, 12], tone: 'orange', icon: 'antenna', label: 'RCS vendor', sub: 'POSTs events' },
     ],
     wires: [
@@ -577,7 +579,7 @@ RELAY.lesson({
       { id: 'w-settler-ch', from: 'settler', to: 'ch', via: [] },
       { id: 'w-settler-pg', from: 'settler', to: 'pg', via: [[9.75, 3.5], [9.75, 5.75], [12, 5.75]] },
       { id: 'w-rcsv-rcshook', from: 'rcsv', to: 'rcshook', via: [[3, 12]] },
-      { id: 'w-rcshook-settler', from: 'rcshook', to: 'settler', via: [[5.25, 8], [5.25, 3.5]] },
+      { id: 'w-rcshook-rlog', from: 'rcshook', to: 'rlog', via: [] },
     ],
     lanes: [
       { id: 'webhooks', from: [8.6, 1.6], to: [10.6, -0.4], label: 'webhook queue' },
@@ -657,7 +659,7 @@ RELAY.lesson({
       stats: { batch: '≤ 5,000 / 100 ms' },
       flows: [
         { path: ['rlog', 'settler'], kind: 'dlr', n: 5 },
-        { path: ['rcshook', 'settler'], kind: 'dlr', n: 1, delay: 0.5 },
+        { path: ['rcshook', 'rlog', 'settler'], kind: 'dlr', n: 1, delay: 0.5 },
       ],
       pills: [
         { at: 'settler', text: 'queue of 20,000', icon: 'layers' },
@@ -670,8 +672,8 @@ RELAY.lesson({
         { sign: '-', text: 'Late submit answers settle outside it' },
       ],
       body: ['Receipts queue for the <code>Settler</code> (room for 20,000), which takes up to 5,000 at a time or whatever arrived in 100 ms. A receipt used to be settled on the bind’s read loop, and sending fell to about 35 a second.',
-        'Every receipt, RCS webhook event and reconciler expiry goes through this one goroutine, so two of them never settle the same message at once. Late <code>submit_sm_resp</code> answers are applied outside it, so today a late refusal and an expiry of the same message can both refund.'],
-      refs: ['internal/sending/settler.go::Settler', 'internal/sending/settler.go::NewSettler', 'internal/sending/settler.go::Settler.Run', 'internal/sending/drain.go::Service.ApplyLateSubmit'] },
+        'Every receipt, RCS delivery event and reconciler expiry goes through this one goroutine, so two of them never settle the same message at once. Late <code>submit_sm_resp</code> answers are applied outside it, in batches of their own; a late refusal and an expiry still refund a message once, because <code>message_releases</code> records each refund.'],
+      refs: ['internal/sending/settler.go::Settler', 'internal/sending/settler.go::NewSettler', 'internal/sending/settler.go::Settler.Run', 'internal/sending/drain.go::Service.ApplyLateSubmits', 'internal/store/holds.go::ReleaseHolds', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'Finding the message', short: 'Lookup', tag: 'How it works',
       show: ['carrier', 'bind', 'settler', 'pg', 'ch', 'rcsv', 'rcshook', 'inbound', 'rlog', 'recent'],
@@ -705,16 +707,16 @@ RELAY.lesson({
       pills: [
         { at: 'pg', text: 'one refund row per group', icon: 'wallet' },
         { at: 'ch', text: 'rows retried 1 s → 30 s', icon: 'refresh' },
-        { at: 'settler', text: 'crash between: 2 refunds', icon: 'alert', warn: true, small: true },
+        { at: 'settler', text: 'crash between: 1 refund', icon: 'check', small: true },
       ],
       changed: [
         { sign: '+', text: 'settlementFor: an illegal move changes nothing' },
-        { sign: '+', text: 'Refunds first, in one transaction' },
-        { sign: '~', text: 'Then the rows; refund rows carry no id' },
+        { sign: '+', text: 'Refunds first, recorded per message' },
+        { sign: '~', text: 'A second settle writes rows, moves no money' },
       ],
-      body: ['<code>settlementFor</code> checks the transition is legal, so a replayed receipt changes nothing. Delivered keeps the held money as the charge; undelivered releases it. Refunds go first, in one transaction: one ledger row per tenant, currency and campaign, “Released holds for N undelivered messages”.',
-        'Then the rows are written, retried from 1 s up to 30 s. That is safe against retries inside the process. Today the refund rows carry no id, so a crash after the refund and before the rows land means a replay or the reconciler sees the old state and can refund twice.'],
-      refs: ['internal/sending/service.go::settlementFor', 'internal/store/wallet.go::AppendLedgerEntries', 'internal/store/message_writer.go::WriteMessages'] },
+      body: ['<code>settlementFor</code> checks the transition is legal, so a replayed receipt changes nothing. Delivered keeps the held money as the charge; undelivered releases it. Refunds go first, in one transaction: one ledger row per tenant, currency, campaign and journey, “Released holds for N undelivered messages”.',
+        'Then the rows are written, retried from 1 s up to 30 s. A crash between the two leaves the message looking unsettled, and a replay or the reconciler settles it again. Each refund is recorded per message in <code>message_releases</code>, in the same transaction, so that second pass writes the rows and moves no money.'],
+      refs: ['internal/sending/service.go::settlementFor', 'internal/store/holds.go::ReleaseHolds', 'internal/store/holds.go::entryKey', 'db/migrations/00098_refund_once.sql', 'internal/store/message_writer.go::WriteMessages', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'Telling the customer', short: 'Webhooks', tag: 'How it works',
       show: ['carrier', 'bind', 'settler', 'pg', 'ch', 'rcsv', 'rcshook', 'inbound', 'rlog', 'recent', 'out', 'webhooks'],
@@ -738,20 +740,20 @@ RELAY.lesson({
     { title: 'RCS receipts come by webhook', short: 'RCS DLRs', tag: 'Case',
       show: ['carrier', 'bind', 'settler', 'pg', 'ch', 'rcsv', 'rcshook', 'inbound', 'rlog', 'recent', 'out', 'webhooks'],
       focus: ['rcsv', 'rcshook', 'settler'], hot: ['rcshook'],
-      flows: [{ path: ['rcsv', 'rcshook', 'settler'], kind: 'dlr', n: 2 }],
+      flows: [{ path: ['rcsv', 'rcshook', 'rlog', 'settler'], kind: 'dlr', n: 2 }],
       pills: [
         { at: 'rcshook', text: 'wrong token → 404', icon: 'lock', warn: true },
         { at: 'rcsv', text: 'Google: signature check', icon: 'shield', small: true },
-        { at: 'ch', text: 'down: logged, 200, lost', icon: 'x', warn: true },
+        { at: 'ch', text: 'not on disk in 5 s: 503', icon: 'refresh' },
       ],
       changed: [
         { sign: '+', text: 'Allowlist and constant-time token check' },
-        { sign: '~', text: 'Matched by the stored carrier reference' },
-        { sign: '-', text: 'Not written to disk, not retried' },
+        { sign: '+', text: 'Written to the receipt log, then 200' },
+        { sign: '~', text: 'Settled in batches, like SMPP receipts' },
       ],
-      body: ['RCS vendors POST to <code>/v1/carrier-webhooks/rcs/{vendor}/{token}</code>. An address outside the allowlist or a wrong token, compared in constant time, gets a 404. An empty allowlist lets every address through. Google’s signature is checked too. A delivery event is matched by the stored carrier reference and settled by the same settler.',
-        'Today these events are not written to disk or retried. If ClickHouse is down or the reference is not recorded yet, the handler logs and answers 200, the event is lost, and the message later expires and is refunded.'],
-      refs: ['internal/api/carrier_webhooks.go::Server.mountCarrierWebhookRoutes', 'internal/api/carrier_webhooks.go::Server.receiveRCSWebhook', 'internal/api/carrier_webhooks.go::Server.applyRCSEvent', 'internal/connector/rcs_webhook.go::ParseAirtelWebhook', 'internal/connector/rcs_google.go::VerifyGoogleWebhookSignature', 'internal/sending/service.go::Service.ApplyDeliveryReport'] },
+      body: ['RCS vendors POST to <code>/v1/carrier-webhooks/rcs/{vendor}/{token}</code>. An address outside the allowlist or a wrong token, compared in constant time, gets a 404. An empty allowlist lets every address through. Google’s signature is checked too. A delivery event is appended to the same receipt log as SMPP receipts and answered 200 once it is on disk.',
+        'Not on disk within 5 s, it gets a 503 and the carrier sends it again. The settler matches events in batches by carrier reference, like SMPP receipts. One at a time, two ClickHouse reads each, webhooks managed about 37 a second; batched, a 2-vCPU copy settled 2,396 to 3,034 RCS messages a second.'],
+      refs: ['internal/api/carrier_webhooks.go::Server.mountCarrierWebhookRoutes', 'internal/api/carrier_webhooks.go::Server.receiveRCSWebhook', 'internal/api/carrier_webhooks.go::Server.queueRCSDelivery', 'internal/api/carrier_webhooks.go::rcsWebhookAckWait=5 * time.Second', 'internal/connector/rcs_webhook.go::ParseAirtelWebhook', 'internal/connector/rcs_google.go::VerifyGoogleWebhookSignature', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'The receipt beats its message', short: 'Early receipt', tag: 'Case',
       show: ['carrier', 'bind', 'settler', 'pg', 'ch', 'rcsv', 'rcshook', 'inbound', 'rlog', 'recent', 'out', 'webhooks', 'waiting'],
@@ -808,11 +810,11 @@ RELAY.lesson({
         { at: 'pg', text: 'refunds before rows', icon: 'wallet', small: true },
       ],
       changed: [
-        { sign: '~', text: 'SMPP receipts on disk; RCS events are not' },
+        { sign: '~', text: 'SMPP receipts and RCS events on disk first' },
         { sign: '~', text: 'One goroutine, batches, mostly from memory' },
-        { sign: '~', text: 'Known gaps sit at crash boundaries' },
+        { sign: '~', text: 'Each message refunded at most once' },
       ],
-      body: ['<ul><li>An SMPP receipt is on disk before the operator hears back; RCS webhook events are not.</li><li>One goroutine settles receipts and expiries, in batches, mostly from memory.</li><li>Illegal transitions are ignored, so replays are harmless.</li><li>Refunds land before rows. In-process retries are safe; a crash between the two can refund twice.</li></ul>'],
+      body: ['<ul><li>An SMPP receipt or RCS delivery event is on disk before the carrier hears back.</li><li>One goroutine settles receipts and expiries, in batches, mostly from memory.</li><li>Illegal transitions are ignored, so replays are harmless.</li><li>Refunds land before rows, once per message, so a crash between the two refunds nothing twice.</li></ul>'],
       idea: 'Delivered keeps the charge and everything else gets the money back. The known gaps sit at crash boundaries, not in the normal path.' },
   ],
 });
@@ -1069,7 +1071,7 @@ RELAY.lesson({
 /* ------------------------------------------------------------------ */
 /* 5. When no receipt comes                                            */
 /*                                                                     */
-/*   back    Reconciler [-0.5,3] → ClickHouse [3.5,3] → Settler [7.5,3]; lane "48–54 h band"      */
+/*   back    Reconciler [-0.5,3] → ClickHouse [3.5,3] → Settler [7.5,3]; lane "15-min slices"     */
 /*           sandbox [3.5,-1] → drainer [7.5,-1] → Settler                                       */
 /*   front   operator tower [-0.5,11] → SMPP bind [3.5,11] → ApplyLateSubmit [3.5,7] → Postgres   */
 /*           [7.5,7] ← Settler; lane "listens 48 h" in front of the bind                          */
@@ -1093,7 +1095,7 @@ RELAY.lesson({
     label: 'Reconciler, late submits and the sandbox',
     nodes: [
       { id: 'reconciler', kind: 'block', at: [-0.5, 3], tone: 'blue', icon: 'refresh', label: 'Reconciler', sub: 'every 15 min' },
-      { id: 'ch', kind: 'db', at: [3.5, 3], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'FindStaleMessages' },
+      { id: 'ch', kind: 'db', at: [3.5, 3], tone: 'orange', icon: 'database', label: 'ClickHouse', sub: 'HeldMessages' },
       { id: 'bind', kind: 'block', at: [3.5, 11], tone: 'mint', icon: 'plug', label: 'SMPP bind', sub: 'pending, in memory' },
       { id: 'carrier', kind: 'tower', at: [-0.5, 11], tone: 'orange', icon: 'antenna', label: 'Operator SMSC', sub: 'answers late' },
       { id: 'drainer', kind: 'block', at: [7.5, -1], tone: 'slate', icon: 'refresh', label: 'Sandbox\ndrainer', sub: 'every 2 s', size: 1.6, height: 0.9 },
@@ -1113,7 +1115,7 @@ RELAY.lesson({
       { id: 'w-drainer-settle', from: 'drainer', to: 'settle', via: [] },
     ],
     lanes: [
-      { id: 'band', from: [-0.1, 1.3], to: [1.75, -0.55], label: '48–54 h band' },
+      { id: 'band', from: [-0.1, 1.3], to: [1.75, -0.55], label: '15-min slices' },
       { id: 'pending', from: [2, 13], to: [6, 13], label: 'listens 48 h' },
     ],
   },
@@ -1137,21 +1139,21 @@ RELAY.lesson({
     { title: 'Every 15 minutes, look for silence', short: 'Reconciler', tag: 'How it works',
       show: ['carrier', 'bind', 'settle', 'pg', 'reconciler', 'ch', 'band'],
       focus: ['reconciler', 'ch', 'band'], hot: ['reconciler'],
-      stats: { window: '48–54 h', sweep: '≤ 50,000' },
+      stats: { window: '≈ 48 h', sweep: '50,000 a page' },
       flows: [{ path: ['reconciler', 'ch'], kind: 'msg', n: 1 }],
       pills: [
-        { at: 'ch', text: 'created 48–54 h ago', icon: 'clock' },
-        { at: 'reconciler', text: 'oldest first, ≤ 50,000', icon: 'list' },
-        { at: [-0.07, -0.52, 0], text: 'missed band: held', icon: 'alert', warn: true, small: true },
+        { at: 'ch', text: 'unchanged ≥ 48 h', icon: 'clock' },
+        { at: 'reconciler', text: 'from a saved position', icon: 'list' },
+        { at: [-0.07, -0.52, 0], text: 'nothing falls behind', icon: 'check', small: true },
       ],
       changed: [
-        { sign: '+', text: 'Queued, submitted or accepted, 48–54 h old' },
-        { sign: '~', text: 'Validity 48 h plus a 6 h band' },
-        { sign: '-', text: 'Out of the band: never picked again' },
+        { sign: '+', text: 'Walks forward from a saved position' },
+        { sign: '~', text: '15-min slices, 50,000 a page, 10-min budget' },
+        { sign: '+', text: 'A history sweep reaches back 366 days' },
       ],
-      body: ['The reconciler runs every 15 minutes. <code>FindStaleMessages</code> picks messages still queued, submitted or accepted that were created between 54 and 48 hours ago (the 48-hour validity window plus a 6-hour band), oldest first, up to 50,000 a run.',
-        'So a silent message expires 48 to 54 hours after it was created, if the reconciler runs in that band. Today one that falls out of the band, because ClickHouse was down for 6 hours or more than 50,000 a run piled up, is never picked again and stays held.'],
-      refs: ['internal/sending/reconciler.go::Service.Reconcile', 'internal/sending/reconciler.go::DefaultValidityWindow=48 * time.Hour', 'internal/sending/reconciler.go::ReconcileLookback=6 * time.Hour', 'internal/store/messages.go::FindStaleMessages', 'cmd/control-api/main.go::run'] },
+      body: ['The reconciler runs every 15 minutes. It walks <code>created_at</code> forward from a position saved in <code>reconciler_watermarks</code>, in 15-minute slices and pages of 50,000, up to 48 hours ago, and picks messages still queued, submitted or accepted. A slice left unfinished is read again, never passed.',
+        'Each run has a 10-minute budget. Behind that front, a history sweep walks back up to 366 days for rows written late or messages a restart forgot. Nothing falls out: a silent message expires about 48 hours after its last change (for most, about when it was sent), later only while the reconciler is behind.'],
+      refs: ['internal/sending/reconciler.go::Service.Reconcile', 'internal/sending/reconciler.go::DefaultValidityWindow=48 * time.Hour', 'internal/sending/reconciler.go::reconcileSlice=15 * time.Minute', 'internal/sending/reconciler.go::reconcileBudget=10 * time.Minute', 'internal/sending/reconciler.go::reconcileHorizon=366 * 24 * time.Hour', 'internal/store/messages.go::HeldMessages', 'db/migrations/00101_reconciler_watermark.sql', 'cmd/control-api/main.go::run', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'Expired, and refunded', short: 'Expire', tag: 'Key idea',
       show: ['carrier', 'bind', 'settle', 'pg', 'reconciler', 'ch', 'band'],
@@ -1205,17 +1207,17 @@ RELAY.lesson({
       flows: [{ path: ['carrier', 'bind', 'late'], kind: 'ok', n: 1, once: true }],
       pills: [
         { at: 'late', text: 'already expired: ignored', icon: 'ban', warn: true },
-        { at: 'settle', text: 'can both refund today', icon: 'alert', warn: true, small: true },
+        { at: 'settle', text: 'refunded once either way', icon: 'check', small: true },
         { at: 'bind', text: 'version two ahead', icon: 'layers', small: true },
       ],
       changed: [
         { sign: '~', text: 'Only queued or submitted messages move' },
         { sign: '~', text: 'From queued: a version two ahead' },
-        { sign: '-', text: 'Outside the settler: a double refund is possible' },
+        { sign: '~', text: 'Outside the settler, still refunded once' },
       ],
       body: ['<code>ApplyLateSubmit</code> only moves a message still queued or submitted. One the reconciler already expired stays expired, because its hold is already back. From queued it writes a version two ahead, not one, so the send path’s own version 2 cannot replace it.',
-        'Because it runs outside the settler, a late refusal and an expiry handled at the same moment can, today, both refund the same message.'],
-      refs: ['internal/sending/drain.go::Service.ApplyLateSubmit', 'internal/sending/drain.go::Service.lateSubmitted'] },
+        'It runs outside the settler, so a late refusal and an expiry can reach the same message at the same moment. Each refund is recorded per message in <code>message_releases</code>, so only the first moves money.'],
+      refs: ['internal/sending/drain.go::Service.ApplyLateSubmit', 'internal/sending/drain.go::Service.lateSubmitted', 'internal/store/holds.go::ReleaseHolds', 'db/migrations/00098_refund_once.sql', 'documentation/throughput-study/architecture-and-tests.md'] },
 
     { title: 'The sandbox: simulated sends', short: 'Sandbox', tag: 'How it works',
       show: ['carrier', 'bind', 'settle', 'pg', 'reconciler', 'ch', 'band', 'late', 'pending', 'sandbox', 'drainer'],
@@ -1263,17 +1265,17 @@ RELAY.lesson({
         { path: ['carrier', 'bind', 'late'], kind: 'ok', n: 1, delay: 0.8 },
       ],
       pills: [
-        { at: 'reconciler', text: 'its health matters', icon: 'gauge', warn: true },
+        { at: 'reconciler', text: 'resumes where it stopped', icon: 'refresh' },
         { at: 'late', text: 'writes on its own', icon: 'hourglass', small: true },
         { at: 'sandbox', text: 'test keys, no cost', icon: 'key', small: true },
       ],
       changed: [
-        { sign: '~', text: 'No receipt: expired and refunded at 48–54 h' },
+        { sign: '~', text: 'No receipt: expired and refunded at ~48 h' },
         { sign: '~', text: 'Late answers applied for 48 hours' },
         { sign: '~', text: 'Receipts and expiries share the settler' },
       ],
-      body: ['<ul><li>No receipt: expired and refunded 48–54 hours after creation, if the reconciler runs in that band.</li><li>A late operator answer is applied for 48 hours, unless the message already ended or the bind was redialled.</li><li>Receipts and expiries share the settler; late answers write on their own.</li><li>The sandbox simulates test-key sends at no cost, only where a channel is not live.</li></ul>'],
-      idea: 'Silence is refunded on a schedule. A message that misses its band stays held until someone looks, so the reconciler’s health matters.',
-      refs: ['internal/sending/reconciler.go::DefaultValidityWindow=48 * time.Hour', 'internal/sending/reconciler.go::ReconcileLookback=6 * time.Hour', 'internal/connector/smpp.go::lateSubmitWindow=48 * time.Hour'] },
+      body: ['<ul><li>No receipt: expired and refunded about 48 hours after its last change; none is skipped.</li><li>A late operator answer applies for 48 hours, unless the message ended or the bind redialled.</li><li>Receipts and expiries share the settler; late answers write alone; each refund happens once.</li><li>The sandbox simulates test-key sends free where a channel is not live.</li></ul>'],
+      idea: 'Silence is refunded on a schedule. The reconciler remembers where it got to, so a message expires late only while the reconciler is down.',
+      refs: ['internal/sending/reconciler.go::DefaultValidityWindow=48 * time.Hour', 'internal/sending/reconciler.go::Service.Reconcile', 'db/migrations/00101_reconciler_watermark.sql', 'internal/connector/smpp.go::lateSubmitWindow=48 * time.Hour'] },
   ],
 });

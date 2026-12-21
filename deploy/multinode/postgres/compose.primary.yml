@@ -1,0 +1,10 @@
+# Overlay on deploy/docker-compose.yml for the Postgres PRIMARY once a replica
+# exists: also listens on the private address so the replica (and app nodes
+# 2..n) can reach it. Loopback stays as it is for the local API.
+#
+#   docker compose -f docker-compose.yml -f multinode/postgres/compose.primary.yml up -d postgres
+
+services:
+  postgres:
+    ports:
+      - "${PRIMARY_PRIVATE_IP:?private address of this host}:15432:5432"

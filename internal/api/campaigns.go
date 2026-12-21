@@ -722,7 +722,8 @@ func (s *Server) rawSendingService(ctx context.Context) *sending.Service {
 		Notifier: s, Redis: s.Redis, Async: s.runAsync, LinkBaseURL: s.LinkBaseURL,
 		Channels: s.channelDisposition, ApprovedLinkCountries: s.ApprovedLinkCountries,
 		AppBaseURL: s.AppBaseURL, APIBaseURL: s.LinkBaseURL, EmailEvents: s.EmailEventWebhook,
-		Writer: s.Writer, Settler: s.Settler, Journal: s.SendJournal}
+		Writer: s.Writer, Settler: s.Settler, Journal: s.SendJournal, Secrets: s.Secrets,
+		Idempotency: s}
 }
 
 // StartSendCoalescer turns on batching for the transactional send API. Called
@@ -750,12 +751,13 @@ func (s *Server) StartSettlement(receiptLogDir string) {
 	writerCtx, stopWriter := context.WithCancel(context.Background())
 	settlerCtx, stopSettler := context.WithCancel(context.Background())
 	logCtx, stopLog := context.WithCancel(context.Background())
-	// A flush starts once a page's worth of rows waits (500 messages + their
-	// events), not only on the 100 ms tick. A campaign page waits on two writes
-	// (queued, then the operator's verdict) with two pages in flight, so the tick
-	// alone held one campaign near 3,400 msg/s (throughput study, 20 Dec 2026).
-	// Trickle traffic still gathers on the tick, so parts stay large.
-	s.Writer = store.NewMessageWriter(s.clickhouse, 100*time.Millisecond, 1_000)
+	// Group commit: a flush starts the moment rows wait and none is running, and
+	// everything that arrives meanwhile goes in the next one. A 100 ms tick held
+	// one campaign near 3,400 msg/s (a page waits on two writes); flushing at
+	// every 1,000 rows made each page its own small insert and cost 17,773
+	// against 21,144 msg/s at ten campaigns (20 Dec 2026). 50,000 rows caps one
+	// insert (tens of MB of rows in memory) so a backlog never becomes a giant one.
+	s.Writer = store.NewMessageWriter(s.clickhouse, 0, 50_000)
 	writerDone := make(chan struct{})
 	go func() { s.Writer.Run(writerCtx); close(writerDone) }()
 	s.Settler = sending.NewSettler(func(ctx context.Context) (*sending.Service, error) {
@@ -771,7 +773,10 @@ func (s *Server) StartSettlement(receiptLogDir string) {
 	logDone := make(chan struct{})
 	close(logDone)
 	if receiptLogDir != "" {
-		receipts, replayed, err := sending.OpenReceiptLog(receiptLogDir, s.Settler, s.Logger)
+		// Late submit outcomes share the log, so one survives a crash or a
+		// deploy until it is applied.
+		receipts, replayed, err := sending.OpenReceiptLogWithLate(receiptLogDir, s.Settler,
+			s.applyLoggedLate, s.Logger)
 		if err != nil {
 			// Receipts are then answered as they are queued, as before the log:
 			// a crash loses the ones not yet settled.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,6 +70,10 @@ const (
 	coalesceTimeout = 30 * time.Second
 )
 
+// CoalesceTimeout is coalesceTimeout for a caller that has to outlast a batch:
+// the send API, which stores a batch's outcome on an idempotency key.
+const CoalesceTimeout = coalesceTimeout
+
 // Coalescer runs the send pipeline in batches assembled from whatever is in
 // flight. The zero value is not usable; call NewCoalescer and Start.
 type Coalescer struct {
@@ -94,7 +99,43 @@ type pendingSend struct {
 	identity store.Identity
 	request  SendRequest
 	outcome  chan sendOutcome
+	// state is who owns the send: the queue, a batch that took it, or a
+	// caller that gave up on it first. Exactly one of take and abandon wins.
+	state atomic.Int32
 }
+
+const (
+	pendingQueued int32 = iota
+	pendingTaken
+	pendingAbandoned
+)
+
+// take claims a queued send for a batch. False means its caller abandoned it
+// first, and it must not be held, journaled or sent.
+func (p *pendingSend) take() bool {
+	return p.state.CompareAndSwap(pendingQueued, pendingTaken)
+}
+
+// abandon withdraws a send its caller stopped waiting for. False means a batch
+// has already taken it: it may go out, and the caller must wait for its
+// outcome rather than report a failure that did not happen.
+func (p *pendingSend) abandon() bool {
+	return p.state.CompareAndSwap(pendingQueued, pendingAbandoned)
+}
+
+// ErrSendAbandoned is a send whose caller gave up while it was still queued.
+// Nothing was held, journaled or sent, so it is safe to try again.
+var ErrSendAbandoned = errors.New("sending: send abandoned while queued; nothing was sent")
+
+// ErrOutcomeUnknown is a send a batch took whose outcome never came back
+// within takenSendWait. It may have gone out: an idempotency key over it must
+// stay claimed rather than be released for a retry to send again.
+var ErrOutcomeUnknown = errors.New("sending: send taken by a batch; outcome unknown")
+
+// takenSendWait is how long a caller whose own deadline has passed still waits
+// for a send a batch has taken. A batch runs inside coalesceTimeout, so its
+// answer arrives well within this; the margin covers resolving its service.
+const takenSendWait = coalesceTimeout + 15*time.Second
 
 type sendOutcome struct {
 	result SendResult
@@ -139,7 +180,11 @@ func (c *Coalescer) Stop() {
 		for {
 			select {
 			case pending := <-shard:
-				pending.answer(SendResult{}, errors.New("sending: shutting down"))
+				// Taken first, so a caller that abandoned it is not answered
+				// twice and one still waiting hears that nothing was sent.
+				if pending.take() {
+					pending.answer(SendResult{}, errors.New("sending: shutting down"))
+				}
 			default:
 				break drain
 			}
@@ -176,7 +221,21 @@ func (c *Coalescer) work(incoming chan *pendingSend) {
 			}
 		}
 
-		c.process(batch)
+		// A caller that gave up while its send was queued has already been
+		// told it failed. Sending it anyway was a duplicate send and a second
+		// charge: the API kept the send's idempotency key with no outcome, and
+		// the client's retry took the stale key over and sent again (review
+		// 2026-12-20, finding 1). Whatever is taken here is owed an answer.
+		taken := batch[:0]
+		for _, pending := range batch {
+			if pending.take() {
+				taken = append(taken, pending)
+			}
+		}
+		if len(taken) == 0 {
+			continue
+		}
+		c.process(taken)
 	}
 }
 
@@ -214,13 +273,27 @@ func (c *Coalescer) submit(ctx context.Context, identity store.Identity,
 	select {
 	case c.shardFor(identity.TenantID) <- pending:
 	case <-ctx.Done():
-		return SendResult{}, ctx.Err()
+		return SendResult{}, fmt.Errorf("%w: %w", ErrSendAbandoned, ctx.Err())
 	}
 	select {
 	case outcome := <-pending.outcome:
 		return outcome.result, outcome.err
 	case <-ctx.Done():
-		return SendResult{}, ctx.Err()
+	}
+	// Out of time. Still queued, the send is withdrawn and never goes out.
+	if pending.abandon() {
+		return SendResult{}, fmt.Errorf("%w: %w", ErrSendAbandoned, ctx.Err())
+	}
+	// A batch has it: it may already be held, journaled or on the wire. The
+	// caller is owed its real outcome, not a timeout for a message that was
+	// sent — reported as a failure, its retry sent and charged it again.
+	timer := time.NewTimer(takenSendWait)
+	defer timer.Stop()
+	select {
+	case outcome := <-pending.outcome:
+		return outcome.result, outcome.err
+	case <-timer.C:
+		return SendResult{}, fmt.Errorf("%w: %w", ErrOutcomeUnknown, ctx.Err())
 	}
 }
 
@@ -373,9 +446,23 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 		return
 	}
 
+	s.sendUnjournalled(ctx, plans, holds)
+}
+
+// sendUnjournalled is the batch without a journal: no SEND_JOURNAL_DIR, or the
+// journal's disk refused the write. Held, recorded, submitted and settled
+// before anyone is answered.
+//
+// The holds are recorded in pending_holds, as a campaign page's are, and
+// cleared once the queued rows land. A row write that failed after the hold
+// used to keep the money for good: no row, so the reconciler (which finds
+// messages) never found it (review-sendpath-money, finding 7). Now the
+// unrecorded-hold sweep gives it back.
+func (s *Service) sendUnjournalled(ctx context.Context, plans []*mixedPlan, holds map[walletKey]int64) {
+	stampCreatedAt(plans)
 	// One ledger entry per tenant and currency. The per-message path took a row
 	// lock per message, which serialised every send for a tenant behind one row.
-	plans = s.holdForBatch(ctx, plans, holds, uuid.Nil)
+	plans, pending := s.holdForBatch(ctx, plans, holds, uuid.Nil)
 	if len(plans) == 0 {
 		return
 	}
@@ -383,6 +470,22 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 	if err := s.recordMixedQueued(ctx, plans); err != nil {
 		failAll(plans, err)
 		return
+	}
+	if released := s.clearPendingHolds(ctx, pending); len(released) > 0 {
+		// A sweep resolved these tenants' holds before the rows landed and gave
+		// the money back; submitted now, their messages would go out free. Same
+		// rule as a campaign page (batch.go, ErrPageHoldReleased).
+		var keep []*mixedPlan
+		for _, plan := range plans {
+			if released[plan.pending.identity.TenantID] {
+				plan.pending.answer(SendResult{}, ErrPageHoldReleased)
+				continue
+			}
+			keep = append(keep, plan)
+		}
+		if plans = keep; len(plans) == 0 {
+			return
+		}
 	}
 
 	receipts, err := s.submitMixedBatch(ctx, plans)
@@ -392,6 +495,48 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 	}
 
 	s.settleMixedBatch(ctx, plans, receipts)
+}
+
+// pendingHold names one wallet's hold recorded in pending_holds.
+type pendingHold struct {
+	tenantID, id uuid.UUID
+}
+
+// clearPendingHolds forgets holds whose messages' rows are written. Left
+// pending by a failure here, the sweep finds every message and releases
+// nothing. It returns the tenants whose hold was already gone: resolved by the
+// sweep, which released the messages it did not find, so those messages must
+// not be submitted.
+func (s *Service) clearPendingHolds(ctx context.Context, holds []pendingHold) map[uuid.UUID]bool {
+	var released map[uuid.UUID]bool
+	for _, hold := range holds {
+		cleared, err := store.ClearPendingHold(ctx, s.DB, hold.tenantID, hold.id)
+		switch {
+		case err != nil:
+			if s.Logger != nil {
+				s.Logger.Warn("pending hold not cleared", "hold", hold.id, "error", err)
+			}
+		case !cleared:
+			if released == nil {
+				released = map[uuid.UUID]bool{}
+			}
+			released[hold.tenantID] = true
+		}
+	}
+	return released
+}
+
+// stampCreatedAt fixes the batch's created_at before its money moves, so the
+// pending hold and the rows name the same instant: the sweep finds a hold's
+// messages by (tenant, id, created_at).
+func stampCreatedAt(plans []*mixedPlan) {
+	// To the millisecond ClickHouse keeps: see SendBatch.
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	for _, plan := range plans {
+		if plan.createdAt.IsZero() {
+			plan.createdAt = now
+		}
+	}
 }
 
 // planMixedBatch resolves each message far enough to be gated, answering the
@@ -459,10 +604,15 @@ func (s *Service) planMixedBatch(ctx context.Context, batch []*pendingSend) (
 		segments := billing.SegmentCount(request.Body)
 		rate, err := store.CachedPricingRate(ctx, s.DB, s.Hot, identity.TenantID,
 			sender.Country, sender.Channel, "")
+		// Only a missing price is no_rate, as on the single-send path.
+		if err != nil && !errors.Is(err, store.ErrNotFound) && disposition != SendRefused {
+			pending.answer(SendResult{}, err)
+			continue
+		}
 		if err != nil && disposition != SendRefused {
 			pending.answer(SendResult{Status: "rejected", FailureCode: "no_rate",
 				Currency: refusalCurrency(identity, sender.Country)},
-				fmt.Errorf("sending: no rate for %s/%s", sender.Country, sender.Channel))
+				fmt.Errorf("%w: %s/%s", messaging.ErrNoRate, sender.Country, sender.Channel))
 			continue
 		}
 		if err != nil {
@@ -604,10 +754,13 @@ func (s *Service) loadTenantStates(ctx context.Context, plans []*mixedPlan,
 //
 // Under a batch id each hold has its own id (holdID), which is how a journal
 // replayed after a crash tells a batch whose money was taken from one whose
-// process died first.
+// process died first. Without one there is no journal to replay, so each hold
+// is recorded in pending_holds with its messages (store.HoldPage) and returned
+// for the caller to clear once their rows are written.
 func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
-	holds map[walletKey]int64, batch uuid.UUID) []*mixedPlan {
+	holds map[walletKey]int64, batch uuid.UUID) ([]*mixedPlan, []pendingHold) {
 
+	var pending []pendingHold
 	failed := map[walletKey]error{}
 	for key, total := range holds {
 		if total <= 0 {
@@ -615,10 +768,14 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 		}
 		var identity store.Identity
 		count := 0
+		var messages store.PendingHold
 		for _, plan := range plans {
 			if plan.refusal == "" && plan.walletKey() == key {
 				identity = plan.pending.identity
 				count++
+				messages.MessageIDs = append(messages.MessageIDs, plan.messageID)
+				messages.Costs = append(messages.Costs, plan.cost)
+				messages.CreatedAt = plan.createdAt
 			}
 		}
 		entry := store.LedgerEntry{
@@ -627,13 +784,20 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 		}
 		if batch != uuid.Nil {
 			entry.ID = holdID(batch, key)
+			if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, entry); err != nil {
+				failed[key] = err
+			}
+			continue
 		}
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, identity, entry); err != nil {
+		held, err := store.HoldPage(ctx, s.DB, identity, entry, messages)
+		if err != nil {
 			failed[key] = err
+			continue
 		}
+		pending = append(pending, pendingHold{tenantID: identity.TenantID, id: held.ID})
 	}
 	if len(failed) == 0 {
-		return plans
+		return plans, pending
 	}
 
 	kept := plans[:0]
@@ -651,7 +815,7 @@ func (s *Service) holdForBatch(ctx context.Context, plans []*mixedPlan,
 		}
 		plan.pending.answer(SendResult{}, err)
 	}
-	return kept
+	return kept, pending
 }
 
 // recordMixedQueued writes every message in the batch — queued and refused
@@ -664,8 +828,9 @@ func (s *Service) recordMixedQueued(ctx context.Context, plans []*mixedPlan) err
 // queuedWrite is the batch's rows as first recorded: queued, or rejected by
 // the gate.
 func queuedWrite(plans []*mixedPlan) store.MessageWrite {
-	// To the millisecond ClickHouse keeps: see SendBatch.
-	now := time.Now().UTC().Truncate(time.Millisecond)
+	// Stamped once per batch, before any hold, and kept if already set: the
+	// unjournalled path's pending holds were recorded with it.
+	stampCreatedAt(plans)
 	records := make([]store.MessageRecord, 0, len(plans))
 	events := make([]store.MessageEvent, 0, len(plans))
 	rollups := make([]store.RollupRow, 0, len(plans))
@@ -685,7 +850,7 @@ func queuedWrite(plans []*mixedPlan) store.MessageWrite {
 			// send to — the same choice the single-send path makes.
 			msisdn = plan.pending.request.Msisdn
 		}
-		plan.createdAt = now
+		now := plan.createdAt
 		sentByKind, sentByID := plan.pending.identity.Sender()
 		// A refused message was sent nothing, so there is no text to show.
 		var text *string
@@ -819,11 +984,27 @@ func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 			accepted = append(accepted, plan.queued)
 		}
 	}
-	write, releases, results := settledRows(accepted, receipts, time.Now().UTC())
+	write, results := settledRows(accepted, receipts, time.Now().UTC())
 
 	// Refunds before the callers are told anything, so a caller that reads its
-	// balance the instant it gets a rejection sees the money back.
-	if err := s.releaseHolds(ctx, uuid.Nil, releases); err != nil {
+	// balance the instant it gets a rejection sees the money back. By message,
+	// once each: a crash before the rows below land leaves the messages queued,
+	// and the reconciler's expiry of them must not refund them again.
+	held := make(map[uuid.UUID]store.MessageRecord, len(accepted))
+	for _, row := range accepted {
+		held[row.ID] = row
+	}
+	var releases []store.HoldRelease
+	for _, record := range write.Records {
+		if messaging.EffectOf(messaging.State(record.Status)) == messaging.EffectRelease {
+			row := held[record.ID]
+			releases = append(releases, store.HoldRelease{TenantID: row.TenantID, MessageID: row.ID,
+				Currency: row.Currency, AmountMinor: row.CostMinor})
+		}
+	}
+	if _, err := store.ReleaseHolds(ctx, s.DB, releases, describeRelease(
+		"Released hold for a message that was not sent",
+		"Released holds for %d messages that were not sent")); err != nil {
 		failAll(plans, err)
 		return
 	}
@@ -832,28 +1013,38 @@ func (s *Service) settleMixedBatch(ctx context.Context, plans []*mixedPlan,
 		return
 	}
 
+	answers := make(map[*mixedPlan]SendResult, len(plans))
+	keyed := map[uuid.UUID][]KeyedOutcome{}
 	for _, plan := range plans {
+		answer := results[plan.messageID]
 		if plan.refusal != "" {
-			plan.pending.answer(SendResult{
-				MessageID: plan.messageID, Status: "rejected",
-				FailureCode: plan.refusal, Segments: plan.segments,
-				Currency: plan.rate.Currency,
-			}, plan.refusalErr)
-			continue
+			answer = answerFor(plan.queued)
 		}
-		plan.pending.answer(results[plan.messageID], nil)
+		answers[plan] = answer
+		if ref := plan.pending.request.Idempotency; ref != nil {
+			tenant := plan.pending.identity.TenantID
+			keyed[tenant] = append(keyed[tenant], KeyedOutcome{IdempotencyRef: *ref, Result: answer})
+		}
+	}
+	// On the keys before the callers hear, as the journal path does once its
+	// batch is finished. Not fatal: the messages are sent and recorded, and
+	// the handler stores the same answer as it replies.
+	if err := s.completeKeys(ctx, keyed); err != nil && s.Logger != nil {
+		s.Logger.Warn("idempotency outcomes not stored by the batch", "error", err)
+	}
+	for _, plan := range plans {
+		plan.pending.answer(answers[plan], plan.refusalErr)
 	}
 }
 
 // settledRows is what the carriers' verdicts make of a batch's queued rows:
-// the rows to write, the holds to release per wallet, and each message's
-// result. A message no verdict names is still queued with its hold; the bind
+// the rows to write and each message's result. The holds to release are read
+// off the rows, per message (store.ReleaseHolds). A message no verdict names is still queued with its hold; the bind
 // reports it later, and it gets no row here.
 func settledRows(queued []store.MessageRecord, receipts map[string]connector.Receipt,
-	settled time.Time) (store.MessageWrite, map[walletKey]int64, map[uuid.UUID]SendResult) {
+	settled time.Time) (store.MessageWrite, map[uuid.UUID]SendResult) {
 
 	var write store.MessageWrite
-	releases := map[walletKey]int64{}
 	results := make(map[uuid.UUID]SendResult, len(queued))
 	for _, row := range queued {
 		receipt, found := receipts[row.ID.String()]
@@ -868,7 +1059,6 @@ func settledRows(queued []store.MessageRecord, receipts map[string]connector.Rec
 		errorCode, errorClass := outcome.codes()
 		if outcome.release {
 			cost = 0
-			releases[walletKey{tenantID: row.TenantID, currency: row.Currency}] += row.CostMinor
 		}
 		record := row
 		record.Status, record.ErrorCode, record.ErrorClass = string(state), errorCode, errorClass
@@ -894,30 +1084,7 @@ func settledRows(queued []store.MessageRecord, receipts map[string]connector.Rec
 		}
 		results[row.ID] = result
 	}
-	return write, releases, results
-}
-
-// releaseHolds refunds each wallet what the carriers refused. Under a batch
-// id, each refund is recorded once whoever applies it, so a journal replayed
-// after a crash cannot refund the same messages twice.
-func (s *Service) releaseHolds(ctx context.Context, batch uuid.UUID,
-	releases map[walletKey]int64) error {
-
-	for key, amount := range releases {
-		if amount <= 0 {
-			continue
-		}
-		entry := store.LedgerEntry{Currency: key.currency, Type: "refund", AmountMinor: amount,
-			Description: "Released holds for messages that were not sent"}
-		if batch != uuid.Nil {
-			entry.ID = uuid.NewSHA1(batch, []byte(key.tenantID.String()+":"+key.currency))
-		}
-		if _, err := store.AppendLedgerEntry(ctx, s.DB, store.Identity{TenantID: key.tenantID},
-			entry); err != nil {
-			return err
-		}
-	}
-	return nil
+	return write, results
 }
 
 // holdID is the ledger id of a batch's hold on one wallet.

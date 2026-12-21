@@ -141,7 +141,12 @@ func (j *JioRCS) submitOne(ctx context.Context, submission Submission) Receipt {
 		// webhook.
 		return Receipt{MessageID: submission.MessageID, Accepted: true, CarrierRef: submission.MessageID}
 	}
-	return refuse(jioResponseCode(response))
+	code := jioResponseCode(response)
+	if code == RCSThrottled {
+		// errCode 9 or 28, or a bare 429: the account's TPS, retried.
+		return throttledReceipt(submission.MessageID, retryAfter(response.Header, time.Now()))
+	}
+	return refuse(code)
 }
 
 func (j *JioRCS) Capability(ctx context.Context, agentID, msisdn string) (RCSCapability, error) {
@@ -247,12 +252,12 @@ var (
 func (j *JioRCS) do(ctx context.Context, assistant, method, path string, payload []byte) (*http.Response, error) {
 	token, err := j.accessToken(ctx, assistant)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	request, err := http.NewRequestWithContext(ctx, method,
 		strings.TrimRight(j.BaseURL, "/")+path, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -337,7 +342,7 @@ func jioTransportCode(err error) string {
 	case errors.Is(err, errJioTokenRefused):
 		return "carrier_unauthorized"
 	}
-	return "carrier_unreachable"
+	return rcsSendFailure(err)
 }
 
 // jioResponseCode reads a refused send: the errCode in the body when there is
@@ -365,7 +370,7 @@ func jioResponseCode(response *http.Response) string {
 	case http.StatusNotFound:
 		return "unreachable_handset"
 	case http.StatusTooManyRequests:
-		return "carrier_throttled"
+		return RCSThrottled
 	}
 	if response.StatusCode >= 500 {
 		return "carrier_unavailable"
@@ -386,7 +391,7 @@ func JioErrorCode(code int) string {
 	case 6:
 		return "recipient_monthly_limit"
 	case 9, 28:
-		return "carrier_throttled"
+		return RCSThrottled
 	case 7, 11, 12, 13, 14, 20:
 		return "carrier_unavailable"
 	case 23:
