@@ -344,7 +344,7 @@ RELAY.lesson({
         { sign: '~', text: 'Platform: process split, storage, bulk API' },
       ],
       body: ['Done since the first study: RCS webhooks settled in batches; a rate limiter per RCS account, with retry on 429; several accounts per carrier; the carrier-webhook zone at nginx; and Kafka adapters, off.',
-        'Still to build for SMS: windows set per operator, binds chosen by TPS, intermediate receipts (ACCEPTD, ENROUTE), receipts for each segment, and Airtel’s <code>BILLING_CATEGORY_UPDATE</code>.',
+        'Still to build for SMS: windows set per operator, binds chosen by TPS, and receipts for each segment. Intermediate receipts (ACCEPTD, ENROUTE) and Airtel’s <code>BILLING_CATEGORY_UPDATE</code> are handled.',
         'For everyone: the process split, so several nodes share the work; storage beyond one 99 GB disk; and a bulk send endpoint for API customers.'],
       idea: 'What is left sits in the SMS links, the one machine and its one disk. RCS settlement and the webhook door are no longer the gaps.',
       refs: ['documentation/throughput-study/architecture-and-tests.md', 'documentation/throughput-study/hundred-crore.md', 'internal/connector/smpp_window.go', 'deploy/multinode/RUNBOOK.md'] },

@@ -623,11 +623,11 @@ RELAY.lesson({
       changed: [
         { sign: '+', text: 'esm_class bit 2 marks a receipt' },
         { sign: '~', text: 'Fields read only before text:' },
-        { sign: '-', text: 'A receipt with no id: acked and dropped' },
+        { sign: '+', text: 'ACCEPTD, ENROUTE, 0x20: acked, not settled' },
       ],
-      body: ['<code>SMPPBind.handle</code> answers every PDU the operator sends. A <code>deliver_sm</code> is a receipt when bit 2 of its <code>esm_class</code> is set; otherwise it is a person replying, handed to <code>receiveInboundSMS</code> off the read loop. A receipt with that bit but no <code>id:</code> is acknowledged and dropped.',
-        '<code>parseDeliveryReceipt</code> reads <code>id</code>, <code>stat</code>, <code>err</code> and the dates, in IST, from the text before <code>text:</code>: a message saying “Your order id:4471902” once settled some other message. <code>stat</code> DELIVRD means delivered; anything else becomes a code such as <code>UNDELIV:001</code>.'],
-      refs: ['internal/connector/smpp.go::SMPPBind.handle', 'internal/connector/smpp.go::parseDeliveryReceipt', 'internal/connector/smpp.go::receiptFields', 'internal/connector/smpp.go::receiptTime', 'internal/api/inbound_sms.go::Server.receiveInboundSMS'] },
+      body: ['<code>SMPPBind.handle</code> answers every PDU the operator sends. A <code>deliver_sm</code> is a receipt when bit 2 of its <code>esm_class</code> is set; an intermediate notice (type 0x20) is acknowledged and dropped; anything else is a person replying, handed to <code>receiveInboundSMS</code> off the read loop. A receipt with no <code>id:</code> is acknowledged and dropped.',
+        '<code>parseDeliveryReceipt</code> reads <code>id</code>, <code>stat</code>, <code>err</code> and the dates, in IST, from the text before <code>text:</code>: a message saying “Your order id:4471902” once settled some other message. <code>stat</code> DELIVRD means delivered; ACCEPTD and ENROUTE are not final, so they settle nothing; anything else becomes a code such as <code>UNDELIV:001</code>.'],
+      refs: ['internal/connector/smpp.go::SMPPBind.handle', 'internal/connector/smpp.go::parseDeliveryReceipt', 'internal/connector/smpp.go::DeliveryReport.Final', 'internal/connector/smpp.go::receiptFields', 'internal/connector/smpp.go::receiptTime', 'internal/api/inbound_sms.go::Server.receiveInboundSMS'] },
 
     { title: 'On disk before the answer', short: 'Receipt log', tag: 'Key idea',
       show: ['carrier', 'bind', 'settler', 'pg', 'ch', 'rcsv', 'rcshook', 'inbound', 'rlog'],
@@ -909,7 +909,7 @@ RELAY.lesson({
         { sign: '-', text: 'Send path and ApplyLateSubmit do not ask' },
       ],
       body: ['<code>legalTransitions</code> is the whole machine in one place: queued, submitting, submitted, accepted, delivered, undelivered, rejected, carrier_rejected and expired. “A transition absent from this map is a bug, not an edge case.”',
-        'Settlement asks <code>CanTransition</code> before applying any receipt or expiry. Two writers do not: the send path, and <code>ApplyLateSubmit</code>, which writes queued → accepted or queued → carrier_rejected, moves the table does not list.'],
+        'Settlement asks <code>CanTransition</code> before applying any receipt or expiry. A receipt may also settle a submitted message straight to delivered or undelivered: an RCS send whose reply was lost (no wire drawn). Two writers do not ask: the send path, and <code>ApplyLateSubmit</code>, which writes queued → accepted or queued → carrier_rejected.'],
       refs: ['internal/domain/messaging/state.go::legalTransitions', 'internal/domain/messaging/state.go::CanTransition', 'internal/sending/drain.go::Service.ApplyLateSubmit'] },
 
     { title: 'The happy path', short: 'Happy path', tag: 'How it works',

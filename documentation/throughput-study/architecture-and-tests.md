@@ -58,11 +58,13 @@ Throttled (0x58) or queue full (0x14): 6 retries, 250 ms doubling to 4 s, then r
   Retry-After, at most 5 min); inline for 5 s, then a retry queue (up to 200,000 messages) until 6 h
   after creation or the message's TTL (`internal/connector/rcs_account.go`).
 - **A send whose reply is lost is not refunded at once** (`cdc0afc`): it stays `submitted` with its
-  hold and is never sent again; `carrier_unreachable` only when the request never left Relay. **Gap:** its
-  delivery webhook cannot settle it today (no carrier ref is kept for a `submitted` message, and
-  `submitted` → `delivered` is not a legal transition, `internal/domain/messaging/state.go`), so the
-  reconciler expires and refunds it after ~48 h even if it was delivered. The code comment and commit
-  message say otherwise.
+  hold and is never sent again; `carrier_unreachable` only when the request never left Relay. **Gap at
+  `b597a22`:** its delivery webhook cannot settle it (no carrier ref is kept for a `submitted` message,
+  and `submitted` → `delivered` is not a legal transition), so the reconciler expires and refunds it
+  after ~48 h even if it was delivered. **Fixed on branch `fix/rcs-smpp-settlement`** (in production once
+  merged): Jio, Vi and Google take Relay's own id, so a lost reply keeps it as the ref and the webhook
+  settles `submitted` → `delivered`/`undelivered`. Airtel and TrustSignal issue their own id in the lost
+  reply and accept none of ours, so theirs still expire (`internal/connector/rcs_send_outcome.go::SubmitTimeout`).
 - **Which path production uses:** the paced, multi-account router above, built from `rcs_connections`
   rows. With `RCS_VENDOR` (or one carrier's credentials in the environment) set, a single gateway sends
   unpaced, 8 at a time, and a 429 is refunded at once; production sets neither (checked 21 Dec 2026).
@@ -178,6 +180,8 @@ operators' grants (Airtel SMS 500–600 TPS per connection; Airtel RCS 40 per cu
 Still true: SMS window default 10 and equal round robin; SMPP throttle retries then refund; ACCEPTD and
 ENROUTE receipts settled as failures; receipts for segments 2+ unmatched; Airtel BILLING_CATEGORY_UPDATE
 ignored; the failure reasons' `customer_visible` flag never applied; API budget 25,000/s per tenant.
+(ACCEPTD/ENROUTE and BILLING_CATEGORY_UPDATE are fixed on branch `fix/rcs-smpp-settlement`: intermediate
+receipts settle nothing, and an outbound billing update settles delivered.)
 
 Changed since `2c4ddcb`: RCS limiter, retries, several accounts, batched webhooks, the nginx zone, lost
 replies kept, idempotency claimed first, refunds idempotent, the reconciler's watermark, ZSTD storage,
