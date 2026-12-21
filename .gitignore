@@ -10,3 +10,6 @@ coverage.out
 
 # Playwright MCP scratch output
 .playwright-mcp/
+
+# Vercel build output of the course (docs/explainer/vercel.json)
+docs/explainer/dist/

@@ -1,0 +1,18 @@
+rounds 10, tenants 100 (distinct 100), campaigns 100
+== ClickHouse messages (FINAL) for the run's tenants
+rows FINAL | distinct ids | distinct carrier_ref | null carrier_ref | delivered | read_at set | sum cost_minor | channel
+10000000	10000000	10000000	0	10000000	10000000	350000000	['RCS']
+raw rows (before FINAL collapses versions): 11661173
+== per campaign: min/max rows, min/max distinct msisdn, campaigns with a duplicate recipient
+100000	100000	100000	100000	0	100
+== statuses / error codes
+delivered		10000000
+== message_events by to_state
+accepted	10000000
+delivered	20000000
+queued	10000000
+== Postgres wallets
+tenants|net charged|min per tenant|max per tenant|refunds|adjustments|balance!=ledger|ledger entries|charge entries|pending holds
+100|350000000|3500000|3500000|0|0|0|20100|20000|0
+ledger entry types: charge|20000|350000000; topup|100|710000000
+expected net charge: 1 crore x 35 paise = 350000000

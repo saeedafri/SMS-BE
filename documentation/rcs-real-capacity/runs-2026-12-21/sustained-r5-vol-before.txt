@@ -1,0 +1,5 @@
+relay-local_chdata 6370022657
+relay-local_kafka-data 0
+relay-local_media 923160
+relay-local_pgdata 4320017268
+rootfs_used 18272423936

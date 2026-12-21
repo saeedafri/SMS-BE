@@ -1,0 +1,148 @@
+     2s requests=0 accepted=0 refused=0 inflight=0 peak=0 webhooks=0/0 err=0 | done 0/10 queued=0 sent=0 delivered=0 failed=0 rejected=0
+     3s requests=3949 accepted=3471 refused=0 inflight=478 peak=512 webhooks=0/3471 err=0 | done 0/10 queued=6000 sent=1500 delivered=0 failed=0 rejected=0
+     4s requests=14667 accepted=14155 refused=0 inflight=512 peak=512 webhooks=0/14155 err=0 | done 0/10 queued=15000 sent=14000 delivered=0 failed=0 rejected=0
+     7s requests=42449 accepted=41937 refused=0 inflight=512 peak=512 webhooks=34040/64270 err=0 | done 0/10 queued=11500 sent=27499 delivered=10001 failed=0 rejected=0
+     9s requests=52212 accepted=51700 refused=0 inflight=512 peak=512 webhooks=49052/82631 err=0 | done 0/10 queued=13000 sent=29897 delivered=18603 failed=0 rejected=0
+    10s requests=65066 accepted=64557 refused=0 inflight=509 peak=512 webhooks=70252/105897 err=0 | done 0/10 queued=13500 sent=30566 delivered=30934 failed=0 rejected=0
+    14s requests=87391 accepted=87014 refused=0 inflight=377 peak=512 webhooks=99339/144575 err=0 | done 0/10 queued=13000 sent=36417 delivered=44583 failed=0 rejected=0
+    15s requests=98212 accepted=98050 refused=0 inflight=162 peak=512 webhooks=115764/164920 err=0 | done 0/10 queued=13000 sent=41814 delivered=51686 failed=0 rejected=0
+    16s requests=104970 accepted=104713 refused=0 inflight=257 peak=512 webhooks=124571/177104 err=0 | done 0/10 queued=14000 sent=42631 delivered=59869 failed=0 rejected=0
+    18s requests=119872 accepted=119360 refused=0 inflight=512 peak=512 webhooks=149097/206422 err=0 | done 0/10 queued=15000 sent=42811 delivered=75189 failed=0 rejected=0
+    20s requests=136609 accepted=136097 refused=0 inflight=512 peak=512 webhooks=174112/235676 err=0 | done 0/10 queued=14500 sent=43766 delivered=89234 failed=0 rejected=0
+    23s requests=157044 accepted=156750 refused=0 inflight=294 peak=512 webhooks=210048/275310 err=0 | done 0/10 queued=12500 sent=45553 delivered=104947 failed=0 rejected=0
+    25s requests=167802 accepted=167290 refused=0 inflight=512 peak=512 webhooks=229124/296833 err=0 | done 0/10 queued=13500 sent=47061 delivered=116439 failed=0 rejected=0
+    28s requests=184800 accepted=184441 refused=0 inflight=359 peak=512 webhooks=252439/326885 err=0 | done 0/10 queued=11500 sent=52209 delivered=126291 failed=0 rejected=0
+    30s requests=199169 accepted=198667 refused=0 inflight=502 peak=512 webhooks=274129/351342 err=0 | done 0/10 queued=12000 sent=53005 delivered=140995 failed=0 rejected=0
+    31s requests=207017 accepted=206672 refused=0 inflight=345 peak=512 webhooks=286189/365556 err=0 | done 0/10 queued=15000 sent=54992 delivered=148008 failed=0 rejected=0
+    32s requests=217585 accepted=217075 refused=0 inflight=510 peak=512 webhooks=304136/386525 err=0 | done 0/10 queued=14000 sent=57601 delivered=157899 failed=0 rejected=0
+    34s requests=234255 accepted=233861 refused=0 inflight=394 peak=512 webhooks=329143/416856 err=0 | done 0/10 queued=13500 sent=58853 delivered=172647 failed=0 rejected=0
+    36s requests=247820 accepted=247308 refused=0 inflight=512 peak=512 webhooks=349166/441511 err=0 | done 0/10 queued=14500 sent=62986 delivered=183014 failed=0 rejected=0
+    39s requests=265530 accepted=265342 refused=0 inflight=188 peak=512 webhooks=369164/470365 err=0 | done 0/10 queued=13000 sent=68973 delivered=190527 failed=0 rejected=0
+    41s requests=277858 accepted=277346 refused=0 inflight=512 peak=512 webhooks=384172/489818 err=0 | done 0/10 queued=14000 sent=73180 delivered=202320 failed=0 rejected=0
+    43s requests=291816 accepted=291304 refused=0 inflight=512 peak=512 webhooks=399180/511665 err=0 | done 0/10 queued=13000 sent=80689 delivered=208311 failed=0 rejected=0
+    44s requests=303394 accepted=302882 refused=0 inflight=512 peak=512 webhooks=414182/531829 err=0 | done 0/10 queued=14000 sent=83777 delivered=217223 failed=0 rejected=0
+    47s requests=321360 accepted=321103 refused=0 inflight=257 peak=512 webhooks=440761/565174 err=0 | done 0/10 queued=14500 sent=85057 delivered=230443 failed=0 rejected=0
+    48s requests=332726 accepted=332214 refused=0 inflight=512 peak=512 webhooks=454185/584472 err=0 | done 0/10 queued=14000 sent=92416 delivered=238084 failed=0 rejected=0
+    51s requests=349648 accepted=349416 refused=0 inflight=232 peak=512 webhooks=469479/611792 err=0 | done 0/10 queued=13000 sent=97000 delivered=248500 failed=0 rejected=0
+    52s requests=361083 accepted=360571 refused=0 inflight=512 peak=512 webhooks=485811/632435 err=0 | done 0/10 queued=13000 sent=98637 delivered=259863 failed=0 rejected=0
+    54s requests=375007 accepted=374576 refused=0 inflight=431 peak=512 webhooks=500819/655995 err=0 | done 0/10 queued=14500 sent=106011 delivered=266489 failed=0 rejected=0
+    56s requests=388802 accepted=388290 refused=0 inflight=512 peak=512 webhooks=510823/676085 err=0 | done 0/10 queued=14500 sent=114182 delivered=272818 failed=0 rejected=0
+    58s requests=405897 accepted=405389 refused=0 inflight=508 peak=512 webhooks=525826/701646 err=0 | done 0/10 queued=13000 sent=123075 delivered=281425 failed=0 rejected=0
+    60s requests=424540 accepted=424028 refused=0 inflight=512 peak=512 webhooks=540833/728445 err=0 | done 0/10 queued=14000 sent=131972 delivered=290028 failed=0 rejected=0
+    62s requests=441417 accepted=440989 refused=0 inflight=428 peak=512 webhooks=546705/748645 err=0 | done 0/10 queued=14500 sent=141238 delivered=296262 failed=0 rejected=0
+    64s requests=453959 accepted=453447 refused=0 inflight=512 peak=512 webhooks=555843/766202 err=0 | done 0/10 queued=14000 sent=152848 delivered=299152 failed=0 rejected=0
+    66s requests=472146 accepted=471634 refused=0 inflight=512 peak=512 webhooks=570852/792551 err=0 | done 0/10 queued=13500 sent=162803 delivered=307197 failed=0 rejected=0
+    68s requests=485846 accepted=485359 refused=0 inflight=487 peak=512 webhooks=580852/812615 err=0 | done 0/10 queued=15000 sent=170737 delivered=312763 failed=0 rejected=0
+    70s requests=504718 accepted=504206 refused=0 inflight=512 peak=512 webhooks=595859/840062 err=0 | done 0/10 queued=13500 sent=181082 delivered=320918 failed=0 rejected=0
+    72s requests=520267 accepted=519771 refused=0 inflight=496 peak=512 webhooks=605862/863056 err=0 | done 0/10 queued=14000 sent=190736 delivered=327264 failed=0 rejected=0
+    74s requests=534846 accepted=534353 refused=0 inflight=493 peak=512 webhooks=615862/882894 err=0 | done 0/10 queued=14500 sent=198660 delivered=333340 failed=0 rejected=0
+    76s requests=550040 accepted=549528 refused=0 inflight=512 peak=512 webhooks=625862/903189 err=0 | done 0/10 queued=15000 sent=208076 delivered=338924 failed=0 rejected=0
+    78s requests=567392 accepted=566888 refused=0 inflight=504 peak=512 webhooks=640867/928877 err=0 | done 0/10 queued=14500 sent=215959 delivered=348541 failed=0 rejected=0
+    81s requests=584330 accepted=583826 refused=0 inflight=504 peak=512 webhooks=655867/954600 err=0 | done 0/10 queued=13000 sent=223333 delivered=356167 failed=0 rejected=0
+    82s requests=594581 accepted=594070 refused=0 inflight=511 peak=512 webhooks=665867/972159 err=0 | done 0/10 queued=14500 sent=230512 delivered=361988 failed=0 rejected=0
+    84s requests=611654 accepted=611142 refused=0 inflight=512 peak=512 webhooks=675878/996997 err=0 | done 0/10 queued=14500 sent=241988 delivered=368012 failed=0 rejected=0
+    86s requests=628684 accepted=628210 refused=0 inflight=474 peak=512 webhooks=685888/1020867 err=0 | done 0/10 queued=13500 sent=251825 delivered=374675 failed=0 rejected=0
+    88s requests=644633 accepted=644124 refused=0 inflight=509 peak=512 webhooks=695890/1043385 err=0 | done 0/10 queued=13500 sent=260417 delivered=382083 failed=0 rejected=0
+    90s requests=658602 accepted=658090 refused=0 inflight=512 peak=512 webhooks=705892/1064160 err=0 | done 0/10 queued=14000 sent=264841 delivered=392659 failed=0 rejected=0
+    92s requests=675864 accepted=675352 refused=0 inflight=512 peak=512 webhooks=715898/1087928 err=0 | done 0/10 queued=14500 sent=278874 delivered=395626 failed=0 rejected=0
+    94s requests=691987 accepted=691478 refused=0 inflight=509 peak=512 webhooks=730898/1115179 err=0 | done 0/10 queued=12500 sent=284428 delivered=406072 failed=0 rejected=0
+    96s requests=710499 accepted=709990 refused=0 inflight=509 peak=512 webhooks=745900/1146612 err=0 | done 0/10 queued=14500 sent=290518 delivered=416482 failed=0 rejected=0
+    98s requests=726666 accepted=726154 refused=0 inflight=512 peak=512 webhooks=755905/1169774 err=0 | done 0/10 queued=14500 sent=299793 delivered=423707 failed=0 rejected=0
+   101s requests=740939 accepted=740471 refused=0 inflight=468 peak=512 webhooks=765905/1191601 err=0 | done 0/10 queued=14000 sent=305752 delivered=432748 failed=0 rejected=0
+   103s requests=755716 accepted=755243 refused=0 inflight=473 peak=512 webhooks=780913/1216537 err=0 | done 0/10 queued=15000 sent=307879 delivered=443621 failed=0 rejected=0
+   105s requests=771637 accepted=771129 refused=0 inflight=508 peak=512 webhooks=790913/1239413 err=0 | done 0/10 queued=14000 sent=317870 delivered=451130 failed=0 rejected=0
+   106s requests=782946 accepted=782434 refused=0 inflight=512 peak=512 webhooks=800913/1256091 err=0 | done 0/10 queued=15000 sent=323034 delivered=457966 failed=0 rejected=0
+   108s requests=800270 accepted=799761 refused=0 inflight=509 peak=512 webhooks=815916/1285460 err=0 | done 0/10 queued=13000 sent=330716 delivered=468284 failed=0 rejected=0
+   111s requests=817901 accepted=817389 refused=0 inflight=512 peak=512 webhooks=830917/1312633 err=0 | done 0/10 queued=14500 sent=336545 delivered=477955 failed=0 rejected=0
+   112s requests=831221 accepted=830712 refused=0 inflight=509 peak=512 webhooks=835919/1330340 err=0 | done 0/10 queued=13500 sent=345922 delivered=481078 failed=0 rejected=0
+   114s requests=845708 accepted=845196 refused=0 inflight=512 peak=512 webhooks=845921/1351708 err=0 | done 0/10 queued=14500 sent=351957 delivered=492043 failed=0 rejected=0
+   116s requests=862160 accepted=861653 refused=0 inflight=507 peak=512 webhooks=861252/1377922 err=0 | done 0/10 queued=14500 sent=359689 delivered=499811 failed=0 rejected=0
+   118s requests=876905 accepted=876393 refused=0 inflight=512 peak=512 webhooks=871253/1399337 err=0 | done 0/10 queued=14500 sent=368917 delivered=506583 failed=0 rejected=0
+   120s requests=894552 accepted=894054 refused=0 inflight=499 peak=512 webhooks=886253/1429404 err=0 | done 0/10 queued=14000 sent=376231 delivered=516269 failed=0 rejected=0
+   122s requests=909885 accepted=909373 refused=0 inflight=512 peak=512 webhooks=896258/1451970 err=0 | done 0/10 queued=13500 sent=384556 delivered=522944 failed=0 rejected=0
+   125s requests=928367 accepted=927858 refused=0 inflight=509 peak=512 webhooks=906264/1477446 err=0 | done 0/10 queued=14500 sent=394419 delivered=530581 failed=0 rejected=0
+   127s requests=942966 accepted=942457 refused=0 inflight=509 peak=512 webhooks=916264/1497934 err=0 | done 0/10 queued=14000 sent=401500 delivered=537500 failed=0 rejected=0
+   128s requests=956723 accepted=956219 refused=0 inflight=504 peak=512 webhooks=926273/1519069 err=0 | done 0/10 queued=13500 sent=407249 delivered=546251 failed=0 rejected=0
+   131s requests=975417 accepted=974905 refused=0 inflight=512 peak=512 webhooks=941277/1547478 err=0 | done 0/10 queued=15000 sent=417145 delivered=554355 failed=0 rejected=0
+   132s requests=988836 accepted=988324 refused=0 inflight=512 peak=512 webhooks=951277/1566962 err=0 | done 0/10 queued=11000 sent=424149 delivered=562851 failed=0 rejected=0
+   134s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=961277/1584050 err=0 | done 0/10 queued=0 sent=431274 delivered=568726 failed=0 rejected=0
+   136s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=978865/1596373 err=0 | done 0/10 queued=0 sent=418482 delivered=581518 failed=0 rejected=0
+   138s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1001289/1612186 err=0 | done 0/10 queued=0 sent=405780 delivered=594220 failed=0 rejected=0
+   140s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1026305/1630681 err=0 | done 0/10 queued=0 sent=387799 delivered=612201 failed=0 rejected=0
+   142s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1046308/1644057 err=0 | done 0/10 queued=0 sent=373778 delivered=626222 failed=0 rejected=0
+   144s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1071310/1660848 err=0 | done 0/10 queued=0 sent=355786 delivered=644214 failed=0 rejected=0
+   146s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1101275/1680039 err=0 | done 0/10 queued=0 sent=337221 delivered=662779 failed=0 rejected=0
+   148s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1116315/1687614 err=0 | done 0/10 queued=0 sent=326248 delivered=673752 failed=0 rejected=0
+   150s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1141318/1704269 err=0 | done 0/10 queued=0 sent=312384 delivered=687616 failed=0 rejected=0
+   152s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1166323/1721515 err=0 | done 0/10 queued=0 sent=295731 delivered=704269 failed=0 rejected=0
+   154s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1186324/1734601 err=0 | done 0/10 queued=0 sent=282297 delivered=717703 failed=0 rejected=0
+   156s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1211328/1749908 err=0 | done 0/10 queued=0 sent=265399 delivered=734601 failed=0 rejected=0
+   158s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1231332/1763048 err=0 | done 0/10 queued=0 sent=253960 delivered=746040 failed=0 rejected=0
+   160s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1251333/1776313 err=0 | done 0/10 queued=0 sent=240222 delivered=759778 failed=0 rejected=0
+   162s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1276346/1790647 err=0 | done 0/10 queued=0 sent=223684 delivered=776316 failed=0 rejected=0
+   164s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1296347/1803305 err=0 | done 0/10 queued=0 sent=211792 delivered=788208 failed=0 rejected=0
+   166s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1316352/1817564 err=0 | done 0/10 queued=0 sent=198993 delivered=801007 failed=0 rejected=0
+   168s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1338785/1832917 err=0 | done 0/10 queued=0 sent=182433 delivered=817567 failed=0 rejected=0
+   170s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1361364/1848758 err=0 | done 0/10 queued=0 sent=168061 delivered=831939 failed=0 rejected=0
+   172s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1381367/1860941 err=0 | done 0/10 queued=0 sent=153697 delivered=846303 failed=0 rejected=0
+   174s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1406370/1878303 err=0 | done 0/10 queued=0 sent=139057 delivered=860943 failed=0 rejected=0
+   176s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1431375/1893280 err=0 | done 0/10 queued=0 sent=121696 delivered=878304 failed=0 rejected=0
+   178s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1450086/1905146 err=0 | done 0/10 queued=0 sent=111258 delivered=888742 failed=0 rejected=0
+   180s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1485094/1931357 err=0 | done 0/10 queued=0 sent=86300 delivered=913700 failed=0 rejected=0
+   182s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1510098/1947359 err=0 | done 0/10 queued=0 sent=68643 delivered=931357 failed=0 rejected=0
+   184s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1540104/1967566 err=0 | done 0/10 queued=0 sent=49051 delivered=950949 failed=0 rejected=0
+   186s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1575111/1993205 err=0 | done 0/10 queued=0 sent=25393 delivered=974607 failed=0 rejected=0
+   188s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1610112/2000000 err=0 | done 7/10 queued=0 sent=1325 delivered=998675 failed=0 rejected=0
+   190s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1635120/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   192s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1655125/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   194s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1680128/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   196s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1700134/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   198s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1725137/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   200s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1750141/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   202s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1775146/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   204s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1800152/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   206s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1824218/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   208s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1845155/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   210s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1870166/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   212s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1895169/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   214s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1920172/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   216s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=1965913/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+   218s requests=1000000 accepted=1000000 refused=0 inflight=0 peak=512 webhooks=2000000/2000000 err=0 | done 10/10 queued=0 sent=0 delivered=1000000 failed=0 rejected=0
+
+RCS N=100000 x 10 tenants  launch 2.8s  wall 218.4s  submit 7629/s  settle 4676/s
+carrier requests 7629/s  peak concurrency 512
+webhooks map[errors:map[] failed:0 latencyMax:1.139s latencyP50:30ms latencyP90:91ms latencyP95:217.4ms latencyP99:467.3ms peakConcurrency:512 perSecond:9352.642755921543 posted:2000000 reads:1000000 retries:0]
+pacing map[carrierHandlerMax:93ms carrierHandlerP50:50ms carrierHandlerP99:52.5ms max1s:9900 max30sAvg:7976.7 p50Second:7618 p99Second:9260 seconds:133]
+campaign 57c982dc-7ff6-4e5a-8e69-da0dd68e0c67 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign 86cf3fcf-2d98-43ef-a9c3-d543cbb09646 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign 5c2b26fe-b1a1-4017-b221-87153ea44612 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign 8318f8de-b5d3-435e-b2f2-74edb7d361a1 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign f93f59b0-d8cb-4b2a-bbe8-f801006cb661 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign 66c73c47-9ce3-4e83-a1a1-a0e10a761ef1 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign e2fcf816-de60-45e8-8a2c-5a53383efd9d sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign 18722d63-f889-4527-a20b-d2c981a37b23 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign 23636e2b-026a-452e-8abd-31b56411c915 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+campaign da9e13f5-5c71-4406-b9cc-47afa1eb8133 sent: delivered 100000 failed 0 rejected 0 sent 0 queued 0
+carrier map[accepted:1000000 badRequests:0 peakConcurrency:512 refused:0 requests:1000000 undelivered:0 webhookFailed:0 webhookPeakConcurrency:512 webhookReads:1000000 webhookRetries:0 webhooksPosted:2000000]
+wallet map[charged:35000000 expected:35000000]
+outcomes map[delivered:1000000 read_at set:1000000]
+relay-local-api          cpu avg  63.4% peak  95.7%  mem avg    825MiB peak    979MiB
+relay-local-postgres     cpu avg   6.3% peak 118.7%  mem avg    922MiB peak    982MiB
+relay-local-clickhouse   cpu avg  71.0% peak 112.4%  mem avg   1064MiB peak   1283MiB
+relay-local-redis        cpu avg   0.4% peak   1.9%  mem avg      5MiB peak      7MiB
+postgres: contacts +798295544 bytes (798/contact), campaign +514568 bytes (1/msg)
+clickhouse: +111970072 bytes (112/msg) map[campaign_counts:1681 message_events:39066960 message_rollup_hourly:2384 messages:63565117 server_log:143217342]
+postgres active (samples): [10× CPU	 SELECT count(*) FROM contacts c WHERE ($1::uuid IS NULL OR EXISTS ( SELECT 1 FROM contact_list_memb 10× CPU	 SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields ->> f, '')) <> '') 4× CPU	 WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at, 3× IO:WALSync	commit 1× CPU	SELECT set_config('app.tenant_id', $1, true)]
+clickhouse map[avgMs:117.9 calls:840 readRows:244476297 sample: SELECT id, status, segments, cost_minor, currency, campaign_id, campaign_name, journey_id, journey_name, channel, count seconds:99 writtenRows:0]
+clickhouse map[avgMs:19.1 calls:1757 readRows:4000000 sample:INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co seconds:33.5 writtenRows:4000000]
+clickhouse map[avgMs:15 calls:1757 readRows:8000000 sample:INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F seconds:26.4 writtenRows:9000000]
+clickhouse map[avgMs:15.9 calls:1197 readRows:0 sample:INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native seconds:19.1 writtenRows:0]
+clickhouse map[avgMs:11.6 calls:1202 readRows:1386554 sample:SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('TRUSTSIGNAL:lt-1797829740481165','TRUSTSI seconds:13.9 writtenRows:0]
+clickhouse map[avgMs:7.1 calls:1607 readRows:6545 sample:INSERT INTO message_rollup_hourly FORMAT Native seconds:11.5 writtenRows:6545]
+clickhouse parts map[mergeSeconds:52 merges:348 newParts:1757 rowsInserted:4000000 rowsMerged:21194718 table:messages]
+clickhouse parts map[mergeSeconds:20 merges:358 newParts:1757 rowsInserted:4000000 rowsMerged:37234541 table:message_events]
+clickhouse parts map[mergeSeconds:9 merges:68 newParts:325 rowsInserted:2001139 rowsMerged:18117265 table:server_log]
+clickhouse parts map[mergeSeconds:0 merges:321 newParts:1607 rowsInserted:9911 rowsMerged:9039 table:campaign_counts]
+clickhouse parts map[mergeSeconds:1 merges:321 newParts:1607 rowsInserted:6545 rowsMerged:9420 table:message_rollup_hourly]
+api errors: map[WARN request refused or slow:1500]
+errors: []

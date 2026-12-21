@@ -1,0 +1,240 @@
+{
+  "n": 6000,
+  "channel": "RCS",
+  "config": {
+    "batchSize": 500,
+    "dlrDelay": "2s",
+    "dlrFailPct": 0,
+    "rcsFailPct": 0,
+    "rcsRespDelay": "50ms",
+    "readDelay": "1s",
+    "readPct": 100,
+    "tenants": 1,
+    "trustsignal": "host.orb.internal:9090",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "c707f3ef-00b2-49c9-bb63-70aec3fa8b2d"
+  ],
+  "seedSeconds": 0.113009125,
+  "launchSeconds": 0.054666667,
+  "wallSeconds": 158.009576542,
+  "submitPerSecond": 39.006361313428435,
+  "settlePerSecond": 38.49509409217909,
+  "carrierRequestsPerSecond": 39.006361313428435,
+  "webhooks": {
+    "errors": {},
+    "failed": 0,
+    "latencyMax": "46ms",
+    "latencyP50": "5.7ms",
+    "latencyP90": "7.9ms",
+    "latencyP95": "8.7ms",
+    "latencyP99": "11.5ms",
+    "peakConcurrency": 4,
+    "perSecond": 77.49881862738354,
+    "posted": 12000,
+    "reads": 6000,
+    "retries": 0
+  },
+  "carrierPacing": {
+    "capTPS": 40,
+    "carrierHandlerMax": "61ms",
+    "carrierHandlerP50": "51ms",
+    "carrierHandlerP99": "51.2ms",
+    "max1s": 39,
+    "max30sAvg": 39,
+    "maxOverCap": 0,
+    "p50Second": 39,
+    "p99Second": 39,
+    "seconds": 154,
+    "secondsOverCap": 0
+  },
+  "campaigns": [
+    {
+      "id": "2c27836f-e00b-4fd6-b9f5-21a35e41d696",
+      "status": "sent",
+      "recipients": 6000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 0,
+        "Delivered": 6000,
+        "Failed": 0,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "accepted": 6000,
+    "badRequests": 0,
+    "peakConcurrency": 3,
+    "refused": 0,
+    "requests": 6000,
+    "undelivered": 0,
+    "webhookFailed": 0,
+    "webhookPeakConcurrency": 4,
+    "webhookReads": 6000,
+    "webhookRetries": 0,
+    "webhooksPosted": 12000
+  },
+  "wallet": {
+    "charged": 210000,
+    "expected": 210000
+  },
+  "outcomes": {
+    "delivered": 6000,
+    "read_at set": 6000
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 80,
+      "cpuPeakPct": 14.34,
+      "cpuAvgPct": 8.772750000000006,
+      "memPeakMiB": 524.1,
+      "memAvgMiB": 513.0512499999998
+    },
+    "relay-local-clickhouse": {
+      "samples": 80,
+      "cpuPeakPct": 65.16,
+      "cpuAvgPct": 28.424125000000004,
+      "memPeakMiB": 915.8,
+      "memAvgMiB": 861.1737499999999
+    },
+    "relay-local-postgres": {
+      "samples": 80,
+      "cpuPeakPct": 5.55,
+      "cpuAvgPct": 0.56975,
+      "memPeakMiB": 327,
+      "memAvgMiB": 326.4675000000002
+    },
+    "relay-local-redis": {
+      "samples": 80,
+      "cpuPeakPct": 1.72,
+      "cpuAvgPct": 0.6282500000000002,
+      "memPeakMiB": 6.934,
+      "memAvgMiB": 5.735924999999999
+    }
+  },
+  "postgresActive": {},
+  "slowClickHouse": [
+    {
+      "avgMs": 1.8,
+      "calls": "1416",
+      "readRows": "0",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('TRUSTSIGNAL:lt-1797829493680628','TRUSTSI",
+      "seconds": 2.5,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 5.2,
+      "calls": "159",
+      "readRows": "0",
+      "sample": "INSERT INTO server_log (at, level, msg, request_id, method, route, status, duration_ms, auth, tenant_id, user_id, operat",
+      "seconds": 0.8,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 3.7,
+      "calls": "213",
+      "readRows": "38718",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 0.8,
+      "writtenRows": "49359"
+    },
+    {
+      "avgMs": 3,
+      "calls": "213",
+      "readRows": "19359",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 0.6,
+      "writtenRows": "19359"
+    },
+    {
+      "avgMs": 3.9,
+      "calls": "81",
+      "readRows": "383",
+      "sample": " SELECT campaign_id, status, sum(delta) FROM campaign_counts WHERE tenant_id = 'c707f3ef-00b2-49c9-bb63-70aec3fa8b2d' AN",
+      "seconds": 0.3,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 2.1,
+      "calls": "159",
+      "readRows": "0",
+      "sample": "INSERT INTO sms.server_log (at, level, msg, request_id, method, route, status, duration_ms, auth, tenant_id, user_id, op",
+      "seconds": 0.3,
+      "writtenRows": "12096"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 1,
+      "merges": "42",
+      "newParts": "213",
+      "rowsInserted": "18960",
+      "rowsMerged": "192500",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "80",
+      "newParts": "213",
+      "rowsInserted": "19359",
+      "rowsMerged": "1144364",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 10,
+      "merges": "158",
+      "newParts": "159",
+      "rowsInserted": "12096",
+      "rowsMerged": "36032707",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "31",
+      "newParts": "153",
+      "rowsInserted": "296",
+      "rowsMerged": "84",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 0,
+      "merges": "30",
+      "newParts": "153",
+      "rowsInserted": "154",
+      "rowsMerged": "90",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 21257239,
+      "clickhouseBytes": {
+        "campaign_counts": 559,
+        "message_events": 145162,
+        "message_rollup_hourly": 3888,
+        "messages": 215981,
+        "server_log": 133884477
+      }
+    },
+    "seeded": {
+      "postgresBytes": 21232663,
+      "clickhouseBytes": {
+        "server_log": 133804255
+      }
+    },
+    "start": {
+      "postgresBytes": 16276503,
+      "clickhouseBytes": {
+        "server_log": 133801605
+      }
+    }
+  },
+  "apiErrors": {},
+  "errors": null,
+  "dropped": true
+}

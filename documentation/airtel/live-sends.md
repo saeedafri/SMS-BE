@@ -24,7 +24,6 @@ First real messages through Airtel IQ (no secrets in this file; credentials stay
 | 20 Dec 2026 21:02 | +917408485420 | transactional | Testing_RCS | HTTP 200, `INITIATED`, messageRequestId `01maa1a55fxew1dxkb1nw9yckh` |
 | 20 Dec 2026 21:20 | +917408485420 | transactional | Testing_RCS | **Through Relay** (`POST /v1/messages`, Textify Digitals account): message `d250250d-688d-4132-ba5d-eda5cd3894dc`, carrier AIRTEL, status accepted, Airtel ref `01maa2bkhn0x1zh9n58xkh8jqn`, 35 paise |
 | 21 Dec 2026 10:06 IST | +917408485420 | promotional | textify_sample_1 | **Through Relay** (`POST /v1/messages`, Textify Digitals account, sender TXTPRM, promotional agent): message `9478ddf0-4802-4af3-90b6-ba9b74a5db37`, carrier AIRTEL, status accepted, Airtel ref `01mabe63dcrgde3wcwgn36659g`, 35 paise |
-| scheduled 21 Dec 10:05 | +917408485420 | promotional | textify_sample_1 | through Relay; held until the 10:00-21:00 promotional window |
 | when Airtel approves | +917408485420 | transactional | textify_registration_confirmation (name=Afzal) | through Relay; template submitted by Relay, Airtel review PENDING |
 
 Capability check for +917408485420: RCS-capable on both agents (rich card, carousel, dial, open URL, calendar,
