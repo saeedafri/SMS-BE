@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -45,6 +46,11 @@ type trustsignal struct {
 	nextID      atomic.Uint64
 
 	hook *webhookPoster
+
+	// perSecond counts send requests by the wall-clock second they arrived,
+	// so a paced run can show the busiest single second, not only the average.
+	secMu     sync.Mutex
+	perSecond map[int64]int64
 }
 
 func startTrustsignal(addr string, ts *trustsignal) (*http.Server, error) {
@@ -76,6 +82,13 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ts.requests.Add(1)
+	arrived := time.Now().Unix()
+	ts.secMu.Lock()
+	if ts.perSecond == nil {
+		ts.perSecond = map[int64]int64{}
+	}
+	ts.perSecond[arrived]++
+	ts.secMu.Unlock()
 	now := ts.inFlight.Add(1)
 	defer ts.inFlight.Add(-1)
 	for peak := ts.peak.Load(); now > peak && !ts.peak.CompareAndSwap(peak, now); peak = ts.peak.Load() {
@@ -126,6 +139,53 @@ func (ts *trustsignal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ts.hook.schedule(ts.readDelay, event, nil)
 			}
 		})
+}
+
+// pacing is the per-second shape of the send requests the carrier saw: the
+// busiest single second, the busiest 30 s average, the median second, and how
+// many seconds went over capTPS (when one is set). The first and last second
+// of the run are partial and left out of the median.
+func (ts *trustsignal) pacing(capTPS int) map[string]any {
+	ts.secMu.Lock()
+	defer ts.secMu.Unlock()
+	if len(ts.perSecond) == 0 {
+		return nil
+	}
+	lo, hi := int64(math.MaxInt64), int64(0)
+	for sec := range ts.perSecond {
+		lo, hi = min(lo, sec), max(hi, sec)
+	}
+	counts := make([]int64, hi-lo+1)
+	for sec, n := range ts.perSecond {
+		counts[sec-lo] = n
+	}
+	var max1s, over, maxOver int64
+	for _, n := range counts {
+		max1s = max(max1s, n)
+		if capTPS > 0 && n > int64(capTPS) {
+			over++
+			maxOver = max(maxOver, n-int64(capTPS))
+		}
+	}
+	var max30 float64
+	for i := 0; i+30 <= len(counts); i++ {
+		var sum int64
+		for _, n := range counts[i : i+30] {
+			sum += n
+		}
+		max30 = math.Max(max30, float64(sum)/30)
+	}
+	inner := counts
+	if len(inner) > 2 {
+		inner = slices.Clone(counts[1 : len(counts)-1])
+	}
+	slices.Sort(inner)
+	out := map[string]any{"seconds": len(counts), "max1s": max1s, "max30sAvg": math.Round(max30*10) / 10,
+		"p50Second": inner[len(inner)/2], "p99Second": inner[min(len(inner)-1, len(inner)*99/100)]}
+	if capTPS > 0 {
+		out["capTPS"], out["secondsOverCap"], out["maxOverCap"] = capTPS, over, maxOver
+	}
+	return out
 }
 
 func (ts *trustsignal) accepts() int64 { return ts.accepted.Load() }
@@ -284,8 +344,8 @@ func (p *webhookPoster) summary() map[string]any {
 		at := func(q float64) string {
 			return sorted[min(int(q*float64(len(sorted))), len(sorted)-1)].Round(100 * time.Microsecond).String()
 		}
-		out["latencyP50"], out["latencyP90"], out["latencyP99"], out["latencyMax"] =
-			at(0.50), at(0.90), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
+		out["latencyP50"], out["latencyP90"], out["latencyP95"], out["latencyP99"], out["latencyMax"] =
+			at(0.50), at(0.90), at(0.95), at(0.99), sorted[len(sorted)-1].Round(time.Millisecond).String()
 	}
 	return out
 }
