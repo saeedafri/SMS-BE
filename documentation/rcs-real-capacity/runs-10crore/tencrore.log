@@ -123,3 +123,5 @@ ROUND 4: 371s, 2694/s settled, launch 13.3s, carrier total 4000000
   1170s carrier 4231021 (7037/s) backlog 768979 settled 4000000 active 10 (late 0) webhooks pending 1052624
   1180s carrier 4297728 (6671/s) backlog 702272 settled 4000000 active 10 (late 0) webhooks pending 1100561
   1190s carrier 4367714 (6999/s) backlog 632286 settled 4000000 active 10 (late 0) webhooks pending 1150545
+  1200s carrier 4440261 (7255/s) backlog 559739 settled 4000000 active 10 (late 0) webhooks pending 1203084
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
