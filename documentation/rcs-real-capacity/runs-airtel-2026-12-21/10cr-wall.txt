@@ -1,2 +1,22 @@
 start Mon Dec 21 19:21:44 IST 2026 epoch 1797861104
 crore 01 start 1797861104
+crore 01 end 1797865841 exit 0
+crore 02 start 1797865841
+crore 02 end 1797870664 exit 0
+crore 03 start 1797870664
+crore 03 end 1797875517 exit 0
+crore 04 start 1797875517
+crore 04 end 1797880635 exit 0
+crore 05 start 1797880635
+crore 05 end 1797885085 exit 0
+crore 06 start 1797885085
+crore 06 end 1797889654 exit 0
+crore 07 start 1797889654
+crore 07 end 1797893899 exit 0
+crore 08 start 1797893899
+crore 08 end 1797898161 exit 0
+crore 09 start 1797898161
+crore 09 end 1797902433 exit 0
+crore 10 start 1797902433
+crore 10 end 1797906669 exit 0
+end Tue Dec 22 08:01:09 IST 2026 epoch 1797906669

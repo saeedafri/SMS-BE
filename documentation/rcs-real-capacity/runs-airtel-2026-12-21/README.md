@@ -29,7 +29,31 @@ shape: no Kafka**, Redis on. Price 35 paise a message.
 | `smoke-429` | 2 × 10,000; Relay set to 400/s per ID, Airtel allows 266/s (Airtel grants less than configured) | 20,980 | 980 | 19,791 / 209 | **ALL PASS**: no loss, no double send, no wrong refund |
 | `api-3lakh` | 3 lakh through `POST /v1/messages` at 2,500/s, 8 customer IDs × 316/s | 300,000 accepted | 27 | 298,467 / 1,533 | **ALL PASS**; 2,492/s sustained; HTTP p50 42 ms, p99 317 ms; API to carrier p50 352 ms, p99 1.24 s |
 
-## The 10-crore run (in progress)
+## The 10-crore run: done, every crore passed
+
+**Result (21–22 Dec 2026): 10 crore RCS messages sent through `POST /v1/messages` and the fake Airtel IQ, every one
+accounted for.** 19:21 → 08:01 IST, 12 h 39 min wall clock; 45,074 s of sending = **2,219 sends a second** on average
+(1,965–2,389 per crore) on 2 cores / 8 GB. Every crore passed every strict check.
+
+| Total over 10 crore | |
+|---|---|
+| Accepted by the API (HTTP 202) | 10,00,00,000 |
+| Delivered (charged) | 9,93,00,600 |
+| Failed after acceptance (refunded) | 6,99,400 |
+| Sent to the carrier twice | **0** |
+| Settled more than once | **0** |
+| Airtel 429s (all retried, none lost) | 28,301 |
+| Wallets charged | ₹3,47,55,210.00 = delivered × 35 paise exactly |
+| Refunded | ₹2,44,790.00 = failed × 35 paise exactly |
+| Webhooks given up | 0 |
+
+Speed did not fall as data piled up: crores 7–10 ran at 2,376–2,389 a second with 6–9 crore already stored.
+
+### Storage over the whole run (measured: `storage/after-crore-01.txt` → `storage/final-10crore.txt`, 9 crore)
+
+ClickHouse volume grew **10.34 GB = 114.9 bytes a message**: `messages` 31.1, `message_events` 26.0, `message_refs`
+22.5 (kept 50 hours; the whole run fits inside that), `server_log` 16.0, ClickHouse's own logs 13.3 (kept 3 days).
+Postgres did not grow (vacuum reclaimed more than the ledger added). See `../storage-at-10-crore.md` for the projection.
 
 10 crore RCS through `POST /v1/messages`, as ten back-to-back runs of 1 crore (`10cr-api-01` … `10`). The harness
 keeps a record per send in memory, so one process cannot hold 10 crore. All data is kept, so Postgres and ClickHouse
@@ -47,6 +71,11 @@ the box's CPU and memory every 2 s.
 | 3 | **2,069** (1 crore in 4,833 s) | 358 ms / 1.04 s | 99,29,982 / 70,018 | 1,235 | **ALL PASS**; wallets ₹34,75,493.70 = delivered × 35 paise |
 | 4 | **1,965** (1 crore in 5,090 s) | 357 ms / 1.32 s | 99,30,472 / 69,528 | 1,060 | **ALL PASS**; wallets ₹34,75,665.20 = delivered × 35 paise |
 | 5 | **2,282** (1 crore in 4,382 s) | 240 ms / 0.88 s | 99,29,523 / 70,477 | 2,381 | **ALL PASS**; wallets ₹34,75,333.05 = delivered × 35 paise |
+| 6 | **2,217** (1 crore in 4,510 s) | 267 ms / 0.94 s | 99,29,881 / 70,119 | 1,954 | **ALL PASS**; wallets ₹34,75,458.35 = delivered × 35 paise |
+| 7 | **2,384** (1 crore in 4,195 s) | 193 ms / 0.73 s | 99,30,026 / 69,974 | 4,720 | **ALL PASS**; wallets ₹34,75,509.10 = delivered × 35 paise |
+| 8 | **2,383** (1 crore in 4,197 s) | 189 ms / 0.75 s | 99,30,102 / 69,898 | 4,403 | **ALL PASS**; wallets ₹34,75,535.70 = delivered × 35 paise |
+| 9 | **2,376** (1 crore in 4,209 s) | 184 ms / 0.79 s | 99,30,157 / 69,843 | 3,604 | **ALL PASS**; wallets ₹34,75,554.95 = delivered × 35 paise |
+| 10 | **2,389** (1 crore in 4,186 s) | 190 ms / 0.74 s | 99,30,353 / 69,647 | 4,831 | **ALL PASS**; wallets ₹34,75,623.55 = delivered × 35 paise |
 
 During crore 1 the box ran at 91–98% of its 2 cores (API ~0.75 core, ClickHouse ~0.56–0.68): through the API, 2 cores
 carry about 2,000–2,400 RCS a second, falling as stored data grows. Crore 2 started at about 1,870/s.
