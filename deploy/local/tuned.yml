@@ -1,0 +1,5 @@
+services:
+  clickhouse:
+    volumes:
+      - ./clickhouse-limits.xml:/etc/clickhouse-server/config.d/limits.xml:ro
+      - ./local/clickhouse-tuned.xml:/etc/clickhouse-server/config.d/zz-tuned.xml:ro

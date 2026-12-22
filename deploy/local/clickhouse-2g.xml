@@ -1,0 +1,34 @@
+<clickhouse>
+    <max_server_memory_usage replace="1">500000000</max_server_memory_usage>
+    <mark_cache_size replace="1">67108864</mark_cache_size>
+    <index_mark_cache_size>16777216</index_mark_cache_size>
+    <mmap_cache_size>256</mmap_cache_size>
+    <background_pool_size replace="1">3</background_pool_size>
+    <background_schedule_pool_size>8</background_schedule_pool_size>
+    <background_common_pool_size>2</background_common_pool_size>
+    <background_move_pool_size>1</background_move_pool_size>
+    <background_fetches_pool_size>1</background_fetches_pool_size>
+    <background_buffer_flush_schedule_pool_size>1</background_buffer_flush_schedule_pool_size>
+    <background_distributed_schedule_pool_size>1</background_distributed_schedule_pool_size>
+    <max_concurrent_queries>32</max_concurrent_queries>
+    <max_connections>128</max_connections>
+    <merge_tree><merge_max_block_size>2048</merge_max_block_size></merge_tree>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <rocksdb><column_family_options>
+        <write_buffer_size>16777216</write_buffer_size>
+        <max_write_buffer_number>2</max_write_buffer_number>
+    </column_family_options></rocksdb>
+    <profiles><default>
+        <max_memory_usage replace="1">300000000</max_memory_usage>
+        <max_threads>2</max_threads>
+        <max_block_size>8192</max_block_size>
+        <max_bytes_before_external_group_by replace="1">150000000</max_bytes_before_external_group_by>
+        <max_bytes_before_external_sort>150000000</max_bytes_before_external_sort>
+    </default></profiles>
+</clickhouse>

@@ -397,6 +397,13 @@ func run(ctx context.Context, r *report, admin *pgxpool.Pool, ch clickhouse, o o
 	}
 
 	if *apiSends > 0 && o.channel == "RCS" {
+		// Profile the API path too: it is the path customers use and the one no
+		// stored profile covered (bottlenecks.md, 22 Dec 2026).
+		if len(o.profileAt) > 0 {
+			apiProfiling, stopAPIProfiling := context.WithCancel(ctx)
+			defer stopAPIProfiling()
+			go profiler(apiProfiling, o.pprofURL, o.profileDir, o.profileAt, o.profileCPU)
+		}
 		var v *verdict
 		r.APILatency, v = measureRCSAPISends(ctx, admin, ch, ts, before, side, rcs, o)
 		r.Checks = v.lines

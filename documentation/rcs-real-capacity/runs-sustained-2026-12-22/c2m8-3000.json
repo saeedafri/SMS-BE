@@ -1,0 +1,114 @@
+{
+  "n": 1,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "400",
+    "accounts": 8,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 400
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "5s",
+    "dlrFailPct": 0.5,
+    "rcsFailPct": 0.2,
+    "rcsRespDelay": "80ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 8,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "bb05eceb-0f7a-48be-a3c3-32e61f594aab",
+    "c5404cd6-dcf6-4a86-b0d5-2fed85c3fb3d",
+    "ee494923-7051-460c-88c6-7be1ecb13f87",
+    "176e55be-fb1e-41c6-b01a-dbe7d459085b",
+    "451438ce-5054-4632-892f-421e122675a8",
+    "2d83a82d-2192-4006-bf90-c41f7d8bf2da",
+    "76b960d6-ec37-46e3-b456-faf3790571a1",
+    "78df1682-4136-4020-b651-50cf47d0986e"
+  ],
+  "seedSeconds": 0.026251292,
+  "apiLatency": {
+    "achievedPerSecond": 2487,
+    "askedPerSecond": 3000,
+    "concurrency": 1024,
+    "httpMs": {
+      "max": 5027.314,
+      "p50": 278.259,
+      "p90": 603.478,
+      "p99": 1026.126,
+      "p999": 1470.244
+    },
+    "reachedCarrier": 9980068,
+    "sendSeconds": 4020.7,
+    "sends": 10000000,
+    "statuses": {
+      "202 queued": 10000000
+    },
+    "toCarrierMs": {
+      "max": 5019.03,
+      "p50": 350.416,
+      "p90": 657.339,
+      "p99": 1069.631,
+      "p999": 1512.855
+    }
+  },
+  "launchSeconds": 0,
+  "wallSeconds": 0,
+  "submitPerSecond": 0,
+  "settlePerSecond": 0,
+  "campaigns": null,
+  "operator": null,
+  "wallet": null,
+  "outcomes": null,
+  "containers": null,
+  "postgresActive": null,
+  "slowClickHouse": null,
+  "clickhouseMerges": null,
+  "sizes": {
+    "seeded": {
+      "postgresBytes": 370121751,
+      "clickhouseBytes": {
+        "server_log": 2207016930
+      }
+    },
+    "start": {
+      "postgresBytes": 383491095,
+      "clickhouseBytes": {
+        "server_log": 2207015610
+      }
+    }
+  },
+  "apiErrors": null,
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 321 (by customer id map[Profile_ltc3923cd0_00:37 Profile_ltc3923cd0_01:39 Profile_ltc3923cd0_02:43 Profile_ltc3923cd0_03:49 Profile_ltc3923cd0_04:41 Profile_ltc3923cd0_05:33 Profile_ltc3923cd0_06:47 Profile_ltc3923cd0_07:32]), Relay retries after a 429 321",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "PASS every message settled: 0 still queued or sent",
+    "PASS delivered 9930240 + failed 69760 + rejected 0 == recipients 10000000",
+    "PASS delivered + failed (refunded) 10000000 == sent to the carrier 10000000 (accepted 9980068 + refused 19932)",
+    "PASS delivered 9930240 == carrier accepted 9980068 - reported failed 49828",
+    "PASS every message settled exactly once: 10000000 terminal events for 10000000 settled messages",
+    "PASS wallets charged 347558400 paise == delivered 9930240 x 35",
+    "PASS refunds 2441600 paise == failed 69760 x 35",
+    "PASS holds 350000000 paise == (delivered + failed) 10000000 x 35",
+    "PASS no webhook given up after 5 attempts: 0 gave up",
+    "NOTE webhooks posted 12958477 (reads 2978409), retried 0, errors map[]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched",
+    "PASS every API send accepted: 10000000 of 10000000 (map[202 queued:10000000])",
+    "PASS every accepted send has its own message id: 10000000 ids for 10000000",
+    "PASS Relay holds exactly the accepted sends: 10000000 messages for 10000000 accepted"
+  ],
+  "errors": null,
+  "dropped": true
+}

@@ -1,0 +1,33 @@
+# 2 GB box profile: overrides deploy/docker-compose.yml + docker-compose.local.yml
+services:
+  postgres:
+    command: >
+      postgres -c shared_buffers=96MB -c effective_cache_size=256MB
+               -c max_connections=40 -c work_mem=4MB -c maintenance_work_mem=32MB
+               -c autovacuum_max_workers=2 -c log_min_duration_statement=500
+    shm_size: 64mb
+    deploy:
+      resources:
+        limits: !override {memory: 320M}
+  clickhouse:
+    volumes:
+      - ./clickhouse-limits.xml:/etc/clickhouse-server/config.d/limits.xml:ro
+      - ./local/clickhouse-2g.xml:/etc/clickhouse-server/config.d/zz-2g.xml:ro
+    deploy:
+      resources:
+        limits: !override {memory: 768M, cpus: "1.5"}
+  redis:
+    command: redis-server --maxmemory 32mb --maxmemory-policy allkeys-lru --save ""
+    deploy:
+      resources:
+        limits: !override {memory: 48M, cpus: "0.5"}
+  api:
+    env_file: !override ./local/api-2g.env
+    environment:
+      GOMEMLIMIT: 360MiB
+      GOGC: "100"
+      GOMAXPROCS: "2"
+      CAMPAIGN_CONCURRENCY: "8"
+    deploy:
+      resources:
+        limits: !override {memory: 448M}

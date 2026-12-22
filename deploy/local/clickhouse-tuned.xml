@@ -1,0 +1,16 @@
+<clickhouse>
+    <!-- Bottleneck test: ClickHouse's own logging and sampling profiler off (bottlenecks.md #2). -->
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <query_views_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <profiles><default>
+        <log_queries>0</log_queries>
+        <query_profiler_real_time_period_ns>0</query_profiler_real_time_period_ns>
+        <query_profiler_cpu_time_period_ns>0</query_profiler_cpu_time_period_ns>
+    </default></profiles>
+</clickhouse>
