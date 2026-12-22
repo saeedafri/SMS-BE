@@ -29,8 +29,39 @@ func TestMultinodeDefaultsAreTheSingleNode(t *testing.T) {
 	if m.BindLease.TTL != 15*time.Second || m.BindLease.Renew != 5*time.Second {
 		t.Errorf("lease defaults %+v", m.BindLease)
 	}
+	if !m.NodeLease.Enabled || m.NodeLease.TTL != 15*time.Second || m.NodeLease.Wait != 90*time.Second {
+		t.Errorf("node lease defaults %+v, want on, 15s TTL, 90s wait", m.NodeLease)
+	}
 	if len(m.Warnings) != 0 {
 		t.Errorf("defaults warn: %v", m.Warnings)
+	}
+}
+
+// The primary-node lease is read in full, and turning it off is allowed (for
+// tests and tools) but said at boot, because a second full node on the same
+// database sends every live campaign twice.
+func TestNodeLeaseIsReadAndOffWarns(t *testing.T) {
+	setValidEnv(t)
+	t.Setenv("NODE_LEASE_TTL", "30s")
+	t.Setenv("NODE_LEASE_WAIT", "2m")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := cfg.Multinode.NodeLease; !l.Enabled || l.TTL != 30*time.Second || l.Wait != 2*time.Minute {
+		t.Fatalf("node lease %+v", l)
+	}
+
+	t.Setenv("NODE_LEASE", "off")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Multinode.NodeLease.Enabled {
+		t.Fatal("NODE_LEASE=off left the lease on")
+	}
+	if !strings.Contains(strings.Join(cfg.Multinode.Warnings, "\n"), "NODE_LEASE") {
+		t.Errorf("NODE_LEASE=off did not warn: %v", cfg.Multinode.Warnings)
 	}
 }
 
@@ -97,6 +128,9 @@ func TestMultinodeUnsafeOrUnknownConfigStopsTheProcess(t *testing.T) {
 		"lease renew too slow":      {map[string]string{"BIND_LEASE_TTL": "10s", "BIND_LEASE_RENEW": "6s"}, "twice"},
 		"lease ttl not a duration":  {map[string]string{"BIND_LEASE_TTL": "15"}, "duration"},
 		"negative shadow buffer":    {map[string]string{"BUS_SHADOW_BUFFER": "-1"}, "BUS_SHADOW_BUFFER"},
+		"node lease not on or off":  {map[string]string{"NODE_LEASE": "maybe"}, "NODE_LEASE"},
+		"node lease ttl too short":  {map[string]string{"NODE_LEASE_TTL": "2s"}, "NODE_LEASE_TTL"},
+		"node lease wait garbage":   {map[string]string{"NODE_LEASE_WAIT": "soon"}, "NODE_LEASE_WAIT"},
 		"transactional id with gap": {merge(kafka, "KAFKA_TRANSACTIONAL_ID", "relay 1"), "TRANSACTIONAL_ID"},
 	}
 	for name, c := range cases {

@@ -1,0 +1,126 @@
+{
+  "n": 1,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "2000",
+    "accounts": 8,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 2000
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "5s",
+    "dlrFailPct": 0.5,
+    "rcsFailPct": 0.2,
+    "rcsRespDelay": "80ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 8,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "27900c29-78c5-4664-af96-d13217373be0",
+    "6b270f00-ff56-41af-a4dc-82a61ba3f9cd",
+    "58299735-3f33-4cf9-9897-fdbf5d6d61b4",
+    "1b683a20-9c52-4684-bb53-df5f79173428",
+    "535a8d03-dcf4-46fd-b8eb-2302cb19f569",
+    "9cf59005-9738-4185-891b-1440e7a422d2",
+    "df03fb25-608f-4214-999f-a61b96a8d531",
+    "336fe671-b091-4ca8-be4b-c0fd05e73b15"
+  ],
+  "seedSeconds": 0.024320834,
+  "apiLatency": {
+    "achievedPerSecond": 2498,
+    "askedPerSecond": 2500,
+    "concurrency": 1024,
+    "httpMs": {
+      "max": 1276.631,
+      "p50": 35.764,
+      "p90": 115.499,
+      "p99": 267.249,
+      "p999": 472.198
+    },
+    "reachedCarrier": 940226,
+    "sendSeconds": 400.3,
+    "sends": 1000000,
+    "statuses": {
+      "202 queued": 942135,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": EOF": 44380,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": dial tcp 127.0.0.1:8080: connect: conn": 13485
+    },
+    "toCarrierMs": {
+      "max": 23026.074,
+      "p50": 42.069,
+      "p90": 127.706,
+      "p99": 284.251,
+      "p999": 509.227
+    }
+  },
+  "launchSeconds": 0,
+  "wallSeconds": 0,
+  "submitPerSecond": 0,
+  "settlePerSecond": 0,
+  "campaigns": null,
+  "operator": null,
+  "wallet": null,
+  "outcomes": null,
+  "containers": null,
+  "postgresActive": null,
+  "slowClickHouse": null,
+  "clickhouseMerges": null,
+  "sizes": {
+    "seeded": {
+      "postgresBytes": 391978007,
+      "clickhouseBytes": {
+        "server_log": 2689905787
+      }
+    },
+    "start": {
+      "postgresBytes": 391896087,
+      "clickhouseBytes": {
+        "server_log": 2689900176
+      }
+    }
+  },
+  "apiErrors": null,
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 0 (by customer id map[Profile_ltf8676540_00:0 Profile_ltf8676540_01:0 Profile_ltf8676540_02:0 Profile_ltf8676540_03:0 Profile_ltf8676540_04:0 Profile_ltf8676540_05:0 Profile_ltf8676540_06:0 Profile_ltf8676540_07:0]), Relay retries after a 429 0",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "FAIL every message settled: 891 still queued or sent",
+    "FAIL delivered 934645 + failed 6611 + rejected 0 == recipients 942147",
+    "FAIL delivered + failed (refunded) 941256 == sent to the carrier 942125 (accepted 940226 + refused 1899)",
+    "FAIL delivered 934645 == carrier accepted 940226 - reported failed 4714",
+    "PASS every message settled exactly once: 941256 terminal events for 941256 settled messages",
+    "FAIL wallets charged 32743760 paise == delivered 934645 x 35",
+    "PASS refunds 231385 paise == failed 6611 x 35",
+    "FAIL holds 32975145 paise == (delivered + failed) 941256 x 35",
+    "FAIL no webhook given up after 5 attempts: 1024 gave up",
+    "NOTE webhooks posted 1219977 (reads 280547), retried 5303, errors map[Post \"http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829:6327]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched",
+    "FAIL every API send accepted: 942135 of 1000000 (map[202 queued:942135 error Post \"http://127.0.0.1:8080/v1/messages\": EOF:44380 error Post \"http://127.0.0.1:8080/v1/messages\": dial tcp 127.0.0.1:8080: connect: conn:13485])",
+    "PASS every accepted send has its own message id: 942135 ids for 942135",
+    "FAIL Relay holds exactly the accepted sends: 942147 messages for 942135 accepted"
+  ],
+  "errors": [
+    "FAIL every message settled: 891 still queued or sent",
+    "FAIL delivered 934645 + failed 6611 + rejected 0 == recipients 942147",
+    "FAIL delivered + failed (refunded) 941256 == sent to the carrier 942125 (accepted 940226 + refused 1899)",
+    "FAIL delivered 934645 == carrier accepted 940226 - reported failed 4714",
+    "FAIL wallets charged 32743760 paise == delivered 934645 x 35",
+    "FAIL holds 32975145 paise == (delivered + failed) 941256 x 35",
+    "FAIL no webhook given up after 5 attempts: 1024 gave up",
+    "FAIL every API send accepted: 942135 of 1000000 (map[202 queued:942135 error Post \"http://127.0.0.1:8080/v1/messages\": EOF:44380 error Post \"http://127.0.0.1:8080/v1/messages\": dial tcp 127.0.0.1:8080: connect: conn:13485])",
+    "FAIL Relay holds exactly the accepted sends: 942147 messages for 942135 accepted"
+  ],
+  "dropped": true
+}

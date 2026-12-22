@@ -109,14 +109,18 @@ func (s *Server) OperatorLogin(ctx context.Context, request gen.OperatorLoginReq
 		// Same constant-time shape as tenant login: an unknown operator address
 		// must cost the same as a known one with the wrong password, or the
 		// timing difference enumerates staff accounts.
-		auth.VerifyPassword(auth.DummyHash, request.Body.Password)
+		_, _ = auth.VerifyPasswordContext(ctx, auth.DummyHash, request.Body.Password)
 		failed("unknown_address")
 		return unauthorized, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !auth.VerifyPassword(hash, request.Body.Password) {
+	matched, err := auth.VerifyPasswordContext(ctx, hash, request.Body.Password)
+	if err != nil {
+		return nil, err
+	}
+	if !matched {
 		failed("wrong_password")
 		return unauthorized, nil
 	}

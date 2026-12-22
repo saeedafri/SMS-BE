@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func setValidEnv(t *testing.T) {
 	t.Helper()
@@ -263,5 +266,62 @@ func TestDevEndpointsRefuseToStartInProduction(t *testing.T) {
 	t.Setenv("ENABLE_DEV_ENDPOINTS", "true")
 	if _, err := Load(); err != nil {
 		t.Fatalf("a test box with dev endpoints refused to start: %v", err)
+	}
+}
+
+// Defaults: a 100 ms ClickHouse write linger, and every request logged.
+func TestWriteVolumeDefaults(t *testing.T) {
+	setValidEnv(t)
+	t.Setenv("CLICKHOUSE_WRITE_LINGER", "")
+	t.Setenv("REQUEST_LOG_SUCCESS_SAMPLE", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ClickHouseWriteLinger != 100*time.Millisecond {
+		t.Errorf("ClickHouseWriteLinger = %v, want 100ms", cfg.ClickHouseWriteLinger)
+	}
+	if cfg.RequestLogSuccessSample != 1 {
+		t.Errorf("RequestLogSuccessSample = %d, want 1 (log every request)", cfg.RequestLogSuccessSample)
+	}
+}
+
+func TestWriteVolumeSettingsAreRead(t *testing.T) {
+	setValidEnv(t)
+	t.Setenv("CLICKHOUSE_WRITE_LINGER", "0")
+	t.Setenv("REQUEST_LOG_SUCCESS_SAMPLE", "100")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ClickHouseWriteLinger != 0 || cfg.RequestLogSuccessSample != 100 {
+		t.Fatalf("linger %v, sample %d; want 0 and 100", cfg.ClickHouseWriteLinger, cfg.RequestLogSuccessSample)
+	}
+	t.Setenv("CLICKHOUSE_WRITE_LINGER", "250ms")
+	if cfg, err = Load(); err != nil || cfg.ClickHouseWriteLinger != 250*time.Millisecond {
+		t.Fatalf("CLICKHOUSE_WRITE_LINGER=250ms gave %v, %v", cfg.ClickHouseWriteLinger, err)
+	}
+}
+
+// A bad value stops the process rather than running with a guess.
+func TestWriteVolumeSettingsRefuseNonsense(t *testing.T) {
+	for name, value := range map[string]string{
+		"CLICKHOUSE_WRITE_LINGER":    "100", // no unit
+		"REQUEST_LOG_SUCCESS_SAMPLE": "0",   // keeps nothing
+	} {
+		t.Run(name+"="+value, func(t *testing.T) {
+			setValidEnv(t)
+			t.Setenv(name, value)
+			if _, err := Load(); err == nil {
+				t.Fatalf("%s=%q was accepted", name, value)
+			}
+		})
+	}
+	for _, value := range []string{"-1ms", "2s", "soon"} {
+		setValidEnv(t)
+		t.Setenv("CLICKHOUSE_WRITE_LINGER", value)
+		if _, err := Load(); err == nil {
+			t.Fatalf("CLICKHOUSE_WRITE_LINGER=%q was accepted", value)
+		}
 	}
 }

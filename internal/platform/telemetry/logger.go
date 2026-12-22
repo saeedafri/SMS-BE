@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
 
 // Redacted is what a secret's value becomes in every log.
@@ -110,14 +111,28 @@ func redactSecrets(_ []string, a slog.Attr) slog.Attr {
 	return a
 }
 
-func NewLogger(level string) *slog.Logger {
-	return newLogger(os.Stdout, level)
+// NewLogger is the process logger, writing JSON lines to stdout through a
+// buffer (async_writer.go), and the func that writes out what is still
+// buffered. Call it last on the way out: a line logged after it is still
+// written, just synchronously.
+func NewLogger(level string) (*slog.Logger, func()) {
+	return newAsyncLogger(os.Stdout, level, asyncFlushEvery)
 }
 
+func newAsyncLogger(out io.Writer, level string, every time.Duration) (*slog.Logger, func()) {
+	w := newAsyncWriter(out, every, asyncFlushAt, asyncBufferLimit)
+	return slog.New(flushOnError{Handler: newHandler(w, level), w: w}), func() { w.Close() }
+}
+
+// newLogger writes each line synchronously, for tests.
 func newLogger(w io.Writer, level string) *slog.Logger {
+	return slog.New(newHandler(w, level))
+}
+
+func newHandler(w io.Writer, level string) slog.Handler {
 	var lvl slog.Level
 	if err := lvl.UnmarshalText([]byte(level)); err != nil {
 		lvl = slog.LevelInfo
 	}
-	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lvl, ReplaceAttr: redactSecrets}))
+	return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lvl, ReplaceAttr: redactSecrets})
 }

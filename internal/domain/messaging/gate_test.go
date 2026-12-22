@@ -2,6 +2,7 @@ package messaging_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/saeedafri/sms-be/internal/domain/messaging"
@@ -202,5 +203,35 @@ func TestNoRateIsARefusalWithItsOwnCode(t *testing.T) {
 	}
 	if code := messaging.GateFailureCode(messaging.ErrNoRate); code != "no_rate" {
 		t.Fatalf("code = %q, want no_rate", code)
+	}
+}
+
+// Airtel refuses a variable value over 30 characters (its validation error
+// #15), but only after accepting the send, as a late INTERNAL_ERROR webhook.
+// Refused here instead, before any money is held, so a campaign with one bad
+// column costs nothing rather than a hold and a refund per recipient.
+func TestAVariableTooLongForTheCarrierIsRefusedBeforeMoney(t *testing.T) {
+	input := validInput()
+	input.CarrierVariableTooLong = "coupon_code"
+	input.BalanceMinor = 0 // would also fail on money: the content reason comes first
+	err := messaging.Check(input)
+	if !errors.Is(err, messaging.ErrCarrierVariableTooLong) {
+		t.Fatalf("Check = %v, want ErrCarrierVariableTooLong", err)
+	}
+	if !strings.Contains(err.Error(), "coupon_code") {
+		t.Errorf("error %q should name the variable to fix", err)
+	}
+	if code := messaging.GateFailureCode(err); code != "variable_too_long" {
+		t.Fatalf("code = %q, want variable_too_long", code)
+	}
+	if !messaging.IsRefusal(err) {
+		t.Fatal("a too-long variable is a refusal, not a fault: it must not read as a 500")
+	}
+
+	// The content fix is reported before the carrier's own verdict, as an
+	// unfilled variable is.
+	input.CarrierTemplateStatus = "pending"
+	if err := messaging.Check(input); !errors.Is(err, messaging.ErrCarrierVariableTooLong) {
+		t.Fatalf("with a pending carrier template, Check = %v, want ErrCarrierVariableTooLong", err)
 	}
 }

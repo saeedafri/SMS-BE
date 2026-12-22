@@ -111,6 +111,16 @@ var (
 	ErrVariableUnresolved = errors.New(
 		"messaging: the message still contains a variable nothing filled")
 
+	// ErrCarrierVariableTooLong is a template variable whose value is longer
+	// than the carrier takes. Airtel refuses one over 30 characters (its
+	// validation error #15) but only AFTER accepting the send, as a late
+	// INTERNAL_ERROR webhook: every message of a campaign with one bad column
+	// would take a hold, go out, fail and be refunded. Refused here instead,
+	// before any money moves. The SMS counterpart is DLT's 30-character rule,
+	// which the template binding enforces as template_body_mismatch.
+	ErrCarrierVariableTooLong = errors.New(
+		"messaging: a variable's value is longer than the carrier accepts")
+
 	// ErrNoRate is a send to a corridor nobody has priced yet: no published
 	// rate and no negotiated one for this country and channel.
 	//
@@ -199,6 +209,11 @@ type GateInput struct {
 	// RCS card's title and description, and each suggestion's own label and
 	// link.
 	UnresolvedVariables bool
+
+	// CarrierVariableTooLong names the first template variable whose value is
+	// longer than the carrier routing this message accepts, or is empty. Set
+	// by the send path (carrierVariableTooLong), which knows the carrier.
+	CarrierVariableTooLong string
 }
 
 // Check runs the gate. Order matters and is deliberate: compliance failures
@@ -269,6 +284,11 @@ func Check(input GateInput) error {
 	// whose failure mode is a delivered message rather than a refused one.
 	if input.UnresolvedVariables {
 		return ErrVariableUnresolved
+	}
+	// The same kind of rule, one step on: the value is there but the carrier
+	// will refuse it, after the money has been held.
+	if input.CarrierVariableTooLong != "" {
+		return fmt.Errorf("%w: %s", ErrCarrierVariableTooLong, input.CarrierVariableTooLong)
 	}
 	// After our own approval, because a template neither side has approved
 	// should say so in the order the customer would fix it: our review first,
@@ -348,7 +368,8 @@ var refusals = []error{
 // like the others; they are kept apart only so the contract test does not fail
 // on a code the frontend has been asked to add. Move each into refusals once
 // the enum has it.
-var awaitingContract = []error{ErrFrequencyCapped, ErrEntityNotRegistered, ErrSendingPaused}
+var awaitingContract = []error{ErrFrequencyCapped, ErrEntityNotRegistered, ErrSendingPaused,
+	ErrCarrierVariableTooLong}
 
 func GateFailureCode(err error) string {
 	switch {
@@ -378,6 +399,8 @@ func GateFailureCode(err error) string {
 		return "template_body_mismatch"
 	case errors.Is(err, ErrVariableUnresolved):
 		return "variable_unresolved"
+	case errors.Is(err, ErrCarrierVariableTooLong):
+		return "variable_too_long"
 	case errors.Is(err, ErrOutsidePromotionalWindow):
 		return "outside_promotional_window"
 	case errors.Is(err, ErrURLNotWhitelisted):

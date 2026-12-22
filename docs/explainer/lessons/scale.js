@@ -879,8 +879,8 @@ RELAY.lesson({
         { sign: '-', text: 'nginx’s per-address brake for key calls' },
       ],
       body: ['The send API used to answer after two ClickHouse writes and the operator’s verdict: 434 ms at the median at 300 sends a second. Now it answers “queued” once the batch is synced to the journal and charged, without waiting for the operator: 2.8 ms at 300 a second, 6.9 ms at 1,000, 43 ms at 2,000.',
-        'The same change pinned each tenant to one of 8 shared coalescer workers, raised Postgres to 32 connections, read API keys through the 2-second cache, and removed nginx’s per-address brake for requests carrying a key.'],
-      refs: ['internal/sending/send_journal.go::SendJournal', 'internal/sending/coalesce.go::Coalescer.shardFor', 'internal/sending/coalesce.go::coalesceWorkers=8', 'internal/store/pool.go::defaultMaxConns=32', 'internal/store/hotcache.go::HotCache'] },
+        'The same change gave each tenant one of 8 shared coalescer workers (since 22 Dec 2026 the least busy one, kept while it has sends in flight), raised Postgres to 32 connections, read API keys through the 2-second cache, and removed nginx’s per-address brake for requests carrying a key.'],
+      refs: ['internal/sending/send_journal.go::SendJournal', 'internal/sending/coalesce.go::Coalescer.bind', 'internal/sending/coalesce.go::coalesceWorkers=8', 'internal/store/pool.go::defaultMaxConns=32', 'internal/store/hotcache.go::HotCache'] },
 
     { title: 'Millisecond token ticks', short: 'Ticks', tag: 'Numbers',
       show: ['campaigns', 'binds', 'pg', 'ch', 'carrier', 'settler', 'apiclient', 'nginx', 'coalescer', 'journal'],

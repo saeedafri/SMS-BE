@@ -1,0 +1,41 @@
+old lat10 start 1797919405
+old lat10 end 1797919406 NOTALLPASS
+old lat3000 start 1797919406
+old lat3000 end 1797919836 ALLPASS
+new lat10 start 1797920123
+new lat10 end 1797920488 ALLPASS
+new lat3000 start 1797920488
+new lat3000 end 1797920991 ALLPASS
+new killapi start 1797920991
+kill 1797921066
+started 1797921072
+new killapi end 1797921635 NOTALLPASS
+new pgrestart start 1797921635
+pgrestart 1797921710
+pgback 1797921712
+new pgrestart end 1797922154 NOTALLPASS
+new recreate start 1797922154
+recreate 1797922229
+recreated 1797922232
+new recreate end 1797922646 NOTALLPASS
+done Tue Dec 22 12:27:27 IST 2026
+old lat10b start 1797923521
+old lat10b end 1797923886 ALLPASS
+oldlat10 done Tue Dec 22 12:48:30 IST 2026
+new2 lat10 start 1797925055
+new2 lat10 end 1797925419 ALLPASS
+new2 lat3000 start 1797925419
+new2 lat3000 end 1797925815 ALLPASS
+new2 killapi start 1797925815
+kill 1797925890
+started 1797925896
+new2 killapi end 1797926363 NOTALLPASS
+new2 pgrestart start 1797926363
+pgrestart 1797926438
+pgback 1797926440
+new2 pgrestart end 1797926809 NOTALLPASS
+new2 recreate start 1797926809
+recreate 1797926884
+recreated 1797926886
+new2 recreate end 1797927229 NOTALLPASS
+done Tue Dec 22 13:43:50 IST 2026

@@ -32,7 +32,8 @@ func TestAQueuedSendItsCallerAbandonedIsNeverSent(t *testing.T) {
 	if !abandoned.abandon() {
 		t.Fatal("a queued send could not be abandoned")
 	}
-	shard := c.shardFor(tenant)
+	shard := c.queues[c.bind(tenant)] // one count per send, as admit does
+	c.bind(tenant)
 	shard <- abandoned
 	shard <- live
 	c.Start()

@@ -936,6 +936,55 @@ func SaveCarrierTemplateRegistration(ctx context.Context, pool *pgxpool.Pool, id
 	return updated, nil
 }
 
+// PendingCarrierTemplate is one template waiting on a carrier's review, with
+// what the carrier's status call needs to ask about it.
+type PendingCarrierTemplate struct {
+	Vendor            string // templates.carrier_vendor: airtel, vi, ...
+	CarrierTemplateID string
+	// CarrierAgentID is the carrier's own id for the agent the template was
+	// registered under: the agent of the template's sender, launched on that
+	// carrier. Empty when the sender has no such launch.
+	CarrierAgentID string
+}
+
+// ListPendingCarrierTemplates reads the templates a carrier has not decided
+// on yet, across every tenant, oldest submission first, at most limit.
+//
+// On the OPERATOR pool, like ApplyCarrierTemplateStatus: the poller that reads
+// these acts for the carrier, not for a tenant.
+func ListPendingCarrierTemplates(ctx context.Context, operatorPool *pgxpool.Pool,
+	limit int) ([]PendingCarrierTemplate, error) {
+
+	rows, err := operatorPool.Query(ctx, `
+		SELECT t.carrier_vendor, t.carrier_template_id, COALESCE(l.carrier_agent_id, '')
+		  FROM templates t
+		  JOIN sender_ids s ON s.id = t.sender_id
+		  LEFT JOIN rcs_agent_carrier_launches l
+		         ON l.agent_id = s.rcs_agent_id
+		        AND l.carrier = upper(t.carrier_vendor)
+		 WHERE t.carrier_status = 'pending'
+		   AND t.carrier_vendor IS NOT NULL
+		   AND t.carrier_template_id IS NOT NULL
+		 ORDER BY t.carrier_submitted_at NULLS LAST, t.id
+		 LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: list pending carrier templates: %w", err)
+	}
+	defer rows.Close()
+	var pending []PendingCarrierTemplate
+	for rows.Next() {
+		var p PendingCarrierTemplate
+		if err := rows.Scan(&p.Vendor, &p.CarrierTemplateID, &p.CarrierAgentID); err != nil {
+			return nil, fmt.Errorf("store: list pending carrier templates: %w", err)
+		}
+		pending = append(pending, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list pending carrier templates: %w", err)
+	}
+	return pending, nil
+}
+
 // ApplyCarrierTemplateStatus records an approval or rejection that arrived on a
 // carrier webhook.
 //

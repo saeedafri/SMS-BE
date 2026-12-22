@@ -1,0 +1,10 @@
+2026/12/22 11:33:26 operator-admin create: exit status 1: error: loadtest-ops@relay.test already exists — use set-password to change it
+
+RCS N=1 x 0 tenants  launch 0.0s  wall 0.0s  submit 0/s  settle 0/s
+carrier map[]
+wallet map[]
+outcomes map[]
+postgres active (samples): []
+api errors: map[]
+errors: [operator-admin create: exit status 1: error: loadtest-ops@relay.test already exists — use set-password to change it
+]

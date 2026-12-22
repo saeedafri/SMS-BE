@@ -1,0 +1,149 @@
+     5s api sends answered 19676/2000000 | requests=19662 accepted=19271 refused=42 429=0 retried=0 bad=0 inflight=349 peak=609 webhooks=0/19271 err=0
+    10s api sends answered 37205/2000000 | requests=37205 accepted=37095 refused=70 429=0 retried=0 bad=0 inflight=40 peak=708 webhooks=23340/42751 err=0
+    15s api sends answered 55491/2000000 | requests=55488 accepted=54983 refused=113 429=0 retried=0 bad=0 inflight=392 peak=708 webhooks=46506/65894 err=0
+    20s api sends answered 73009/2000000 | requests=73021 accepted=72843 refused=150 429=0 retried=0 bad=0 inflight=28 peak=742 webhooks=69657/89126 err=0
+    25s api sends answered 89953/2000000 | requests=90137 accepted=89479 refused=175 429=0 retried=0 bad=0 inflight=483 peak=742 webhooks=92939/111017 err=0
+    30s api sends answered 109752/2000000 | requests=109734 accepted=109307 refused=227 429=0 retried=0 bad=0 inflight=200 peak=763 webhooks=114706/135766 err=0
+    35s api sends answered 127556/2000000 | requests=127585 accepted=127107 refused=265 429=0 retried=0 bad=0 inflight=213 peak=763 webhooks=140316/159582 err=0
+    40s api sends answered 146225/2000000 | requests=146030 accepted=145485 refused=300 429=0 retried=0 bad=0 inflight=245 peak=763 webhooks=163331/183126 err=0
+    45s api sends answered 163588/2000000 | requests=163569 accepted=163184 refused=330 429=0 retried=0 bad=0 inflight=55 peak=763 webhooks=187452/206392 err=0
+    50s api sends answered 182121/2000000 | requests=182167 accepted=181705 refused=367 429=0 retried=0 bad=0 inflight=95 peak=763 webhooks=210295/230213 err=0
+    55s api sends answered 199606/2000000 | requests=199606 accepted=199049 refused=397 429=0 retried=0 bad=0 inflight=160 peak=763 webhooks=234663/253103 err=0
+    60s api sends answered 217125/2000000 | requests=217120 accepted=216604 refused=433 429=0 retried=0 bad=0 inflight=83 peak=763 webhooks=256963/275722 err=0
+    65s api sends answered 235892/2000000 | requests=235799 accepted=235136 refused=467 429=0 retried=0 bad=0 inflight=196 peak=763 webhooks=279770/299593 err=0
+    70s api sends answered 252266/2000000 | requests=252276 accepted=251642 refused=505 429=0 retried=0 bad=0 inflight=129 peak=763 webhooks=303616/321661 err=0
+    75s api sends answered 270874/2000000 | requests=270874 accepted=269793 refused=535 429=0 retried=0 bad=0 inflight=546 peak=763 webhooks=325260/344756 err=0
+    80s api sends answered 289116/2000000 | requests=289116 accepted=288300 refused=579 429=0 retried=0 bad=0 inflight=237 peak=763 webhooks=348912/368674 err=0
+    85s api sends answered 305407/2000000 | requests=305405 accepted=304687 refused=604 429=0 retried=0 bad=0 inflight=114 peak=794 webhooks=372653/390438 err=0
+    90s api sends answered 322903/2000000 | requests=322892 accepted=322199 refused=639 429=0 retried=0 bad=0 inflight=54 peak=794 webhooks=394371/412986 err=0
+    95s api sends answered 340357/2000000 | requests=340353 accepted=339622 refused=677 429=0 retried=0 bad=0 inflight=54 peak=794 webhooks=417137/435556 err=0
+   100s api sends answered 359019/2000000 | requests=358984 accepted=358143 refused=716 429=0 retried=0 bad=0 inflight=125 peak=794 webhooks=439730/459341 err=0
+   105s api sends answered 376415/2000000 | requests=376625 accepted=375272 refused=751 429=0 retried=0 bad=0 inflight=602 peak=794 webhooks=462868/481775 err=0
+   110s api sends answered 394262/2000000 | requests=394262 accepted=392985 refused=785 429=0 retried=0 bad=0 inflight=492 peak=840 webhooks=485829/504866 err=0
+   115s api sends answered 411959/2000000 | requests=411900 accepted=410765 refused=816 429=0 retried=0 bad=0 inflight=319 peak=840 webhooks=509162/527972 err=0
+   120s api sends answered 430579/2000000 | requests=430553 accepted=429466 refused=848 429=0 retried=0 bad=0 inflight=239 peak=840 webhooks=532173/551993 err=0
+   125s api sends answered 448661/2000000 | requests=448661 accepted=447678 refused=880 429=0 retried=0 bad=0 inflight=103 peak=840 webhooks=556281/575760 err=0
+   130s api sends answered 465763/2000000 | requests=465777 accepted=464608 refused=920 429=0 retried=0 bad=0 inflight=249 peak=840 webhooks=579838/598241 err=0
+   135s api sends answered 484836/2000000 | requests=484800 accepted=483356 refused=952 429=0 retried=0 bad=0 inflight=492 peak=903 webhooks=602292/622020 err=0
+   140s api sends answered 501833/2000000 | requests=501833 accepted=500428 refused=992 429=0 retried=0 bad=0 inflight=413 peak=903 webhooks=626277/644675 err=0
+   145s api sends answered 520276/2000000 | requests=520249 accepted=519212 refused=1020 429=0 retried=0 bad=0 inflight=17 peak=903 webhooks=648800/668678 err=0
+   150s api sends answered 537469/2000000 | requests=537583 accepted=536282 refused=1050 429=0 retried=0 bad=0 inflight=251 peak=903 webhooks=672734/691210 err=0
+   155s api sends answered 555848/2000000 | requests=555738 accepted=554405 refused=1080 429=0 retried=0 bad=0 inflight=253 peak=903 webhooks=695183/714520 err=0
+   160s api sends answered 572716/2000000 | requests=572716 accepted=571467 refused=1115 429=0 retried=0 bad=0 inflight=134 peak=903 webhooks=718663/736976 err=0
+   165s api sends answered 591394/2000000 | requests=591320 accepted=590152 refused=1143 429=0 retried=0 bad=0 inflight=25 peak=903 webhooks=740583/760624 err=0
+   170s api sends answered 610132/2000000 | requests=610120 accepted=608826 refused=1177 429=0 retried=0 bad=0 inflight=117 peak=903 webhooks=765098/784925 err=0
+   175s api sends answered 627619/2000000 | requests=627603 accepted=626278 refused=1220 429=0 retried=0 bad=0 inflight=105 peak=903 webhooks=788587/807786 err=0
+   180s api sends answered 645677/2000000 | requests=645646 accepted=644279 refused=1251 429=0 retried=0 bad=0 inflight=116 peak=903 webhooks=812022/831165 err=0
+   185s api sends answered 664682/2000000 | requests=664690 accepted=663154 refused=1276 429=0 retried=0 bad=0 inflight=260 peak=903 webhooks=835484/855420 err=0
+   190s api sends answered 683253/2000000 | requests=683253 accepted=681599 refused=1304 429=0 retried=0 bad=0 inflight=350 peak=903 webhooks=859530/879424 err=0
+   195s api sends answered 699840/2000000 | requests=699835 accepted=698382 refused=1343 429=0 retried=0 bad=0 inflight=110 peak=903 webhooks=883770/901792 err=0
+   200s api sends answered 719202/2000000 | requests=719199 accepted=717528 refused=1384 429=0 retried=0 bad=0 inflight=287 peak=903 webhooks=905398/925948 err=0
+   205s api sends answered 735166/2000000 | requests=735166 accepted=733715 refused=1423 429=0 retried=0 bad=0 inflight=28 peak=975 webhooks=929917/947794 err=0
+   210s api sends answered 753862/2000000 | requests=753847 accepted=752347 refused=1456 429=0 retried=0 bad=0 inflight=44 peak=975 webhooks=951525/971367 err=0
+   215s api sends answered 772191/2000000 | requests=772286 accepted=770317 refused=1482 429=0 retried=0 bad=0 inflight=487 peak=975 webhooks=975644/994970 err=0
+   220s api sends answered 788034/2000000 | requests=788034 accepted=786439 refused=1509 429=0 retried=0 bad=0 inflight=86 peak=975 webhooks=998814/1016408 err=0
+   225s api sends answered 805700/2000000 | requests=805662 accepted=804039 refused=1547 429=0 retried=0 bad=0 inflight=76 peak=975 webhooks=1020399/1038981 err=0
+   230s api sends answered 825058/2000000 | requests=825021 accepted=822897 refused=1590 429=0 retried=0 bad=0 inflight=534 peak=975 webhooks=1043089/1063159 err=0
+   235s api sends answered 843597/2000000 | requests=843597 accepted=841757 refused=1634 429=0 retried=0 bad=0 inflight=206 peak=982 webhooks=1067574/1087639 err=0
+   240s api sends answered 861350/2000000 | requests=861325 accepted=859465 refused=1663 429=0 retried=0 bad=0 inflight=197 peak=982 webhooks=1091827/1111006 err=0
+   245s api sends answered 878988/2000000 | requests=878988 accepted=877065 refused=1695 429=0 retried=0 bad=0 inflight=228 peak=982 webhooks=1115050/1133913 err=0
+   250s api sends answered 896085/2000000 | requests=896075 accepted=894294 refused=1720 429=0 retried=0 bad=0 inflight=61 peak=982 webhooks=1137817/1156362 err=0
+   255s api sends answered 914328/2000000 | requests=914252 accepted=912070 refused=1755 429=0 retried=0 bad=0 inflight=427 peak=982 webhooks=1160381/1179373 err=0
+   260s api sends answered 931325/2000000 | requests=931338 accepted=929453 refused=1792 429=0 retried=0 bad=0 inflight=93 peak=982 webhooks=1183227/1201951 err=0
+   265s api sends answered 950078/2000000 | requests=950078 accepted=948060 refused=1836 429=0 retried=0 bad=0 inflight=182 peak=982 webhooks=1206101/1225855 err=0
+   270s api sends answered 967026/2000000 | requests=967026 accepted=964590 refused=1865 429=0 retried=0 bad=0 inflight=571 peak=982 webhooks=1229767/1247776 err=0
+   275s api sends answered 986102/2000000 | requests=986097 accepted=983786 refused=1911 429=0 retried=0 bad=0 inflight=400 peak=982 webhooks=1251996/1271937 err=0
+   280s api sends answered 1003786/2000000 | requests=1003807 accepted=1001491 refused=1936 429=0 retried=0 bad=0 inflight=380 peak=982 webhooks=1276426/1295363 err=0
+   285s api sends answered 1022074/2000000 | requests=1022074 accepted=1020014 refused=1971 429=0 retried=0 bad=0 inflight=89 peak=982 webhooks=1299535/1319257 err=0
+   290s api sends answered 1039811/2000000 | requests=1039804 accepted=1037624 refused=2007 429=0 retried=0 bad=0 inflight=173 peak=982 webhooks=1323399/1342447 err=0
+   295s api sends answered 1058882/2000000 | requests=1058882 accepted=1056399 refused=2051 429=0 retried=0 bad=0 inflight=432 peak=982 webhooks=1346894/1366567 err=0
+   300s api sends answered 1077029/2000000 | requests=1077029 accepted=1074837 refused=2085 429=0 retried=0 bad=0 inflight=107 peak=982 webhooks=1370515/1390527 err=0
+   305s api sends answered 1095353/2000000 | requests=1095370 accepted=1093053 refused=2130 429=0 retried=0 bad=0 inflight=187 peak=982 webhooks=1394654/1414300 err=0
+   310s api sends answered 1113161/2000000 | requests=1112898 accepted=1110429 refused=2172 429=0 retried=0 bad=0 inflight=297 peak=982 webhooks=1418479/1437063 err=0
+   315s api sends answered 1131464/2000000 | requests=1131462 accepted=1128981 refused=2208 429=0 retried=0 bad=0 inflight=273 peak=982 webhooks=1440950/1460789 err=0
+   320s api sends answered 1151229/2000000 | requests=1151231 accepted=1148780 refused=2244 429=0 retried=0 bad=0 inflight=207 peak=982 webhooks=1465169/1486169 err=0
+   325s api sends answered 1167947/2000000 | requests=1167947 accepted=1165080 refused=2277 429=0 retried=0 bad=0 inflight=590 peak=982 webhooks=1490493/1508229 err=0
+   330s api sends answered 1187011/2000000 | requests=1187010 accepted=1184608 refused=2306 429=0 retried=0 bad=0 inflight=96 peak=982 webhooks=1511817/1532507 err=0
+   335s api sends answered 1204662/2000000 | requests=1204628 accepted=1202202 refused=2340 429=0 retried=0 bad=0 inflight=86 peak=982 webhooks=1537334/1555964 err=0
+   340s api sends answered 1222707/2000000 | requests=1222707 accepted=1220298 refused=2385 429=0 retried=0 bad=0 inflight=24 peak=982 webhooks=1560077/1579357 err=0
+   345s api sends answered 1239718/2000000 | requests=1239718 accepted=1237253 refused=2419 429=0 retried=0 bad=0 inflight=46 peak=982 webhooks=1583567/1601699 err=0
+   350s api sends answered 1259338/2000000 | requests=1259132 accepted=1256528 refused=2450 429=0 retried=0 bad=0 inflight=154 peak=982 webhooks=1605751/1626115 err=0
+   355s api sends answered 1276506/2000000 | requests=1276331 accepted=1273729 refused=2480 429=0 retried=0 bad=0 inflight=122 peak=982 webhooks=1630664/1649042 err=0
+   360s api sends answered 1292420/2000000 | requests=1292422 accepted=1289326 refused=2509 429=0 retried=0 bad=0 inflight=587 peak=982 webhooks=1653010/1669746 err=0
+   365s api sends answered 1311402/2000000 | requests=1311369 accepted=1308671 refused=2564 429=0 retried=0 bad=0 inflight=134 peak=982 webhooks=1673355/1693843 err=0
+   370s api sends answered 1329102/2000000 | requests=1329102 accepted=1326188 refused=2609 429=0 retried=0 bad=0 inflight=305 peak=982 webhooks=1698134/1717167 err=0
+   375s api sends answered 1345935/2000000 | requests=1345933 accepted=1343148 refused=2638 429=0 retried=0 bad=0 inflight=147 peak=982 webhooks=1721177/1739343 err=0
+   380s api sends answered 1364738/2000000 | requests=1364738 accepted=1361805 refused=2677 429=0 retried=0 bad=0 inflight=256 peak=982 webhooks=1743539/1763154 err=0
+   385s api sends answered 1382714/2000000 | requests=1382714 accepted=1379946 refused=2712 429=0 retried=0 bad=0 inflight=56 peak=982 webhooks=1767429/1786773 err=0
+   390s api sends answered 1400887/2000000 | requests=1400868 accepted=1398053 refused=2760 429=0 retried=0 bad=0 inflight=55 peak=982 webhooks=1790713/1810332 err=0
+   395s api sends answered 1419646/2000000 | requests=1419599 accepted=1416484 refused=2790 429=0 retried=0 bad=0 inflight=325 peak=982 webhooks=1814643/1834236 err=0
+   400s api sends answered 1439245/2000000 | requests=1439245 accepted=1436223 refused=2839 429=0 retried=0 bad=0 inflight=183 peak=982 webhooks=1838440/1859426 err=0
+   405s api sends answered 1455820/2000000 | requests=1455677 accepted=1452532 refused=2870 429=0 retried=0 bad=0 inflight=275 peak=982 webhooks=1863992/1881601 err=0
+   410s api sends answered 1474644/2000000 | requests=1474644 accepted=1471598 refused=2900 429=0 retried=0 bad=0 inflight=146 peak=982 webhooks=1885384/1905548 err=0
+   415s api sends answered 1492568/2000000 | requests=1492568 accepted=1489434 refused=2941 429=0 retried=0 bad=0 inflight=193 peak=982 webhooks=1909726/1928918 err=0
+   420s api sends answered 1511187/2000000 | requests=1511187 accepted=1507688 refused=2995 429=0 retried=0 bad=0 inflight=504 peak=982 webhooks=1933029/1952571 err=0
+   425s api sends answered 1529364/2000000 | requests=1529220 accepted=1525951 refused=3031 429=0 retried=0 bad=0 inflight=238 peak=982 webhooks=1956876/1976260 err=0
+   430s api sends answered 1547544/2000000 | requests=1547470 accepted=1543950 refused=3055 429=0 retried=0 bad=0 inflight=465 peak=982 webhooks=1980006/1999638 err=0
+   435s api sends answered 1566465/2000000 | requests=1566439 accepted=1562825 refused=3096 429=0 retried=0 bad=0 inflight=518 peak=982 webhooks=2003924/2024010 err=0
+   440s api sends answered 1584067/2000000 | requests=1583881 accepted=1580639 refused=3126 429=0 retried=0 bad=0 inflight=116 peak=982 webhooks=2028388/2047422 err=0
+   445s api sends answered 1603399/2000000 | requests=1603373 accepted=1599926 refused=3165 429=0 retried=0 bad=0 inflight=282 peak=982 webhooks=2051440/2072136 err=0
+   450s api sends answered 1621622/2000000 | requests=1621553 accepted=1618018 refused=3196 429=0 retried=0 bad=0 inflight=339 peak=982 webhooks=2076597/2096025 err=0
+   455s api sends answered 1639103/2000000 | requests=1638921 accepted=1635491 refused=3226 429=0 retried=0 bad=0 inflight=204 peak=982 webhooks=2100087/2118811 err=0
+   460s api sends answered 1657706/2000000 | requests=1657703 accepted=1654107 refused=3274 429=0 retried=0 bad=0 inflight=322 peak=982 webhooks=2122758/2142731 err=0
+   465s api sends answered 1675983/2000000 | requests=1675955 accepted=1672254 refused=3297 429=0 retried=0 bad=0 inflight=404 peak=982 webhooks=2146930/2166440 err=0
+   470s api sends answered 1694215/2000000 | requests=1694113 accepted=1690644 refused=3325 429=0 retried=0 bad=0 inflight=144 peak=982 webhooks=2170608/2190246 err=0
+   475s api sends answered 1712282/2000000 | requests=1712282 accepted=1708879 refused=3370 429=0 retried=0 bad=0 inflight=33 peak=982 webhooks=2194293/2213944 err=0
+   480s api sends answered 1729936/2000000 | requests=1729936 accepted=1726322 refused=3401 429=0 retried=0 bad=0 inflight=213 peak=982 webhooks=2218049/2236832 err=0
+   485s api sends answered 1748555/2000000 | requests=1748572 accepted=1744868 refused=3441 429=0 retried=0 bad=0 inflight=263 peak=982 webhooks=2240954/2260572 err=0
+   490s api sends answered 1768049/2000000 | requests=1767872 accepted=1764038 refused=3475 429=0 retried=0 bad=0 inflight=359 peak=982 webhooks=2264918/2285325 err=0
+   495s api sends answered 1785405/2000000 | requests=1785406 accepted=1781718 refused=3507 429=0 retried=0 bad=0 inflight=181 peak=982 webhooks=2290018/2308790 err=0
+   500s api sends answered 1803800/2000000 | requests=1803800 accepted=1800167 refused=3545 429=0 retried=0 bad=0 inflight=88 peak=982 webhooks=2312295/2332349 err=0
+   505s api sends answered 1822462/2000000 | requests=1822462 accepted=1818298 refused=3591 429=0 retried=0 bad=0 inflight=573 peak=982 webhooks=2336726/2356150 err=0
+   510s api sends answered 1841694/2000000 | requests=1841691 accepted=1837694 refused=3639 429=0 retried=0 bad=0 inflight=358 peak=982 webhooks=2360606/2381035 err=0
+   515s api sends answered 1860207/2000000 | requests=1860195 accepted=1856397 refused=3674 429=0 retried=0 bad=0 inflight=124 peak=982 webhooks=2385447/2405437 err=0
+   520s api sends answered 1877696/2000000 | requests=1877696 accepted=1873930 refused=3700 429=0 retried=0 bad=0 inflight=66 peak=982 webhooks=2409660/2428543 err=0
+   525s api sends answered 1896074/2000000 | requests=1896074 accepted=1892150 refused=3743 429=0 retried=0 bad=0 inflight=181 peak=982 webhooks=2432740/2452063 err=0
+   530s api sends answered 1915513/2000000 | requests=1915571 accepted=1911353 refused=3779 429=0 retried=0 bad=0 inflight=439 peak=982 webhooks=2456228/2476682 err=0
+   535s api sends answered 1933241/2000000 | requests=1933242 accepted=1929178 refused=3816 429=0 retried=0 bad=0 inflight=248 peak=982 webhooks=2481172/2500297 err=0
+   540s api sends answered 1951801/2000000 | requests=1952064 accepted=1947673 refused=3860 429=0 retried=0 bad=0 inflight=531 peak=982 webhooks=2504493/2524056 err=0
+   545s api sends answered 1969382/2000000 | requests=1969392 accepted=1965112 refused=3878 429=0 retried=0 bad=0 inflight=402 peak=982 webhooks=2528577/2547131 err=0
+   550s api sends answered 1988806/2000000 | requests=1988781 accepted=1984443 refused=3913 429=0 retried=0 bad=0 inflight=425 peak=982 webhooks=2550975/2571581 err=0
+2026/12/22 12:38:56 API sends: 2000000 in 553.2s (3616/s, asked 4000/s); statuses map[202 queued:2000000]; waiting for settlement
+   554s settling: {recipients:2000000 delivered:1970126 failed:13820 rejected:0 unsettled:16054} | requests=2000000 accepted=1996066 refused=3934 429=0 retried=0 bad=0 inflight=0 peak=982 webhooks=2571460/2587901 err=0
+   555s api sends answered 2000000/2000000 | requests=2000000 accepted=1996066 refused=3934 429=0 retried=0 bad=0 inflight=0 peak=982 webhooks=2576273/2589092 err=0
+   559s settling: {recipients:2000000 delivered:1986082 failed:13918 rejected:0 unsettled:0} | requests=2000000 accepted=1996066 refused=3934 429=0 retried=0 bad=0 inflight=0 peak=982 webhooks=2592314/2592543 err=0
+   560s api sends answered 2000000/2000000 | requests=2000000 accepted=1996066 refused=3934 429=0 retried=0 bad=0 inflight=0 peak=982 webhooks=2592543/2592543 err=0
+2026/12/22 12:39:10 API sends: http map[max:3054.27 p50:195.143 p90:421.039 p99:581.614 p999:758.531]; request->carrier map[max:3063.267 p50:204.104 p90:427.287 p99:586.337 p999:765.297]
+
+RCS N=1 x 8 tenants  launch 0.0s  wall 0.0s  submit 0/s  settle 0/s
+carrier map[]
+wallet map[]
+outcomes map[]
+postgres: contacts +114688 bytes (14336/contact), campaign -369974295 bytes (-46246787/msg)
+clickhouse: +0 bytes (0/msg) map[]
+postgres active (samples): []
+api errors: map[]
+errors: []
+
+strict checks:
+  PASS no message sent twice: 0 duplicate sends of one (template, number) []
+  PASS carrier saw no malformed or unauthorised request: 0 bad
+  NOTE airtel 429s 0 (by customer id map[Profile_lt35a45570_00:0 Profile_lt35a45570_01:0 Profile_lt35a45570_02:0 Profile_lt35a45570_03:0 Profile_lt35a45570_04:0 Profile_lt35a45570_05:0 Profile_lt35a45570_06:0 Profile_lt35a45570_07:0]), Relay retries after a 429 0
+  PASS every message answered 429 was sent again: 0 never were
+  PASS no capability calls for a text template: 0
+  PASS no message refused at the gate: 0 rejected
+  PASS every message settled: 0 still queued or sent
+  PASS delivered 1986082 + failed 13918 + rejected 0 == recipients 2000000
+  PASS delivered + failed (refunded) 2000000 == sent to the carrier 2000000 (accepted 1996066 + refused 3934)
+  PASS delivered 1986082 == carrier accepted 1996066 - reported failed 9984
+  PASS every message settled exactly once: 2000000 terminal events for 2000000 settled messages
+  PASS wallets charged 69512870 paise == delivered 1986082 x 35
+  PASS refunds 487130 paise == failed 13918 x 35
+  PASS holds 70000000 paise == (delivered + failed) 2000000 x 35
+  PASS no webhook given up after 5 attempts: 0 gave up
+  NOTE webhooks posted 2592543 (reads 596477), retried 0, errors map[]
+  PASS every receipt matched a message Relay sent: 0 unmatched
+  PASS every API send accepted: 2000000 of 2000000 (map[202 queued:2000000])
+  PASS every accepted send has its own message id: 2000000 ids for 2000000
+  PASS Relay holds exactly the accepted sends: 2000000 messages for 2000000 accepted
+  => ALL PASS

@@ -1,0 +1,119 @@
+{
+  "n": 1,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "2000",
+    "accounts": 8,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 2000
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "5s",
+    "dlrFailPct": 0.5,
+    "rcsFailPct": 0.2,
+    "rcsRespDelay": "80ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 8,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "cfbe8890-cbcc-4310-94c1-670c9beaa846",
+    "8f4e21ec-d621-4646-8d45-8f10aaa5fa37",
+    "fc552a71-19e7-4f36-897f-8747e1a33001",
+    "b8ec1979-4d64-4fbe-a81e-267e6f5c4394",
+    "103da736-5cc5-441d-8dc1-b557ec23ed70",
+    "e98fc14a-f2ba-4bf3-8a77-9a96f3f09b09",
+    "5cb28a81-49ec-4dd2-a9df-aaee32850cad",
+    "4461cdcf-b264-4919-9e23-78444921aba9"
+  ],
+  "seedSeconds": 0.026142916,
+  "apiLatency": {
+    "achievedPerSecond": 2203,
+    "askedPerSecond": 2500,
+    "concurrency": 1024,
+    "httpMs": {
+      "max": 2517.624,
+      "p50": 306.183,
+      "p90": 706.218,
+      "p99": 1067.551,
+      "p999": 1488.624
+    },
+    "reachedCarrier": 996954,
+    "sendSeconds": 453.9,
+    "sends": 1000000,
+    "statuses": {
+      "202 queued": 998943,
+      "401  unauthenticated": 912,
+      "403  forbidden": 1,
+      "500  internal_error": 144
+    },
+    "toCarrierMs": {
+      "max": 2522.05,
+      "p50": 315.626,
+      "p90": 719.865,
+      "p99": 1074.897,
+      "p999": 1486.888
+    }
+  },
+  "launchSeconds": 0,
+  "wallSeconds": 0,
+  "submitPerSecond": 0,
+  "settlePerSecond": 0,
+  "campaigns": null,
+  "operator": null,
+  "wallet": null,
+  "outcomes": null,
+  "containers": null,
+  "postgresActive": null,
+  "slowClickHouse": null,
+  "clickhouseMerges": null,
+  "sizes": {
+    "seeded": {
+      "postgresBytes": 373498383,
+      "clickhouseBytes": {
+        "server_log": 2576950629
+      }
+    },
+    "start": {
+      "postgresBytes": 375086103,
+      "clickhouseBytes": {
+        "server_log": 2576949208
+      }
+    }
+  },
+  "apiErrors": null,
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 0 (by customer id map[Profile_ltc999b8b0_00:0 Profile_ltc999b8b0_01:0 Profile_ltc999b8b0_02:0 Profile_ltc999b8b0_03:0 Profile_ltc999b8b0_04:0 Profile_ltc999b8b0_05:0 Profile_ltc999b8b0_06:0 Profile_ltc999b8b0_07:0]), Relay retries after a 429 0",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "PASS every message settled: 0 still queued or sent",
+    "PASS delivered 991766 + failed 7177 + rejected 0 == recipients 998943",
+    "PASS delivered + failed (refunded) 998943 == sent to the carrier 998943 (accepted 996954 + refused 1989)",
+    "PASS delivered 991766 == carrier accepted 996954 - reported failed 5188",
+    "PASS every message settled exactly once: 998943 terminal events for 998943 settled messages",
+    "PASS wallets charged 34711810 paise == delivered 991766 x 35",
+    "PASS refunds 251195 paise == failed 7177 x 35",
+    "PASS holds 34963005 paise == (delivered + failed) 998943 x 35",
+    "PASS no webhook given up after 5 attempts: 0 gave up",
+    "NOTE webhooks posted 1294589 (reads 297635), retried 0, errors map[]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched",
+    "FAIL every API send accepted: 998943 of 1000000 (map[202 queued:998943 401  unauthenticated:912 403  forbidden:1 500  internal_error:144])",
+    "PASS every accepted send has its own message id: 998943 ids for 998943",
+    "PASS Relay holds exactly the accepted sends: 998943 messages for 998943 accepted"
+  ],
+  "errors": [
+    "FAIL every API send accepted: 998943 of 1000000 (map[202 queued:998943 401  unauthenticated:912 403  forbidden:1 500  internal_error:144])"
+  ],
+  "dropped": true
+}

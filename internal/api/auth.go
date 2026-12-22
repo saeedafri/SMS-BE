@@ -120,7 +120,7 @@ func (s *Server) Signup(ctx context.Context, request gen.SignupRequestObject) (g
 		}
 	}
 
-	hash, err := auth.HashPassword(body.Password)
+	hash, err := auth.HashPasswordContext(ctx, body.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -189,14 +189,18 @@ func (s *Server) Login(ctx context.Context, request gen.LoginRequestObject) (gen
 	if errors.Is(err, store.ErrNotFound) {
 		// Hash against a dummy value so an unknown address costs the same time
 		// as a known one with a wrong password.
-		auth.VerifyPassword(auth.DummyHash, request.Body.Password)
+		_, _ = auth.VerifyPasswordContext(ctx, auth.DummyHash, request.Body.Password)
 		failed("unknown_address")
 		return unauthorized, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !auth.VerifyPassword(credentials.PasswordHash, request.Body.Password) {
+	matched, err := auth.VerifyPasswordContext(ctx, credentials.PasswordHash, request.Body.Password)
+	if err != nil {
+		return nil, err
+	}
+	if !matched {
 		failed("wrong_password")
 		return unauthorized, nil
 	}

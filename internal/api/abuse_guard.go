@@ -66,39 +66,132 @@ func (s *Server) abuseGuard(next http.Handler) http.Handler {
 		token := credentialOf(r)
 		apiKey := isAPIKey(token)
 
-		if limits.PerIPMinute > 0 {
-			if wait, err := s.Redis.PTTL(ctx, abuseKey("ban", ip)).Result(); err == nil && wait > 0 {
-				refuseAbuse(w, wait)
-				return
-			}
-			if !apiKey {
-				count, err := s.countWindow(ctx, abuseKey("ip", ip+":"+minute))
-				if err != nil {
-					s.Logger.Warn("abuse guard skipped: redis", "error", err)
-					next.ServeHTTP(w, r)
-					return
-				}
-				if count > int64(limits.PerIPMinute) {
-					refuseAbuse(w, s.ban(ctx, ip, count))
-					return
-				}
-			}
+		// What this request is checked against. The ban applies whenever the
+		// per-address limit is on; the address window counts only requests
+		// without an API key; the credential window counts whatever it carries.
+		checkBan := limits.PerIPMinute > 0
+		ipLimit := 0
+		if checkBan && !apiKey {
+			ipLimit = limits.PerIPMinute
+		}
+		tokenLimit := limits.PerTokenMinute
+		if apiKey {
+			tokenLimit = limits.PerKeyMinute
+		}
+		if tokenLimit <= 0 || token == "" {
+			tokenLimit = 0
+		}
+		if !checkBan && tokenLimit == 0 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		tokenKey := ""
+		if tokenLimit > 0 {
+			sum := sha256.Sum256([]byte(token))
+			tokenKey = abuseKey("token", fmt.Sprintf("%x:%s", sum[:12], minute))
 		}
 
-		limit := limits.PerTokenMinute
-		if apiKey {
-			limit = limits.PerKeyMinute
-		}
-		if limit > 0 && token != "" {
-			sum := sha256.Sum256([]byte(token))
-			count, err := s.countWindow(ctx, abuseKey("token", fmt.Sprintf("%x:%s", sum[:12], minute)))
-			if err == nil && count > int64(limit) {
-				refuseAbuse(w, time.Duration(60-s.now().Unix()%60)*time.Second)
-				return
+		verdict, err := s.abuseCheck(ctx, ip, minute, checkBan, ipLimit, tokenKey)
+		if err != nil {
+			// Logged only where the address window was being counted, as it
+			// always was: a key-only request during an outage would otherwise
+			// log once per send.
+			if ipLimit > 0 {
+				s.Logger.Warn("abuse guard skipped: redis", "error", err)
 			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if verdict.banned > 0 {
+			refuseAbuse(w, verdict.banned)
+			return
+		}
+		if ipLimit > 0 && verdict.ipCount > int64(ipLimit) {
+			refuseAbuse(w, s.ban(ctx, ip, verdict.ipCount))
+			return
+		}
+		if tokenLimit > 0 && verdict.tokenCount > int64(tokenLimit) {
+			refuseAbuse(w, time.Duration(60-s.now().Unix()%60)*time.Second)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// abuseScript is abuseGuard's whole conversation with Redis in one round trip.
+// It used to be three per request — the ban's PTTL, then the address window,
+// then the credential window — on every API call, and at 7,500 sends a second
+// those trips were 7.7% of the API's CPU and had 124 goroutines queued for a
+// pool connection (profile, 22 Dec 2026).
+//
+// A script rather than a pipeline because the steps are conditional and the
+// order is the rule: a banned address is refused without being counted in
+// either window, and a request that crosses the address limit is refused
+// without being counted against its credential. A pipeline would count both,
+// which re-bans an address the minute its ban lifts.
+//
+// KEYS: ban, address window, credential window.
+// ARGV: check the ban (1/0), the address limit (0: not counted), count the
+// credential (1/0), window TTL in seconds.
+// Returns {ban PTTL in ms (<= 0: none), address count, credential count}.
+var abuseScript = redis.NewScript(`
+local ban = -2
+if ARGV[1] == '1' then
+  ban = redis.call('PTTL', KEYS[1])
+  if ban > 0 then return {ban, 0, 0} end
+end
+local ip = 0
+local limit = tonumber(ARGV[2])
+if limit > 0 then
+  ip = redis.call('INCR', KEYS[2])
+  redis.call('EXPIRE', KEYS[2], ARGV[4])
+  if ip > limit then return {ban, ip, 0} end
+end
+local token = 0
+if ARGV[3] == '1' then
+  token = redis.call('INCR', KEYS[3])
+  redis.call('EXPIRE', KEYS[3], ARGV[4])
+end
+return {ban, ip, token}
+`)
+
+// abuseWindowTTL outlives the minute it counts, so a late request in the
+// minute still finds its counter.
+const abuseWindowTTL = 2 * time.Minute
+
+type abuseVerdict struct {
+	banned     time.Duration
+	ipCount    int64
+	tokenCount int64
+}
+
+func (s *Server) abuseCheck(ctx context.Context, ip, minute string, checkBan bool,
+	ipLimit int, tokenKey string) (abuseVerdict, error) {
+	flag := func(on bool) string {
+		if on {
+			return "1"
+		}
+		return "0"
+	}
+	// An unused key is still passed, so the script's KEYS are positional.
+	keys := []string{abuseKey("ban", ip), abuseKey("ip", ip+":"+minute), tokenKey}
+	if tokenKey == "" {
+		keys[2] = abuseKey("token", "")
+	}
+	out, err := abuseScript.Run(ctx, s.Redis, keys, flag(checkBan), ipLimit,
+		flag(tokenKey != ""), int(abuseWindowTTL/time.Second)).Int64Slice()
+	if err != nil {
+		return abuseVerdict{}, err
+	}
+	if len(out) != 3 {
+		return abuseVerdict{}, fmt.Errorf("abuse guard: script returned %d values", len(out))
+	}
+	var verdict abuseVerdict
+	if out[0] > 0 {
+		verdict.banned = time.Duration(out[0]) * time.Millisecond
+	}
+	verdict.ipCount, verdict.tokenCount = out[1], out[2]
+	return verdict, nil
 }
 
 // countRejectedKey counts a request whose API key did not authenticate
@@ -123,7 +216,7 @@ func (s *Server) countRejectedKey(r *http.Request) {
 func (s *Server) countWindow(ctx context.Context, key string) (int64, error) {
 	pipe := s.Redis.Pipeline()
 	incr := pipe.Incr(ctx, key)
-	pipe.Expire(ctx, key, 2*time.Minute)
+	pipe.Expire(ctx, key, abuseWindowTTL)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return 0, err
 	}

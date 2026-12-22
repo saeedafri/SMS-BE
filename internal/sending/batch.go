@@ -241,6 +241,11 @@ func (s *Service) prepareBatch(ctx context.Context, identity store.Identity,
 			// the rendered strings rather than that skip's own verdict, because
 			// a bug in the fill is what it is here to catch.
 			UnresolvedVariables: message.unresolved(),
+			// Airtel's 30-character variable limit, refused here per
+			// recipient rather than by a late webhook after the hold: one bad
+			// column would otherwise burn a send and a refund per contact.
+			CarrierVariableTooLong: carrierVariableTooLong(context.sender.Channel,
+				context.rcsCarrier, context.template, message.variables),
 			// The balance check uses the running total for this batch, so a
 			// wallet that runs dry mid-page refuses the rest instead of going
 			// negative.

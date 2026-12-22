@@ -1,0 +1,11 @@
+ok  	github.com/saeedafri/sms-be/internal/sending	78.332s
+ok  	github.com/saeedafri/sms-be/internal/api	54.648s
+ok  	github.com/saeedafri/sms-be/internal/store	4.502s
+ok  	github.com/saeedafri/sms-be/internal/platform/config	0.463s
+?   	github.com/saeedafri/sms-be/internal/platform/mediastore	[no test files]
+ok  	github.com/saeedafri/sms-be/internal/platform/resilience	0.988s
+ok  	github.com/saeedafri/sms-be/internal/platform/s3put	0.419s
+ok  	github.com/saeedafri/sms-be/internal/platform/secrets	0.354s
+ok  	github.com/saeedafri/sms-be/internal/platform/telemetry	0.443s
+ok  	github.com/saeedafri/sms-be/cmd/control-api	0.557s
+dbtests exit 0

@@ -39,6 +39,20 @@ type Config struct {
 	// still queued. CAMPAIGN_CONCURRENCY, default 32.
 	CampaignConcurrency int
 
+	// ClickHouseWriteLinger is how long a small message write may wait for
+	// others to share its ClickHouse insert: CLICKHOUSE_WRITE_LINGER, a Go
+	// duration, default 100ms, 0 to flush as soon as rows wait, at most 1s.
+	// Fewer, larger inserts leave ClickHouse fewer parts to merge; see
+	// store.MessageWriter.Run. Wire to store.DefaultWriteLinger.
+	ClickHouseWriteLinger time.Duration
+
+	// RequestLogSuccessSample keeps 1 request line in this many successful
+	// sends and carrier webhooks: REQUEST_LOG_SUCCESS_SAMPLE, default 1 (every
+	// line, as before). Errors, refusals and slow requests are always logged.
+	// Raise it only with legal sign-off on log retention (CERT-In, DPDP); see
+	// api.RequestLogSuccessSample, which it is wired to.
+	RequestLogSuccessSample int
+
 	// Transactional email. All three are optional and travel together: with no
 	// ResendAPIKey the mailer logs instead of sending, which is what local
 	// development and the test suite want — neither should be able to put real
@@ -309,6 +323,15 @@ func Load() (Config, error) {
 	cfg.TrustedProxies = trusted.Networks()
 	if cfg.CampaignConcurrency, err = intEnv("CAMPAIGN_CONCURRENCY", 32); err != nil || cfg.CampaignConcurrency < 1 {
 		return Config{}, fmt.Errorf("CAMPAIGN_CONCURRENCY must be a positive whole number")
+	}
+	linger := strings.TrimSpace(envOr("CLICKHOUSE_WRITE_LINGER", "100ms"))
+	if cfg.ClickHouseWriteLinger, err = time.ParseDuration(linger); err != nil ||
+		cfg.ClickHouseWriteLinger < 0 || cfg.ClickHouseWriteLinger > time.Second {
+		return Config{}, fmt.Errorf("config: CLICKHOUSE_WRITE_LINGER=%q must be a duration from 0 to 1s, such as 100ms", linger)
+	}
+	if cfg.RequestLogSuccessSample, err = intEnv("REQUEST_LOG_SUCCESS_SAMPLE", 1); err != nil ||
+		cfg.RequestLogSuccessSample < 1 {
+		return Config{}, fmt.Errorf("config: REQUEST_LOG_SUCCESS_SAMPLE must be a whole number, 1 or more (1 logs every request)")
 	}
 	// Set but empty turns the journal off; unset is the default directory.
 	var journalSet bool

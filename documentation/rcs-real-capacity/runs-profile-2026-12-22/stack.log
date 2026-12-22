@@ -1,0 +1,41 @@
+Restart OrbStack with "orbctl stop" to apply changes.
+Restart OrbStack with "orbctl stop" to apply changes.
+ Container relay-local-api Healthy 
+4
+               total        used        free      shared  buff/cache   available
+Mem:           16040        1521       13710          60        1121       14519
+{"checks":{"carrier":"up","clickhouse":"up","postgres":"up","redis":"up"},"commit":"3eccf0c-dirty","status":"ok"}
+
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 353 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 

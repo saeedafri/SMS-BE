@@ -499,6 +499,10 @@ func (s *Service) sendOne(ctx context.Context, identity store.Identity, request 
 		// it was, is better than an operator matching "Dear ," against the
 		// registered template and scrubbing the traffic silently.
 		UnresolvedVariables: rendered.unresolved(),
+		// What the carrier will refuse after accepting it: Airtel's
+		// 30-character variable limit. Same rule in all three paths.
+		CarrierVariableTooLong: carrierVariableTooLong(sender.Channel, rcsCarrier,
+			template, rendered.variables),
 		// Required only where a real RCS gateway is configured. With none, the
 		// message goes to the sandbox and no handset sees a brand at all, so
 		// demanding an agent would refuse every send on a deployment that has
@@ -825,6 +829,10 @@ type settlement struct {
 	// read is a read receipt on a message already delivered: the row gains
 	// read_at, nothing else moves.
 	read bool
+	// billingOnly is the carrier re-categorising a message whose status does
+	// not move (Airtel's BILLING_CATEGORY_UPDATE on a delivered message): the
+	// row gains the new provider_billing, nothing else moves, no event.
+	billingOnly bool
 }
 
 // settlementFor decides what report does to current. ok is false when it does
@@ -841,7 +849,7 @@ func settlementFor(current store.MessageRecord, report connector.DeliveryReport,
 	// a replayed READ must not move read_at.
 	if report.Read && from == messaging.StateDelivered {
 		if current.ReadAt != nil {
-			return settlement{}, false
+			return billingOnly(current, report)
 		}
 		at := report.OccurredAt
 		if at.IsZero() {
@@ -849,6 +857,10 @@ func settlementFor(current store.MessageRecord, report connector.DeliveryReport,
 		}
 		record := current
 		record.ReadAt = &at
+		if report.ProviderBilling != "" {
+			billing := report.ProviderBilling
+			record.ProviderBilling = &billing
+		}
 		record.UpdatedAt = time.Now().UTC()
 		record.Version = current.Version + 1
 		if record.FraudFlag == "" {
@@ -861,7 +873,7 @@ func settlementFor(current store.MessageRecord, report connector.DeliveryReport,
 	// not move again. Refusing the transition here is what makes the ingest
 	// path idempotent.
 	if !messaging.CanTransition(from, to) {
-		return settlement{}, false
+		return billingOnly(current, report)
 	}
 
 	change := settlement{from: string(from), to: string(to), errorCode: report.ErrorCode}
@@ -931,6 +943,29 @@ func settlementFor(current store.MessageRecord, report connector.DeliveryReport,
 	return change, true
 }
 
+// billingOnly is a report that moves nothing but says something new about how
+// the carrier bills the message: a new version of the row with that billing.
+// ok is false when it says nothing new, so a replay writes nothing.
+//
+// Airtel moves a delivered message from BASIC_MESSAGE to A2P_CONVERSATION once
+// the user replies and the agent answers (RCS API v2.1, p.61); without this the
+// row kept the first category and Airtel's invoice could not be reconciled.
+func billingOnly(current store.MessageRecord, report connector.DeliveryReport) (settlement, bool) {
+	if report.ProviderBilling == "" ||
+		(current.ProviderBilling != nil && *current.ProviderBilling == report.ProviderBilling) {
+		return settlement{}, false
+	}
+	billing := report.ProviderBilling
+	record := current
+	record.ProviderBilling = &billing
+	record.UpdatedAt = time.Now().UTC()
+	record.Version = current.Version + 1
+	if record.FraudFlag == "" {
+		record.FraudFlag = "none"
+	}
+	return settlement{record: record, from: current.Status, to: current.Status, billingOnly: true}, true
+}
+
 // write is the row, the transition event and the rollup a settlement records.
 // A read writes the row and its event only: it moves no count and no money.
 func (c settlement) write(identity store.Identity) store.MessageWrite {
@@ -944,6 +979,9 @@ func (c settlement) write(identity store.Identity) store.MessageWrite {
 	event := store.MessageEvent{TenantID: identity.TenantID, MessageID: record.ID,
 		CampaignID: record.CampaignID, FromState: c.from, ToState: c.to,
 		ErrorCode: code, OccurredAt: record.UpdatedAt}
+	if c.billingOnly {
+		return store.MessageWrite{Records: []store.MessageRecord{record}}
+	}
 	if c.read {
 		event.ErrorCode, event.Detail, event.OccurredAt = nil, "read", *record.ReadAt
 		return store.MessageWrite{Records: []store.MessageRecord{record}, Events: []store.MessageEvent{event}}
@@ -971,11 +1009,13 @@ func (s *Service) afterSettlement(ctx context.Context, identity store.Identity,
 
 	record := change.record
 	record.TenantID = identity.TenantID
-	if !change.read && s.Settled != nil {
+	if !change.read && !change.billingOnly && s.Settled != nil {
 		s.Settled(ctx, identity, record)
 	}
 	// A definite failure on a campaign's first leg is its fallback's cue.
-	if change.to == string(messaging.StateUndelivered) &&
+	// Not on a billing-only change: the message failed earlier and its
+	// fallback was cued then.
+	if !change.billingOnly && change.to == string(messaging.StateUndelivered) &&
 		(hasFallback == nil || (record.CampaignID != nil && hasFallback(*record.CampaignID))) {
 		s.fallbackAfterFailure(ctx, identity, record)
 	}
@@ -1135,6 +1175,45 @@ func (s *Service) carrierTemplateStatusFor(channel, operator string, template st
 		return "not_submitted"
 	}
 	return template.CarrierStatus
+}
+
+// carrierVariableTooLong names the first of the template's variables whose
+// value is longer than the carrier routing this message accepts, or returns
+// "". The one rule sendOne, planMixedBatch and prepareBatch all ask, so the
+// three paths cannot disagree.
+//
+// Only the template's declared variables are read: they are exactly what
+// TemplateVariables hands the carrier. On RCS only, and only when a real
+// carrier will receive the message (operator non-empty): the sandbox takes
+// anything, and SMS has DLT's own 30-character rule in the template binding.
+//
+// A link slot is exempt, by the rule DLT's check uses (messaging.IsLinkSlot).
+// Relay's tracked link, https://<host>/l/<code>, is ~35-45 characters, so
+// measuring it refused every Airtel campaign with a link button. Airtel's #15
+// covers text, card-title and card-description variables; a link belongs in
+// actionUrlVariables, which Airtel checks only for being a URL (#19-21).
+// ponytail: the Airtel send still puts every value, a link included, in
+// textVariables (actionUrlVariables is not built), so a {{link}} placed in an
+// Airtel template's TEXT can still fail late; fix it with actionUrlVariables.
+func carrierVariableTooLong(channel, operator string, template store.Template,
+	values map[string]string) string {
+
+	if channel != "RCS" || operator == "" || template.ID == uuid.Nil {
+		return ""
+	}
+	limit := connector.RCSVariableMaxLength(operator)
+	if limit == 0 {
+		return ""
+	}
+	for _, name := range template.Variables {
+		if messaging.IsLinkSlot(name) {
+			continue
+		}
+		if connector.VariableLength(values[name]) > limit {
+			return name
+		}
+	}
+	return ""
 }
 
 // TemplateVariables puts a caller's named values into the order the template

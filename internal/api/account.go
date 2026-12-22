@@ -266,7 +266,7 @@ func (s *Server) ResetPassword(ctx context.Context, request gen.ResetPasswordReq
 		return gen.ResetPassword422JSONResponse(
 			errorBody(codeValidation, "Password must be at least 8 characters.")), nil
 	}
-	hash, err := auth.HashPassword(request.Body.Password)
+	hash, err := auth.HashPasswordContext(ctx, request.Body.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +298,11 @@ func (s *Server) ChangePassword(ctx context.Context, request gen.ChangePasswordR
 	}
 	// Requiring the current password is what stops a stolen session from
 	// becoming permanent account takeover.
-	if !auth.VerifyPassword(credentials.PasswordHash, request.Body.CurrentPassword) {
+	matched, err := auth.VerifyPasswordContext(ctx, credentials.PasswordHash, request.Body.CurrentPassword)
+	if err != nil {
+		return nil, err
+	}
+	if !matched {
 		// 401, not 403. The contract assigns each a distinct meaning here —
 		// 401 "current password is incorrect", 403 "member role has no access
 		// to settings" — and the screen renders them differently: 401 marks the
@@ -309,7 +313,7 @@ func (s *Server) ChangePassword(ctx context.Context, request gen.ChangePasswordR
 		return gen.ChangePassword401JSONResponse(
 			errorBody(codeUnauthenticated, "Your current password is incorrect.")), nil
 	}
-	hash, err := auth.HashPassword(request.Body.NewPassword)
+	hash, err := auth.HashPasswordContext(ctx, request.Body.NewPassword)
 	if err != nil {
 		return nil, err
 	}

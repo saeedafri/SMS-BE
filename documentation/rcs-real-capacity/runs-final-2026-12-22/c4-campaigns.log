@@ -1,0 +1,152 @@
+provisioned 15 tenants, 19 campaigns; seeding contacts
+seeded in 34s; waiting for the API to load 8 accounts
+     3s launched big tenant 12364817-9005-468d-83a5-49bdcc458d42: 1 campaign(s) x 200000
+     3s launched big tenant f88be034-37f4-4e8d-900d-a5a2507c7fd1: 1 campaign(s) x 200000
+     3s launched big tenant 3e331d97-1dfe-4ff8-ba3e-4ae70aeb2c8b: 1 campaign(s) x 200000
+     3s launched big tenant d87eef80-eea8-4ede-a613-e7fca17a465b: 1 campaign(s) x 200000
+     4s launched big tenant 5d58172f-905b-43ce-9e03-583e052bf999: 1 campaign(s) x 200000
+     4s launched big tenant 58c6dfe0-4ae0-4213-8892-0d59168ebaea: 1 campaign(s) x 200000
+     4s launched big tenant 88bb7986-3a72-4e05-8c69-9c06a2184ecf: 1 campaign(s) x 200000
+     4s launched big tenant 4d6716bd-156f-47b8-a763-a58d349507a6: 1 campaign(s) x 200000
+     4s launched big tenant 88038040-3c4f-4df5-92f7-e02687c0ad6f: 1 campaign(s) x 200000
+     4s launched big tenant 592e07a5-cec2-4a83-b101-c032b54444fa: 1 campaign(s) x 200000
+    11s carrier 106167 (10617/s) backlog 1893833 settled 7833 active 10 (late 0) webhooks pending 87318
+    41s carrier 158931 (5276/s) backlog 1841069 settled 94973 active 10 (late 0) webhooks pending 78058
+    41s carrier 159218 (29/s) backlog 1840782 settled 95048 active 10 (late 0) webhooks pending 77984
+    50s carrier 187284 (2807/s) backlog 1812716 settled 137382 active 10 (late 0) webhooks pending 64662
+    60s carrier 243846 (5656/s) backlog 1756154 settled 198455 active 10 (late 0) webhooks pending 47307
+    79s carrier 315705 (7186/s) backlog 1684295 settled 241196 active 10 (late 0) webhooks pending 83281
+    80s carrier 316338 (63/s) backlog 1683662 settled 266991 active 10 (late 0) webhooks pending 62273
+    99s carrier 338105 (2177/s) backlog 1661895 settled 323350 active 10 (late 0) webhooks pending 19616
+   104s carrier 341205 (310/s) backlog 1658795 settled 329108 active 10 (late 0) webhooks pending 21359
+   110s carrier 351321 (1012/s) backlog 1648679 settled 353108 active 10 (late 0) webhooks pending 7619
+   120s launched late tenant f3d33459-63dc-486f-9081-7e9faac06f18: 2 campaign(s) x 50000
+   138s carrier 466296 (11498/s) backlog 1533704 settled 401201 active 10 (late 0) webhooks pending 89720
+   139s carrier 470763 (447/s) backlog 1529237 settled 401646 active 10 (late 0) webhooks pending 93476
+   142s carrier 471548 (78/s) backlog 1528452 settled 405056 active 10 (late 0) webhooks pending 91801
+   176s carrier 485574 (1403/s) backlog 1514426 settled 495049 active 10 (late 0) webhooks pending 5719
+   176s carrier 485574 (0/s) backlog 1514426 settled 496955 active 10 (late 0) webhooks pending 5719
+   181s carrier 535783 (5021/s) backlog 1464217 settled 503193 active 10 (late 0) webhooks pending 50849
+   207s carrier 570229 (3445/s) backlog 1429771 settled 537568 active 10 (late 0) webhooks pending 67766
+   207s carrier 573073 (284/s) backlog 1426927 settled 540584 active 10 (late 0) webhooks pending 67434
+   210s carrier 600162 (2709/s) backlog 1399838 settled 568434 active 10 (late 0) webhooks pending 69675
+   237s carrier 607437 (728/s) backlog 1392563 settled 589898 active 10 (late 0) webhooks pending 72251
+   237s carrier 607441 (0/s) backlog 1392559 settled 589962 active 10 (late 0) webhooks pending 71703
+   240s carrier 613110 (567/s) backlog 1386890 settled 610212 active 10 (late 0) webhooks pending 52379
+   241s launched late tenant aba40cd5-4a1b-4a6f-8e26-0c9649497e32: 1 campaign(s) x 50000
+   270s carrier 678217 (6511/s) backlog 1371783 settled 677167 active 11 (late 1) webhooks pending 51468
+   271s carrier 682452 (424/s) backlog 1367548 settled 678222 active 11 (late 1) webhooks pending 52841
+   292s carrier 685519 (307/s) backlog 1364481 settled 701612 active 11 (late 1) webhooks pending 48158
+   292s carrier 686538 (102/s) backlog 1363462 settled 701621 active 11 (late 1) webhooks pending 48808
+   300s carrier 698080 (1154/s) backlog 1351920 settled 713783 active 11 (late 1) webhooks pending 57410
+   311s carrier 764414 (6633/s) backlog 1285586 settled 767542 active 11 (late 1) webhooks pending 58308
+   332s carrier 774232 (982/s) backlog 1275768 settled 783917 active 11 (late 1) webhooks pending 64211
+   332s carrier 775737 (150/s) backlog 1274263 settled 783984 active 11 (late 1) webhooks pending 64799
+   363s carrier 803945 (2821/s) backlog 1246055 settled 854219 active 11 (late 1) webhooks pending 26226
+   364s carrier 803948 (0/s) backlog 1246052 settled 856161 active 11 (late 1) webhooks pending 25180
+   364s launched late tenant 251b6dd9-734f-46cf-91af-3c963016f957: 3 campaign(s) x 50000
+   370s carrier 826058 (2211/s) backlog 1273942 settled 878269 active 12 (late 2) webhooks pending 22113
+   395s carrier 874756 (4870/s) backlog 1225244 settled 916256 active 12 (late 2) webhooks pending 49630
+   395s carrier 874756 (0/s) backlog 1225244 settled 916749 active 12 (late 2) webhooks pending 48911
+   400s carrier 888084 (1333/s) backlog 1211916 settled 962220 active 12 (late 2) webhooks pending 15117
+   458s carrier 938238 (5015/s) backlog 1161762 settled 1025483 active 12 (late 2) webhooks pending 27112
+   458s carrier 938936 (70/s) backlog 1161064 settled 1033192 active 12 (late 2) webhooks pending 26509
+   460s carrier 952123 (1319/s) backlog 1147877 settled 1043620 active 12 (late 2) webhooks pending 19329
+   480s launched late tenant 1a9b64ea-af22-4787-a224-02acb579a52c: 2 campaign(s) x 50000
+   496s carrier 1020954 (6883/s) backlog 1079046 settled 1124882 active 12 (late 2) webhooks pending 18142
+   497s carrier 1021980 (103/s) backlog 1078020 settled 1130869 active 12 (late 2) webhooks pending 7257
+   500s carrier 1046275 (2430/s) backlog 1053725 settled 1137120 active 12 (late 2) webhooks pending 25465
+   535s carrier 1133650 (8738/s) backlog 966350 settled 1222672 active 12 (late 2) webhooks pending 37608
+   536s carrier 1140630 (698/s) backlog 959370 settled 1226319 active 12 (late 2) webhooks pending 33103
+   570s carrier 1165649 (2502/s) backlog 934351 settled 1250633 active 12 (late 2) webhooks pending 36606
+   570s carrier 1166650 (100/s) backlog 933350 settled 1253064 active 12 (late 2) webhooks pending 36734
+   597s carrier 1184058 (1741/s) backlog 915942 settled 1259338 active 12 (late 2) webhooks pending 51519
+   598s carrier 1185948 (189/s) backlog 914052 settled 1266352 active 12 (late 2) webhooks pending 52241
+   600s launched late tenant 96b7f4a9-9155-4dab-96c2-e94c098ef17e: 1 campaign(s) x 50000
+   600s carrier 1189148 (320/s) backlog 910852 settled 1289290 active 12 (late 2) webhooks pending 31922
+   634s carrier 1253319 (6417/s) backlog 846681 settled 1334910 active 12 (late 2) webhooks pending 47984
+   634s carrier 1253330 (1/s) backlog 846670 settled 1336187 active 12 (late 2) webhooks pending 45907
+   640s carrier 1298241 (4491/s) backlog 801759 settled 1379004 active 12 (late 2) webhooks pending 44574
+   697s carrier 1390884 (9264/s) backlog 709116 settled 1470750 active 12 (late 2) webhooks pending 49010
+   697s carrier 1393605 (272/s) backlog 706395 settled 1488496 active 12 (late 2) webhooks pending 49692
+   700s carrier 1403597 (999/s) backlog 696403 settled 1494106 active 12 (late 2) webhooks pending 52291
+   743s carrier 1514961 (11136/s) backlog 585039 settled 1615230 active 12 (late 2) webhooks pending 47134
+   743s carrier 1515957 (100/s) backlog 584043 settled 1615233 active 12 (late 2) webhooks pending 46948
+   750s carrier 1530417 (1446/s) backlog 569583 settled 1646401 active 12 (late 2) webhooks pending 34055
+   760s carrier 1558372 (2796/s) backlog 541628 settled 1679586 active 12 (late 2) webhooks pending 28351
+   770s carrier 1617636 (5926/s) backlog 482364 settled 1721730 active 12 (late 2) webhooks pending 41421
+   816s carrier 1737564 (11993/s) backlog 362436 settled 1817728 active 12 (late 2) webhooks pending 58932
+   817s carrier 1741771 (421/s) backlog 358229 settled 1821762 active 12 (late 2) webhooks pending 59624
+   820s carrier 1756577 (1481/s) backlog 343423 settled 1855251 active 12 (late 2) webhooks pending 41638
+   830s carrier 1789550 (3297/s) backlog 310450 settled 1916932 active 12 (late 2) webhooks pending 20917
+   840s carrier 1800085 (1054/s) backlog 299915 settled 1949389 active 12 (late 2) webhooks pending 34
+   850s carrier 1800101 (2/s) backlog 299899 settled 1949888 active 12 (late 2) webhooks pending 4
+   860s carrier 1800111 (1/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   870s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   880s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   890s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   900s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   910s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   920s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   930s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   940s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   950s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   960s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+   970s carrier 1800111 (0/s) backlog 299889 settled 1949888 active 12 (late 2) webhooks pending 0
+
+SCENARIO wall 850s  seed 34s  totals map[carrierAccepted:1800111 carrierRequests:1803804 recipients:2450000]
+saturated map[avg:2090.9 expectedAt:15992 max:16010 min:0 p1:0 p5:0 p50:79 p99:15743 seconds:790 target:16000]
+pacing map[capTPS:16000 carrierHandlerMax:284ms carrierHandlerP50:80.1ms carrierHandlerP99:82.3ms max1s:16010 max30sAvg:5290.1 maxOverCap:10 p50Second:82 p99Second:15388 seconds:851 secondsOverCap:1]
+account05 map[customerId:Profile_ltc4e55c00_05 max1s:1997 maxOverCap:0 seconds:625 secondsOverCap:0 sends:225059 throttled429:12]
+account06 map[customerId:Profile_ltc4e55c00_06 max1s:1996 maxOverCap:0 seconds:635 secondsOverCap:0 sends:224971 throttled429:1]
+account07 map[customerId:Profile_ltc4e55c00_07 max1s:1994 maxOverCap:0 seconds:620 secondsOverCap:0 sends:225030 throttled429:0]
+account00 map[customerId:Profile_ltc4e55c00_00 max1s:1998 maxOverCap:0 seconds:634 secondsOverCap:0 sends:225194 throttled429:6]
+account01 map[customerId:Profile_ltc4e55c00_01 max1s:2000 maxOverCap:0 seconds:631 secondsOverCap:0 sends:224981 throttled429:30]
+account02 map[customerId:Profile_ltc4e55c00_02 max1s:1997 maxOverCap:0 seconds:630 secondsOverCap:0 sends:225085 throttled429:1]
+account03 map[customerId:Profile_ltc4e55c00_03 max1s:1998 maxOverCap:0 seconds:630 secondsOverCap:0 sends:224833 throttled429:0]
+account04 map[customerId:Profile_ltc4e55c00_04 max1s:1995 maxOverCap:0 seconds:619 secondsOverCap:0 sends:224958 throttled429:0]
+late first-send waits map[max:5.310871125000006 min:0 p50:0]
+big f020a829-fae5-4de8-a88b-f1232c5fa434 n=200000 launch@0s (3.7s) firstSendWait 4.02s lastSend@828s finish@0s sends 171602 rate 208.3/s counts {Queued:0 Sent:14286 Delivered:168679 Failed:17035 Rejected:0 Read:0 Cancelled:0}
+big 9367d733-80d0-4f0e-93b5-e2c3d8587bb6 n=200000 launch@0s (2.9s) firstSendWait 3.18s lastSend@772s finish@0s sends 173888 rate 226.1/s counts {Queued:0 Sent:13632 Delivered:170365 Failed:16003 Rejected:0 Read:0 Cancelled:0}
+big 4ce847fb-ccb4-4d6a-b653-059a8a262417 n=200000 launch@0s (2.7s) firstSendWait 2.90s lastSend@841s finish@0s sends 172665 rate 206.0/s counts {Queued:0 Sent:13795 Delivered:169007 Failed:17198 Rejected:0 Read:0 Cancelled:0}
+big 26354dc2-a5a3-473e-909a-a8ec3a9869ad n=200000 launch@0s (3.8s) firstSendWait 4.21s lastSend@853s finish@0s sends 171697 rate 202.4/s counts {Queued:0 Sent:15383 Delivered:167350 Failed:17267 Rejected:0 Read:0 Cancelled:0}
+big 2573b164-36dc-4ff2-af51-e58f849c4e95 n=200000 launch@0s (3.5s) firstSendWait 3.74s lastSend@844s finish@0s sends 169707 rate 202.0/s counts {Queued:0 Sent:14372 Delivered:166411 Failed:19217 Rejected:0 Read:0 Cancelled:0}
+big f0545fa0-823d-42cd-87a0-8898d578c1de n=200000 launch@0s (3.5s) firstSendWait 3.77s lastSend@836s finish@0s sends 171637 rate 206.2/s counts {Queued:0 Sent:14724 Delivered:167681 Failed:17595 Rejected:0 Read:0 Cancelled:0}
+big 1bf3ac48-3109-473b-a743-c4662245751f n=200000 launch@0s (3.6s) firstSendWait 3.99s lastSend@828s finish@0s sends 171552 rate 208.2/s counts {Queued:0 Sent:14549 Delivered:168358 Failed:17093 Rejected:0 Read:0 Cancelled:0}
+big 0eaa28e5-8de8-4fde-8180-fd1735ba749f n=200000 launch@0s (3.6s) firstSendWait 3.80s lastSend@845s finish@0s sends 174951 rate 208.0/s counts {Queued:0 Sent:13102 Delivered:171117 Failed:15781 Rejected:0 Read:0 Cancelled:0}
+big e86c78ca-ccbe-4cf8-bddb-3dab0f24f384 n=200000 launch@0s (3.7s) firstSendWait 4.02s lastSend@854s finish@0s sends 172111 rate 202.6/s counts {Queued:0 Sent:13393 Delivered:169400 Failed:17207 Rejected:0 Read:0 Cancelled:0}
+big 7794d4e9-ebbb-42b6-9440-ef5467d0d18f n=200000 launch@0s (2.9s) firstSendWait 3.07s lastSend@770s finish@0s sends 173704 rate 226.4/s counts {Queued:0 Sent:13357 Delivered:168752 Failed:17891 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@120s (0.0s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@120s (0.0s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+late 44042d39-ea92-46a7-9c98-a39b6948f9c8 n=50000 launch@240s (1.0s) firstSendWait 1.17s lastSend@501s finish@0s sends 37232 rate 143.3/s counts {Queued:0 Sent:4331 Delivered:36711 Failed:8958 Rejected:0 Read:0 Cancelled:0}
+late 62501f98-fb42-405a-ad20-dd517ef3ec4e n=50000 launch@360s (4.1s) firstSendWait 5.31s lastSend@639s finish@0s sends 39365 rate 143.7/s counts {Queued:0 Sent:5188 Delivered:38480 Failed:6332 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@360s (0.2s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@360s (0.3s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@480s (0.0s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@480s (0.0s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+late  n=50000 launch@600s (0.0s) firstSendWait 0.00s lastSend@0s finish@0s sends 0 rate 0.0/s counts {Queued:0 Sent:0 Delivered:0 Failed:0 Rejected:0 Read:0 Cancelled:0}
+webhooks map[errors:map[Post "http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829:12480] failed:457 latencyMax:1m0.005s latencyP50:11.8ms latencyP90:48.3ms latencyP95:207.8ms latencyP99:988.4ms peakConcurrency:512 perSecond:275.8875920707985 posted:2336426 reads:536662 retries:12023]
+carrier map[accepted:1800111 badRequests:0 capabilityCalls:0 peakConcurrency:3445 refused:3643 requests:1803804 retriedAfter429:50 sentTwice:30 throttled429:50 throttledNeverRetried:0 undelivered:9025 webhookFailed:457 webhookPeakConcurrency:512 webhookReads:536662 webhookRetries:12023 webhooksPosted:2336426]
+wallet map[charged:66934805 expected:79184805]
+api errors map[ERROR request failed:24 WARN delivery receipt matched no message:12785 WARN delivery report not on disk in time; asking the carrier to send it again:24 WARN request refused or slow:204]
+errors: [stalled: counts stopped moving for 2 minutes campaign f020a829-fae5-4de8-a88b-f1232c5fa434: carrier saw 171602 sends for 200000 recipients campaign 9367d733-80d0-4f0e-93b5-e2c3d8587bb6: carrier saw 173888 sends for 200000 recipients campaign 4ce847fb-ccb4-4d6a-b653-059a8a262417: carrier saw 172665 sends for 200000 recipients campaign 26354dc2-a5a3-473e-909a-a8ec3a9869ad: carrier saw 171697 sends for 200000 recipients campaign 2573b164-36dc-4ff2-af51-e58f849c4e95: carrier saw 169707 sends for 200000 recipients campaign f0545fa0-823d-42cd-87a0-8898d578c1de: carrier saw 171637 sends for 200000 recipients campaign 1bf3ac48-3109-473b-a743-c4662245751f: carrier saw 171552 sends for 200000 recipients campaign 0eaa28e5-8de8-4fde-8180-fd1735ba749f: carrier saw 174951 sends for 200000 recipients campaign e86c78ca-ccbe-4cf8-bddb-3dab0f24f384: carrier saw 172111 sends for 200000 recipients campaign 7794d4e9-ebbb-42b6-9440-ef5467d0d18f: carrier saw 173704 sends for 200000 recipients launch f3d33459-63dc-486f-9081-7e9faac06f18: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients launch f3d33459-63dc-486f-9081-7e9faac06f18: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients campaign 44042d39-ea92-46a7-9c98-a39b6948f9c8: carrier saw 37232 sends for 50000 recipients campaign 62501f98-fb42-405a-ad20-dd517ef3ec4e: carrier saw 39365 sends for 50000 recipients launch 251b6dd9-734f-46cf-91af-3c963016f957: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients launch 251b6dd9-734f-46cf-91af-3c963016f957: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients launch 1a9b64ea-af22-4787-a224-02acb579a52c: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients launch 1a9b64ea-af22-4787-a224-02acb579a52c: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients launch 96b7f4a9-9155-4dab-96c2-e94c098ef17e: POST /v1/campaigns: Post "http://127.0.0.1:8080/v1/campaigns": dial tcp 127.0.0.1:8080: connect: can't assign requested address campaign : carrier saw 0 sends for 50000 recipients carrier accepted 1800111, recipients 2450000 campaign f020a829-fae5-4de8-a88b-f1232c5fa434: counts do not add up campaign 9367d733-80d0-4f0e-93b5-e2c3d8587bb6: counts do not add up campaign 4ce847fb-ccb4-4d6a-b653-059a8a262417: counts do not add up campaign 26354dc2-a5a3-473e-909a-a8ec3a9869ad: counts do not add up campaign 2573b164-36dc-4ff2-af51-e58f849c4e95: counts do not add up campaign f0545fa0-823d-42cd-87a0-8898d578c1de: counts do not add up campaign 1bf3ac48-3109-473b-a743-c4662245751f: counts do not add up campaign 0eaa28e5-8de8-4fde-8180-fd1735ba749f: counts do not add up campaign e86c78ca-ccbe-4cf8-bddb-3dab0f24f384: counts do not add up campaign 7794d4e9-ebbb-42b6-9440-ef5467d0d18f: counts do not add up campaign : counts do not add up campaign : counts do not add up tenant f3d33459-63dc-486f-9081-7e9faac06f18: charged 0 expected 3500000 campaign 44042d39-ea92-46a7-9c98-a39b6948f9c8: counts do not add up campaign 62501f98-fb42-405a-ad20-dd517ef3ec4e: counts do not add up campaign : counts do not add up campaign : counts do not add up tenant 251b6dd9-734f-46cf-91af-3c963016f957: charged 1528380 expected 5028380 campaign : counts do not add up campaign : counts do not add up tenant 1a9b64ea-af22-4787-a224-02acb579a52c: charged 0 expected 3500000 campaign : counts do not add up tenant 96b7f4a9-9155-4dab-96c2-e94c098ef17e: charged 0 expected 1750000 FAIL no message sent twice: 30 duplicate sends of one (template, number) [01maefcnw10001hww7hq2e3v90 +919800126896 01maefcnrv0001hww7hq2e3v8y +919800138780 01maefcnrv0001hww7hq2e3v8y +919800052906 01maefcnrv0001hww7hq2e3v8y +919800119460 01maefcnrv0001hww7hq2e3v8y +919800002296] FAIL every message settled: 150112 still queued or sent FAIL delivered 1762311 + failed 187577 + rejected 0 == recipients 2450000 FAIL delivered + failed (refunded) 1949888 == sent to the carrier 1803754 (accepted 1800111 + refused 3643) FAIL delivered 1762311 == carrier accepted 1800111 - reported failed 9025 FAIL wallets charged 66934805 paise == delivered 1762311 x 35 FAIL holds 73500000 paise == (delivered + failed) 1949888 x 35 FAIL no webhook given up after 5 attempts: 457 gave up]
+
+strict checks:
+  FAIL no message sent twice: 30 duplicate sends of one (template, number) [01maefcnw10001hww7hq2e3v90 +919800126896 01maefcnrv0001hww7hq2e3v8y +919800138780 01maefcnrv0001hww7hq2e3v8y +919800052906 01maefcnrv0001hww7hq2e3v8y +919800119460 01maefcnrv0001hww7hq2e3v8y +919800002296]
+  PASS carrier saw no malformed or unauthorised request: 0 bad
+  NOTE airtel 429s 50 (by customer id map[Profile_ltc4e55c00_00:6 Profile_ltc4e55c00_01:30 Profile_ltc4e55c00_02:1 Profile_ltc4e55c00_03:0 Profile_ltc4e55c00_04:0 Profile_ltc4e55c00_05:12 Profile_ltc4e55c00_06:1 Profile_ltc4e55c00_07:0]), Relay retries after a 429 50
+  PASS every message answered 429 was sent again: 0 never were
+  PASS no capability calls for a text template: 0
+  PASS no message refused at the gate: 0 rejected
+  FAIL every message settled: 150112 still queued or sent
+  FAIL delivered 1762311 + failed 187577 + rejected 0 == recipients 2450000
+  FAIL delivered + failed (refunded) 1949888 == sent to the carrier 1803754 (accepted 1800111 + refused 3643)
+  FAIL delivered 1762311 == carrier accepted 1800111 - reported failed 9025
+  PASS every message settled exactly once: 1949888 terminal events for 1949888 settled messages
+  FAIL wallets charged 66934805 paise == delivered 1762311 x 35
+  PASS refunds 6565195 paise == failed 187577 x 35
+  FAIL holds 73500000 paise == (delivered + failed) 1949888 x 35
+  FAIL no webhook given up after 5 attempts: 457 gave up
+  NOTE webhooks posted 2336426 (reads 536662), retried 12023, errors map[Post "http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829:12480]
+  PASS every receipt matched a message Relay sent: 0 unmatched
+  => 8 FAILED

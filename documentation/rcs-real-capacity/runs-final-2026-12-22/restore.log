@@ -1,0 +1,8 @@
+Restart OrbStack with "orbctl stop" to apply changes.
+Restart OrbStack with "orbctl stop" to apply changes.
+ Container relay-local-api Healthy 
+2
+               total        used        free      shared  buff/cache   available
+Mem:            8005        1432        5761          60        1072        6572
+{"checks":{"carrier":"up","clickhouse":"up","postgres":"up","redis":"up"},"commit":"3eccf0c-dirty","status":"ok"}
+

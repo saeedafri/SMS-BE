@@ -92,7 +92,7 @@ func templatePattern(body string) *templateMatcher {
 			break
 		}
 		pattern.WriteString(regexp.QuoteMeta(remainder[:open]))
-		if isLinkSlot(remainder[open+2 : open+close]) {
+		if IsLinkSlot(remainder[open+2 : open+close]) {
 			pattern.WriteString(`(?s:.*)`)
 		} else {
 			fmt.Fprintf(&pattern, `(?s:.{0,%d})`, dltVariableMax)
@@ -105,7 +105,11 @@ func templatePattern(body string) *templateMatcher {
 	return actual.(*templateMatcher)
 }
 
-func isLinkSlot(name string) bool {
+// IsLinkSlot reports whether a template variable carries a link: {{link}},
+// {{url}}, {{track_url}} and the like. A link is exempt from the 30-character
+// variable limits, DLT's and Airtel's, because each registers it as its own
+// type ({#url#}; actionUrlVariables) and a tracked link is longer than 30.
+func IsLinkSlot(name string) bool {
 	name = strings.ToLower(strings.TrimSpace(name))
 	return strings.Contains(name, audience.LinkSlot) || strings.Contains(name, "url")
 }

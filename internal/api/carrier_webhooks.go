@@ -198,6 +198,10 @@ func rcsDeliveryReport(event connector.RCSEvent) connector.DeliveryReport {
 		ErrorCode:  event.ErrorCode,
 		OccurredAt: event.OccurredAt,
 		Stat:       rcsStat(event), DoneAt: event.OccurredAt,
+		// The carrier's billing category (Airtel's billingCategory), kept in
+		// messages.provider_billing as Meta's pricing is, to reconcile the
+		// carrier's invoice. Empty when the event carries none.
+		ProviderBilling: event.ProviderBilling(),
 	}
 }
 
@@ -213,27 +217,7 @@ func (s *Server) applyRCSEvent(r *http.Request, event connector.RCSEvent) {
 
 	switch event.Kind {
 	case connector.RCSEventTemplate:
-		if s.OperatorDB == nil || event.CarrierTemplateID == "" {
-			log.Warn("template decision could not be applied",
-				"template", event.CarrierTemplateID)
-			return
-		}
-		// Applied on the operator pool because the payload carries the
-		// carrier's template id and no tenant at all. The unique index on
-		// (carrier_vendor, carrier_template_id) is what makes that safe.
-		templateID, err := store.ApplyCarrierTemplateStatus(ctx, s.OperatorDB,
-			event.Vendor, event.CarrierTemplateID, event.TemplateStatus, event.RejectionReason)
-		if errors.Is(err, store.ErrNotFound) {
-			log.Info("template decision for a template we do not hold",
-				"carrier_template", event.CarrierTemplateID)
-			return
-		}
-		if err != nil {
-			log.Error("applying template decision", "error", err)
-			return
-		}
-		log.Info("carrier template decision applied",
-			"template", templateID, "status", event.TemplateStatus)
+		s.applyCarrierTemplateDecision(ctx, event)
 
 	case connector.RCSEventDelivery:
 		// Reached only with no settlement queue (queueRCSDelivery): a
@@ -303,6 +287,34 @@ func (s *Server) applyRCSEvent(r *http.Request, event connector.RCSEvent) {
 	default:
 		log.Debug("carrier event with no consequence")
 	}
+}
+
+// applyCarrierTemplateDecision records a carrier's approval or rejection of a
+// template. The webhook and the status poll (PollCarrierTemplates) both end
+// here, so a decision lands the same way whichever brought it.
+func (s *Server) applyCarrierTemplateDecision(ctx context.Context, event connector.RCSEvent) {
+	log := s.Logger.With("vendor", event.Vendor, "carrier_event", event.Raw)
+	if s.OperatorDB == nil || event.CarrierTemplateID == "" {
+		log.Warn("template decision could not be applied",
+			"template", event.CarrierTemplateID)
+		return
+	}
+	// Applied on the operator pool because the payload carries the
+	// carrier's template id and no tenant at all. The unique index on
+	// (carrier_vendor, carrier_template_id) is what makes that safe.
+	templateID, err := store.ApplyCarrierTemplateStatus(ctx, s.OperatorDB,
+		event.Vendor, event.CarrierTemplateID, event.TemplateStatus, event.RejectionReason)
+	if errors.Is(err, store.ErrNotFound) {
+		log.Info("template decision for a template we do not hold",
+			"carrier_template", event.CarrierTemplateID)
+		return
+	}
+	if err != nil {
+		log.Error("applying template decision", "error", err)
+		return
+	}
+	log.Info("carrier template decision applied",
+		"template", templateID, "status", event.TemplateStatus)
 }
 
 // rcsStat is an RCS delivery event's status word in the receipt vocabulary.

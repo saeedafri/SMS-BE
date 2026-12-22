@@ -2,11 +2,20 @@
     <!-- ClickHouse assumes it owns the machine. On a shared VPS it does not.
          Without these it will happily allocate until the kernel OOM-kills
          something — and the kernel picks the biggest process, which may well be
-         your production app rather than the one that misbehaved. -->
+         your production app rather than the one that misbehaved.
 
-    <!-- Hard ceiling for the whole server. Kept just under the container's 1 GB
-         limit so ClickHouse refuses a query itself rather than being killed:
-         a failed query returns an error, an OOM kill loses the process. -->
+         This file is bind-mounted into config.d/ (deploy/docker-compose.yml).
+         The deploy replaces it with `install`, which writes a NEW file, while a
+         single-file bind mount keeps showing the old one: a change here reaches
+         ClickHouse only when the container is restarted
+         (docker restart relay-test-clickhouse). The system-log sections below
+         need that restart in any case. -->
+
+    <!-- Hard ceiling for the whole server, well under the container's 2 GB
+         limit (docker-compose.yml) so ClickHouse refuses a query itself rather
+         than being killed: a failed query returns an error, an OOM kill loses
+         the process. The headroom is deliberate: the API, Postgres and Redis
+         share the box. Raising it is the owner's call, not a tuning default. -->
     <max_server_memory_usage>900000000</max_server_memory_usage>
 
     <!-- Ignore the host's total RAM. Inside a limited container the ratio-based
@@ -18,12 +27,61 @@
         <default>
             <!-- One runaway analytics query cannot take the server with it. -->
             <max_memory_usage>500000000</max_memory_usage>
+            <!-- Long jobs (relay-backup.sh) lift this for their own query only,
+                 with max_execution_time=0 on the command line. -->
             <max_execution_time>30</max_execution_time>
             <!-- Spill to disk rather than failing on a large GROUP BY. -->
             <max_bytes_before_external_group_by>250000000</max_bytes_before_external_group_by>
-            <!-- We batch explicitly; async insert breaks read-after-write and
-                 silently drops delivery reports. -->
+            <!-- The default for any session that does not ask: clickhouse-client,
+                 the migrations, the backup, ad-hoc queries. Fire-and-forget
+                 async insert (without wait_for_async_insert) breaks
+                 read-after-write, and a delivery report that cannot find its
+                 message is dropped.
+
+                 The API is the exception, on purpose: its connection
+                 (internal/store/clickhouse.go) sets async_insert=1 TOGETHER with
+                 wait_for_async_insert=1, so an INSERT returns only once the rows
+                 are queryable. Concurrent inserts share one flush and one part,
+                 and read-after-write still holds
+                 (TestARowIsQueryableAsSoonAsTheInsertReturns). Session settings
+                 override this profile, so both are true at once. -->
             <async_insert>0</async_insert>
+
+            <!-- Log failed queries only. ClickHouse logs every query twice by
+                 default (start and finish), with its full text. Receipt
+                 matching sends up to 1,500 keys in one IN (...) list, so
+                 query_log alone grew about 86 B per message, as much as all the
+                 message data together (storage-analysis, 2026-12-21), and
+                 cost CPU on every query.
+
+                 EXCEPTION_BEFORE_START is the lower of the two failure types,
+                 so both "failed to start" and "failed while running" are kept.
+                 log_queries_min_query_duration_ms must stay 0: ClickHouse 24.8
+                 drops QueryStart and EXCEPTION_BEFORE_START entries whenever it
+                 is non-zero, and drops a failure that took less than it
+                 (executeQuery.cpp), so "failures or slow queries" cannot be
+                 expressed; failures matter more. Slow requests are already in
+                 sms.server_log with their duration. cmd/loadtest's slow-query
+                 report reads the API's finished queries from query_log, so it
+                 comes back empty under this profile; for a profiling run, mount
+                 a later config.d file that sets log_queries_min_type back to
+                 QUERY_START. -->
+            <log_queries>1</log_queries>
+            <log_queries_min_type>EXCEPTION_BEFORE_START</log_queries_min_type>
+            <log_queries_min_query_duration_ms>0</log_queries_min_query_duration_ms>
+            <!-- A failed receipt lookup can carry a 45 KB IN-list. -->
+            <log_queries_cut_to_length>4096</log_queries_cut_to_length>
+            <log_query_threads>0</log_query_threads>
+            <!-- Every message_events insert runs the campaign_counts view; each
+                 run was a query_views_log row. -->
+            <log_query_views>0</log_query_views>
+            <log_processors_profiles>0</log_processors_profiles>
+
+            <!-- The sampling profiler interrupts every query thread once a
+                 second (real and CPU clocks) to record a stack for trace_log.
+                 Nobody reads it here, and trace_log is removed below. -->
+            <query_profiler_real_time_period_ns>0</query_profiler_real_time_period_ns>
+            <query_profiler_cpu_time_period_ns>0</query_profiler_cpu_time_period_ns>
         </default>
     </profiles>
 
@@ -56,18 +114,46 @@
         <count>3</count>
     </logger>
 
-    <!-- ClickHouse's own logs keep everything for ever by default. Under load
-         query_log alone grew 911 MiB in an afternoon of load tests; at thirty
-         crore messages a day it would be gigabytes a day, on the same disk as
-         the messages. Three days is enough to debug yesterday. -->
-    <query_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></query_log>
-    <part_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></part_log>
-    <trace_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></trace_log>
-    <text_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></text_log>
-    <processors_profile_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></processors_profile_log>
-    <asynchronous_insert_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></asynchronous_insert_log>
-    <metric_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></metric_log>
-    <asynchronous_metric_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></asynchronous_metric_log>
-    <query_views_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></query_views_log>
-    <error_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></error_log>
+    <!-- ClickHouse's own system logs. On the 2-core twin they cost about 14% of
+         the box's CPU and kept ClickHouse at 27% of a core with no traffic at
+         all (bottlenecks.md, 2026-12-22): metric_log and
+         asynchronous_metric_log write a row every second, text_log copies
+         every server log line at TRACE level (the 24.8 default) into a table,
+         trace_log takes the profiler's stacks, and every one of them is a
+         MergeTree that must be flushed and merged. None is read by Relay.
+
+         remove="1" deletes the section from the stock config, so the table is
+         never written. A table that already exists stays on disk with its data
+         until dropped by hand (DROP TABLE IF EXISTS system.<name>). -->
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <query_views_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <!-- One row per async INSERT the API sends. Its failures already reach the
+         caller, because the API waits for every async insert to flush. -->
+    <asynchronous_insert_log remove="1"/>
+
+    <!-- Kept for debugging: failed queries, part creation and merges (the
+         merge-amplification measurements read part_log), error counters.
+         One day, in day partitions, so an expired day is dropped whole instead
+         of rewritten. Changing a system table's definition makes ClickHouse
+         rename the old one to <name>_N at restart; drop those by hand
+         (SELECT name FROM system.tables WHERE database = 'system' AND
+         match(name, '_log_[0-9]+$')) or they keep their space. -->
+    <query_log>
+        <partition_by>event_date</partition_by>
+        <ttl>event_date + INTERVAL 1 DAY DELETE</ttl>
+    </query_log>
+    <part_log>
+        <partition_by>event_date</partition_by>
+        <ttl>event_date + INTERVAL 1 DAY DELETE</ttl>
+    </part_log>
+    <error_log>
+        <partition_by>event_date</partition_by>
+        <ttl>event_date + INTERVAL 1 DAY DELETE</ttl>
+    </error_log>
 </clickhouse>

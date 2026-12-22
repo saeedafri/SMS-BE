@@ -93,6 +93,32 @@ type RCSEvent struct {
 	// offered it. Airtel calls this contextMessageId; without it a postback is
 	// an orphan and the conversation cannot be threaded.
 	ContextRef string
+
+	// BillingCategory is how the carrier will bill this message, as it said:
+	// Airtel's systemMetadata.BillingInfo.billingCategory (BASIC_MESSAGE,
+	// SINGLE_MESSAGE, A2P_CONVERSATION, P2A_CONVERSATION, P2A_MESSAGE,
+	// NO_CATEGORY; RCS API v2.1 p.8). ConversationID is the conversation a
+	// conversation category bills under. Empty when the carrier sent none.
+	BillingCategory string
+	ConversationID  string
+}
+
+// ProviderBilling is the event's billing as the JSON messages.provider_billing
+// keeps (WhatsApp fills it with Meta's pricing), or "" when the carrier said
+// nothing about billing, so a message's earlier billing is never blanked.
+// Information only: it reconciles the carrier's invoice and moves no money.
+func (e RCSEvent) ProviderBilling() string {
+	if e.BillingCategory == "" {
+		return ""
+	}
+	billing, _ := json.Marshal(struct {
+		// NO_CATEGORY is Airtel's word for a message it does not bill: a
+		// validation failure.
+		Billable       bool   `json:"billable"`
+		Category       string `json:"category"`
+		ConversationID string `json:"conversationId,omitempty"`
+	}{e.BillingCategory != "NO_CATEGORY", e.BillingCategory, e.ConversationID})
+	return string(billing)
 }
 
 // airtelWebhook is Airtel's payload, which is the same envelope for template
@@ -123,6 +149,15 @@ type airtelWebhook struct {
 		ErrorMessage string `json:"errorMessage"`
 		ErrorType    string `json:"errorType"`
 	} `json:"error"`
+
+	// On every event (v2.1 p.53-62). "BillingInfo" is capitalised in every
+	// sample; encoding/json matches keys without regard to case anyway.
+	SystemMetadata *struct {
+		BillingInfo *struct {
+			BillingCategory string `json:"billingCategory"`
+			ConversationID  string `json:"conversationId"`
+		} `json:"BillingInfo"`
+	} `json:"systemMetadata"`
 }
 
 func ParseAirtelWebhook(payload []byte) (RCSEvent, error) {
@@ -141,6 +176,10 @@ func ParseAirtelWebhook(payload []byte) (RCSEvent, error) {
 		Msisdn:     body.Msisdn,
 		AgentID:    strings.TrimSpace(body.AgentID),
 		OccurredAt: parseCarrierTime(body.SendTime),
+	}
+	if body.SystemMetadata != nil && body.SystemMetadata.BillingInfo != nil {
+		event.BillingCategory = strings.TrimSpace(body.SystemMetadata.BillingInfo.BillingCategory)
+		event.ConversationID = strings.TrimSpace(body.SystemMetadata.BillingInfo.ConversationID)
 	}
 
 	switch body.EventType {

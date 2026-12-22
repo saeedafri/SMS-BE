@@ -37,6 +37,7 @@ type Multinode struct {
 
 	Kafka     Kafka
 	BindLease BindLease
+	NodeLease NodeLease
 
 	// Warnings are settings that work but are not what production should
 	// run with. main logs them at boot.
@@ -84,6 +85,28 @@ type BindLease struct {
 	// BIND_LEASE_TTL (default 15s) and BIND_LEASE_RENEW (default 5s).
 	TTL   time.Duration
 	Renew time.Duration
+}
+
+// NodeLease is the singleton "primary node" lease: only one full control-api
+// may run against one Postgres and ClickHouse at a time
+// (db/migrations/00106_node_leases.sql, cmd/control-api/nodelease.go).
+//
+// Why (review of 22 Dec 2026): NODE_ROLE=all on two servers was not refused,
+// and a second copy dialled every SMPP bind again, spent each RCS account's
+// whole TPS again from its own limiter, and at boot resumed every 'sending'
+// campaign as orphaned, so a live campaign went out twice, while its hold
+// release refunded pages the other node still had in flight.
+type NodeLease struct {
+	// Enabled is NODE_LEASE: on (default) or off. Off is for tests and
+	// tools that run a second process on purpose; it warns at boot.
+	Enabled bool
+	// TTL is how long the lease lasts unrenewed (NODE_LEASE_TTL, default
+	// 15s); it is renewed every TTL/3. Wait is how long a booting process
+	// waits for a live holder to let go before it gives up (NODE_LEASE_WAIT,
+	// default 90s): a deploy recreates the container, and the old process
+	// may take up to its 60 s stop grace to finish draining.
+	TTL  time.Duration
+	Wait time.Duration
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -153,7 +176,36 @@ func loadMultinode() (Multinode, error) {
 	if m.BindLease, err = loadBindLease(); err != nil {
 		return Multinode{}, err
 	}
+	if m.NodeLease, err = loadNodeLease(&m.Warnings); err != nil {
+		return Multinode{}, err
+	}
 	return m, nil
+}
+
+func loadNodeLease(warnings *[]string) (NodeLease, error) {
+	l := NodeLease{}
+	switch mode := strings.ToLower(strings.TrimSpace(envOr("NODE_LEASE", "on"))); mode {
+	case "on":
+		l.Enabled = true
+	case "off":
+		*warnings = append(*warnings, "NODE_LEASE=off: nothing stops a second control-api on this database, "+
+			"and two full nodes send every live campaign twice; for tests and tools only")
+	default:
+		return NodeLease{}, fmt.Errorf("config: NODE_LEASE=%q must be on or off", mode)
+	}
+	var err error
+	if l.TTL, err = durationEnv("NODE_LEASE_TTL", 15*time.Second); err != nil {
+		return NodeLease{}, err
+	}
+	if l.Wait, err = durationEnv("NODE_LEASE_WAIT", 90*time.Second); err != nil {
+		return NodeLease{}, err
+	}
+	// Renewed every TTL/3; below 3 s one slow query or GC pause would lose
+	// the lease and stop the process.
+	if l.TTL < 3*time.Second {
+		return NodeLease{}, fmt.Errorf("config: NODE_LEASE_TTL (%s) must be at least 3s", l.TTL)
+	}
+	return l, nil
 }
 
 func loadKafka(nodeID string) (Kafka, error) {

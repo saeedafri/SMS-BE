@@ -1,0 +1,98 @@
+     5s api sends answered 50/3000 | requests=50 accepted=50 refused=0 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=0/50 err=0
+    10s api sends answered 100/3000 | requests=100 accepted=100 refused=0 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=62/112 err=0
+    15s api sends answered 150/3000 | requests=150 accepted=150 refused=0 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=126/178 err=0
+    20s api sends answered 200/3000 | requests=200 accepted=199 refused=1 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=188/238 err=0
+    25s api sends answered 250/3000 | requests=250 accepted=249 refused=1 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=251/303 err=0
+    30s api sends answered 300/3000 | requests=300 accepted=299 refused=1 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=320/374 err=0
+    35s api sends answered 350/3000 | requests=350 accepted=349 refused=1 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=387/443 err=0
+    40s api sends answered 400/3000 | requests=400 accepted=399 refused=1 429=0 retried=0 bad=0 inflight=0 peak=1 webhooks=452/503 err=0
+    45s api sends answered 450/3000 | requests=450 accepted=449 refused=1 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=516/571 err=0
+    50s api sends answered 500/3000 | requests=500 accepted=498 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=580/631 err=0
+    55s api sends answered 550/3000 | requests=550 accepted=548 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=640/692 err=0
+    60s api sends answered 600/3000 | requests=600 accepted=598 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=701/756 err=0
+    65s api sends answered 650/3000 | requests=650 accepted=648 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=766/821 err=0
+    70s api sends answered 700/3000 | requests=700 accepted=698 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=838/889 err=0
+    75s api sends answered 750/3000 | requests=750 accepted=748 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=904/956 err=0
+    80s api sends answered 800/3000 | requests=800 accepted=798 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=968/1023 err=0
+    85s api sends answered 850/3000 | requests=850 accepted=848 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1029/1081 err=0
+    90s api sends answered 900/3000 | requests=900 accepted=898 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1093/1146 err=0
+    95s api sends answered 950/3000 | requests=950 accepted=948 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1156/1207 err=0
+   100s api sends answered 1000/3000 | requests=1000 accepted=998 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1220/1275 err=0
+   105s api sends answered 1050/3000 | requests=1050 accepted=1048 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1291/1344 err=0
+   110s api sends answered 1100/3000 | requests=1100 accepted=1098 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1356/1409 err=0
+   115s api sends answered 1150/3000 | requests=1150 accepted=1148 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1420/1471 err=0
+   120s api sends answered 1200/3000 | requests=1200 accepted=1198 refused=2 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1482/1537 err=0
+   125s api sends answered 1250/3000 | requests=1250 accepted=1247 refused=3 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1551/1604 err=0
+   130s api sends answered 1300/3000 | requests=1300 accepted=1297 refused=3 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1612/1666 err=0
+   135s api sends answered 1350/3000 | requests=1350 accepted=1347 refused=3 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1675/1728 err=0
+   140s api sends answered 1400/3000 | requests=1400 accepted=1397 refused=3 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1740/1792 err=0
+   145s api sends answered 1450/3000 | requests=1450 accepted=1447 refused=3 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1801/1855 err=0
+   150s api sends answered 1500/3000 | requests=1500 accepted=1497 refused=3 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1863/1916 err=0
+   155s api sends answered 1550/3000 | requests=1550 accepted=1546 refused=4 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1928/1981 err=0
+   160s api sends answered 1600/3000 | requests=1600 accepted=1596 refused=4 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=1996/2047 err=0
+   165s api sends answered 1650/3000 | requests=1650 accepted=1646 refused=4 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2057/2109 err=0
+   170s api sends answered 1700/3000 | requests=1700 accepted=1696 refused=4 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2123/2175 err=0
+   175s api sends answered 1750/3000 | requests=1750 accepted=1746 refused=4 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2184/2236 err=0
+   180s api sends answered 1800/3000 | requests=1800 accepted=1796 refused=4 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2241/2295 err=0
+   185s api sends answered 1850/3000 | requests=1850 accepted=1845 refused=5 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2309/2364 err=0
+   190s api sends answered 1900/3000 | requests=1900 accepted=1894 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2374/2426 err=0
+   195s api sends answered 1950/3000 | requests=1950 accepted=1944 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2438/2492 err=0
+   200s api sends answered 2000/3000 | requests=2000 accepted=1994 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2504/2556 err=0
+   205s api sends answered 2050/3000 | requests=2050 accepted=2044 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2570/2621 err=0
+   210s api sends answered 2100/3000 | requests=2100 accepted=2094 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2633/2686 err=0
+   215s api sends answered 2150/3000 | requests=2150 accepted=2144 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2697/2749 err=0
+   220s api sends answered 2200/3000 | requests=2200 accepted=2194 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2765/2817 err=0
+   225s api sends answered 2250/3000 | requests=2250 accepted=2244 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2832/2886 err=0
+   230s api sends answered 2300/3000 | requests=2300 accepted=2294 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2895/2950 err=0
+   235s api sends answered 2350/3000 | requests=2350 accepted=2344 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=2960/3013 err=0
+   240s api sends answered 2400/3000 | requests=2400 accepted=2394 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3026/3077 err=0
+   245s api sends answered 2450/3000 | requests=2450 accepted=2444 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3091/3144 err=0
+   250s api sends answered 2500/3000 | requests=2500 accepted=2494 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3156/3208 err=0
+   255s api sends answered 2550/3000 | requests=2550 accepted=2544 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3221/3273 err=0
+   260s api sends answered 2600/3000 | requests=2600 accepted=2594 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3284/3336 err=0
+   265s api sends answered 2650/3000 | requests=2650 accepted=2644 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3348/3401 err=0
+   270s api sends answered 2700/3000 | requests=2700 accepted=2694 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3413/3467 err=0
+   275s api sends answered 2750/3000 | requests=2750 accepted=2744 refused=6 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3476/3528 err=0
+   280s api sends answered 2800/3000 | requests=2800 accepted=2793 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3538/3589 err=0
+   285s api sends answered 2850/3000 | requests=2850 accepted=2843 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3604/3655 err=0
+   290s api sends answered 2900/3000 | requests=2900 accepted=2893 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3665/3720 err=0
+   295s api sends answered 2950/3000 | requests=2950 accepted=2943 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3728/3782 err=0
+2026/12/22 11:51:17 API sends: 3000 in 299.9s (10/s, asked 10/s); statuses map[202 queued:3000]; waiting for settlement
+   300s settling: {recipients:2999 delivered:2926 failed:22 rejected:0 unsettled:51} | requests=3000 accepted=2992 refused=7 429=0 retried=0 bad=0 inflight=1 peak=2 webhooks=3796/3847 err=0
+   300s api sends answered 3000/3000 | requests=3000 accepted=2993 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3797/3849 err=0
+   305s settling: {recipients:3000 delivered:2974 failed:22 rejected:0 unsettled:4} | requests=3000 accepted=2993 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3857/3861 err=0
+   305s api sends answered 3000/3000 | requests=3000 accepted=2993 refused=7 429=0 retried=0 bad=0 inflight=0 peak=2 webhooks=3857/3861 err=0
+2026/12/22 11:51:27 API sends: http map[max:31.786 p50:6.271 p90:9.301 p99:14.813 p999:27.64]; request->carrier map[max:33.459 p50:6.937 p90:9.941 p99:16.609 p999:31.543]
+
+RCS N=1 x 8 tenants  launch 0.0s  wall 0.0s  submit 0/s  settle 0/s
+carrier map[]
+wallet map[]
+outcomes map[]
+postgres: contacts +106496 bytes (13312/contact), campaign -369736727 bytes (-46217091/msg)
+clickhouse: +0 bytes (0/msg) map[]
+postgres active (samples): []
+api errors: map[]
+errors: []
+
+strict checks:
+  PASS no message sent twice: 0 duplicate sends of one (template, number) []
+  PASS carrier saw no malformed or unauthorised request: 0 bad
+  NOTE airtel 429s 0 (by customer id map[Profile_lta2df2c70_00:0 Profile_lta2df2c70_01:0 Profile_lta2df2c70_02:0 Profile_lta2df2c70_03:0 Profile_lta2df2c70_04:0 Profile_lta2df2c70_05:0 Profile_lta2df2c70_06:0 Profile_lta2df2c70_07:0]), Relay retries after a 429 0
+  PASS every message answered 429 was sent again: 0 never were
+  PASS no capability calls for a text template: 0
+  PASS no message refused at the gate: 0 rejected
+  PASS every message settled: 0 still queued or sent
+  PASS delivered 2978 + failed 22 + rejected 0 == recipients 3000
+  PASS delivered + failed (refunded) 3000 == sent to the carrier 3000 (accepted 2993 + refused 7)
+  PASS delivered 2978 == carrier accepted 2993 - reported failed 15
+  PASS every message settled exactly once: 3000 terminal events for 3000 settled messages
+  PASS wallets charged 104230 paise == delivered 2978 x 35
+  PASS refunds 770 paise == failed 22 x 35
+  PASS holds 105000 paise == (delivered + failed) 3000 x 35
+  PASS no webhook given up after 5 attempts: 0 gave up
+  NOTE webhooks posted 3862 (reads 869), retried 0, errors map[]
+  PASS every receipt matched a message Relay sent: 0 unmatched
+  PASS every API send accepted: 3000 of 3000 (map[202 queued:3000])
+  PASS every accepted send has its own message id: 3000 ids for 3000
+  PASS Relay holds exactly the accepted sends: 3000 messages for 3000 accepted
+  => ALL PASS

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -103,6 +104,14 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			}
 			keyIdentity, scopes, environment, keyErr := store.CachedAPIKey(
 				r.Context(), s.DB, s.Hot, token)
+			if keyErr != nil && !errors.Is(keyErr, store.ErrNotFound) {
+				// The key could not be checked, which is not the same as a
+				// wrong key. During a Postgres restart on 22 Dec 2026 this
+				// answered 401 to 912 valid sends, telling integrations their
+				// key was bad instead of asking them to retry.
+				credentialsUnavailable(w, r, s.Logger, keyErr)
+				return
+			}
 			if keyErr != nil {
 				s.countRejectedKey(r)
 				next.ServeHTTP(w, r)
@@ -119,7 +128,13 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			// a key leaked from a customer's server worked from anywhere.
 			// Unreadable counts as refused, never as allowed.
 			allowed, err := s.keyNetworkAllowed(r.Context(), keyIdentity, environment, clientIP(r))
-			if err != nil || !allowed {
+			if err != nil {
+				// Unreadable still refuses (never allows), but as "retry", not
+				// as a verdict on the caller's address.
+				credentialsUnavailable(w, r, s.Logger, err)
+				return
+			}
+			if !allowed {
 				writeError(w, http.StatusForbidden, codeForbidden,
 					"This API key cannot be used from this IP address. "+
 						"Add it to the IP allowlist for this environment.")
@@ -134,6 +149,10 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		}
 
 		identity, err := store.ResolveSession(r.Context(), s.DB, hash)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			credentialsUnavailable(w, r, s.Logger, err)
+			return
+		}
 		if err != nil {
 			next.ServeHTTP(w, r)
 			return
@@ -208,3 +227,16 @@ const (
 	codeConflict        = "conflict"
 	codeNotFound        = "not_found"
 )
+
+// credentialsUnavailable answers a request whose credential could not be
+// checked because the database did not answer: 503 with Retry-After, so a
+// client retries instead of concluding its key or session is invalid. The
+// request is refused either way; only the reason differs.
+func credentialsUnavailable(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	if logger != nil {
+		logger.Warn("credential check unavailable", "path", r.URL.Path, "error", err)
+	}
+	w.Header().Set("Retry-After", "1")
+	writeError(w, http.StatusServiceUnavailable, "unavailable",
+		"The service cannot check credentials right now. Retry shortly.")
+}

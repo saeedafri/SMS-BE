@@ -28,5 +28,8 @@ clean)
   orb -m relay-hostinger -u root bash -c "unset DOCKER_HOST DOCKER_CONTEXT; docker exec -i relay-local-postgres psql -U postgres -d sms -v ON_ERROR_STOP=1" < $S/clean.sql
   CHPW=$(grep ^CLICKHOUSE_PASSWORD $L/test.env | cut -d= -f2)
   for t in messages message_events message_rollup_hourly campaign_counts message_refs; do curl -sf -u "relay:$CHPW" "http://127.0.0.1:8123/?database=sms" --data-binary "TRUNCATE TABLE IF EXISTS $t" && echo truncated $t; done
-  docker compose --env-file "$L/.env" -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml start api 2>&1 | tail -1 ;;
+  docker compose --env-file "$L/.env" -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml start api 2>&1 | tail -1
+  # Wait until the API answers healthy: a load test started earlier fails its operator login (seen 22 Dec).
+  for i in $(seq 1 60); do curl -sf --max-time 3 http://127.0.0.1:8080/healthz | grep -q '"status":"ok"' && break; sleep 2; done
+  sleep 5 ;;
 esac

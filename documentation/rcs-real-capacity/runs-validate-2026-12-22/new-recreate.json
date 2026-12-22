@@ -1,0 +1,127 @@
+{
+  "n": 1,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "2000",
+    "accounts": 8,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 2000
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "5s",
+    "dlrFailPct": 0.5,
+    "rcsFailPct": 0.2,
+    "rcsRespDelay": "80ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 8,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "d7db0223-ae12-4697-9dc1-10f1b70fc817",
+    "9024726c-42b5-409d-a69a-0f711820df48",
+    "3f844ecf-19d2-4589-8425-ecfe08ddafbb",
+    "13928117-c70e-4e1c-95d1-e0d210f02517",
+    "5fcb6471-3309-415b-9d7f-49f82e117040",
+    "0080dcd9-38f6-45c4-b015-4484c1c941d0",
+    "01acb793-e9f9-4a12-af92-5e828581cbdd",
+    "feb5aef8-f2d0-497c-962e-982f3ce1395d"
+  ],
+  "seedSeconds": 0.029831708,
+  "apiLatency": {
+    "achievedPerSecond": 2160,
+    "askedPerSecond": 2500,
+    "concurrency": 1024,
+    "httpMs": {
+      "max": 1571.589,
+      "p50": 341.336,
+      "p90": 641.599,
+      "p99": 937.766,
+      "p999": 1204.145
+    },
+    "reachedCarrier": 993354,
+    "sendSeconds": 463,
+    "sends": 1000000,
+    "statuses": {
+      "202 queued": 995366,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": EOF": 3691,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": dial tcp 127.0.0.1:8080: connect: conn": 934,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49284-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49285-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49286-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49287-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49288-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49290-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49291-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49410-\u003e127.0.0.1:80": 1,
+      "error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49518-\u003e127.0.0.1:80": 1
+    },
+    "toCarrierMs": {
+      "max": 1578.406,
+      "p50": 354.251,
+      "p90": 652.931,
+      "p99": 947.079,
+      "p999": 1208.507
+    }
+  },
+  "launchSeconds": 0,
+  "wallSeconds": 0,
+  "submitPerSecond": 0,
+  "settlePerSecond": 0,
+  "campaigns": null,
+  "operator": null,
+  "wallet": null,
+  "outcomes": null,
+  "containers": null,
+  "postgresActive": null,
+  "slowClickHouse": null,
+  "clickhouseMerges": null,
+  "sizes": {
+    "seeded": {
+      "postgresBytes": 375725079,
+      "clickhouseBytes": {
+        "server_log": 2593271895
+      }
+    },
+    "start": {
+      "postgresBytes": 375643159,
+      "clickhouseBytes": {
+        "server_log": 2593284572
+      }
+    }
+  },
+  "apiErrors": null,
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 0 (by customer id map[Profile_lta70d9ba8_00:0 Profile_lta70d9ba8_01:0 Profile_lta70d9ba8_02:0 Profile_lta70d9ba8_03:0 Profile_lta70d9ba8_04:0 Profile_lta70d9ba8_05:0 Profile_lta70d9ba8_06:0 Profile_lta70d9ba8_07:0]), Relay retries after a 429 0",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "PASS every message settled: 0 still queued or sent",
+    "PASS delivered 988397 + failed 6969 + rejected 0 == recipients 995366",
+    "PASS delivered + failed (refunded) 995366 == sent to the carrier 995366 (accepted 993354 + refused 2012)",
+    "PASS delivered 988397 == carrier accepted 993354 - reported failed 4957",
+    "PASS every message settled exactly once: 995366 terminal events for 995366 settled messages",
+    "PASS wallets charged 34593895 paise == delivered 988397 x 35",
+    "PASS refunds 243915 paise == failed 6969 x 35",
+    "PASS holds 34837810 paise == (delivered + failed) 995366 x 35",
+    "PASS no webhook given up after 5 attempts: 0 gave up",
+    "NOTE webhooks posted 1289437 (reads 296083), retried 1024, errors map[Post \"http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829:1024]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched",
+    "FAIL every API send accepted: 995366 of 1000000 (map[202 queued:995366 error Post \"http://127.0.0.1:8080/v1/messages\": EOF:3691 error Post \"http://127.0.0.1:8080/v1/messages\": dial tcp 127.0.0.1:8080: connect: conn:934 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49284-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49285-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49286-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49287-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49288-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49290-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49291-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49410-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49518-\u003e127.0.0.1:80:1])",
+    "PASS every accepted send has its own message id: 995366 ids for 995366",
+    "PASS Relay holds exactly the accepted sends: 995366 messages for 995366 accepted"
+  ],
+  "errors": [
+    "FAIL every API send accepted: 995366 of 1000000 (map[202 queued:995366 error Post \"http://127.0.0.1:8080/v1/messages\": EOF:3691 error Post \"http://127.0.0.1:8080/v1/messages\": dial tcp 127.0.0.1:8080: connect: conn:934 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49284-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49285-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49286-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49287-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49288-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49290-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49291-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49410-\u003e127.0.0.1:80:1 error Post \"http://127.0.0.1:8080/v1/messages\": read tcp 127.0.0.1:49518-\u003e127.0.0.1:80:1])"
+  ],
+  "dropped": true
+}

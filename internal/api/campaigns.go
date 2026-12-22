@@ -757,7 +757,10 @@ func (s *Server) StartSettlement(receiptLogDir string) {
 	// every 1,000 rows made each page its own small insert and cost 17,773
 	// against 21,144 msg/s at ten campaigns (20 Dec 2026). 50,000 rows caps one
 	// insert (tens of MB of rows in memory) so a backlog never becomes a giant one.
-	s.Writer = store.NewMessageWriter(s.clickhouse, 0, 50_000)
+	// The linger (CLICKHOUSE_WRITE_LINGER, 100 ms) lets small API and receipt
+	// writes share a flush, so ClickHouse gets fewer parts to merge; a campaign
+	// page is big enough to skip it (store.MessageWriter.Run).
+	s.Writer = store.NewMessageWriter(s.clickhouse, store.DefaultWriteLinger, 50_000)
 	writerDone := make(chan struct{})
 	go func() { s.Writer.Run(writerCtx); close(writerDone) }()
 	s.Settler = sending.NewSettler(func(ctx context.Context) (*sending.Service, error) {

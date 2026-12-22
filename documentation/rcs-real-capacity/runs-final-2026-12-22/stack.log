@@ -1,0 +1,282 @@
+Restart OrbStack with "orbctl stop" to apply changes.
+Restart OrbStack with "orbctl stop" to apply changes.
+ Container relay-local-api Healthy 
+2
+               total        used        free      shared  buff/cache   available
+Mem:            8005        1905        4818          60        1540        6099
+{"checks":{"carrier":"up","clickhouse":"up","postgres":"up","redis":"up"},"commit":"3eccf0c-dirty","status":"ok"}
+
+time="2026-12-22T13:46:11+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-api Recreate 
+ Container relay-local-api Recreated 
+ Container relay-local-api Starting 
+ Container relay-local-api Started 
+ Container relay-local-api Waiting 
+ Container relay-local-api Healthy 
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 353 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 
+time="2026-12-22T13:53:17+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-api Recreate 
+ Container relay-local-api Recreated 
+ Container relay-local-api Starting 
+ Container relay-local-api Started 
+ Container relay-local-api Waiting 
+ Container relay-local-api Healthy 
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 353 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 
+time="2026-12-22T14:00:25+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-api Recreate 
+ Container relay-local-api Recreated 
+ Container relay-local-api Starting 
+ Container relay-local-api Started 
+ Container relay-local-api Waiting 
+ Container relay-local-api Healthy 
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 352 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 
+time="2026-12-22T14:07:34+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-api Recreate 
+ Container relay-local-api Recreated 
+ Container relay-local-api Starting 
+ Container relay-local-api Started 
+ Container relay-local-api Waiting 
+ Container relay-local-api Healthy 
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 361 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 
+time="2026-12-22T14:15:25+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-api Recreate 
+ Container relay-local-api Recreated 
+ Container relay-local-api Starting 
+ Container relay-local-api Started 
+ Container relay-local-api Waiting 
+ Container relay-local-api Healthy 
+Restart OrbStack with "orbctl stop" to apply changes.
+Restart OrbStack with "orbctl stop" to apply changes.
+ Container relay-local-api Healthy 
+4
+               total        used        free      shared  buff/cache   available
+Mem:           16040        1560       13689          60        1103       14480
+{"checks":{"carrier":"up","clickhouse":"up","postgres":"up","redis":"up"},"commit":"3eccf0c-dirty","status":"ok"}
+
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 353 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 366 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 15
+SELECT 15
+ lt_tenants 
+------------
+         15
+(1 row)
+
+ALTER TABLE
+DELETE 15
+ALTER TABLE
+DELETE 15
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 376 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 

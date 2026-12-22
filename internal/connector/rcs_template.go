@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 // Carrier-side template registration.
@@ -140,6 +141,34 @@ const (
 	airtelMaxVariables    = 15
 	airtelMaxTemplateName = 60
 )
+
+// AirtelMaxVariableLength is the longest value one template variable may carry
+// at send: "Variable length cannot be greater than 30 characters!!" (Airtel
+// IQ RCS API v2.1, validation error #15, p.64). Airtel accepts the send and
+// reports this later, as an INTERNAL_ERROR webhook, so the send path checks
+// it first. It also means a personalised link cannot travel in a text
+// variable; Airtel's place for one is actionUrlVariables.
+const AirtelMaxVariableLength = 30
+
+// RCSVariableMaxLength is the longest value one template variable may carry on
+// this operator, or 0 where none is documented.
+func RCSVariableMaxLength(carrier string) int {
+	if strings.EqualFold(carrier, "AIRTEL") {
+		return AirtelMaxVariableLength
+	}
+	return 0
+}
+
+// VariableLength counts a value as Airtel's Java gateway counts a String: in
+// UTF-16 code units. Hindi letters are one each, an emoji outside the basic
+// plane two. Counting runes instead would let through a value Airtel refuses.
+func VariableLength(value string) int {
+	n := 0
+	for _, r := range value {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
 
 // RenderAirtelText turns Relay's {{named}} body into Airtel's positional form.
 //

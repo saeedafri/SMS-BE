@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 )
 
 // Send throttling.
@@ -59,15 +60,26 @@ func (s *Server) allowSend(ctx context.Context, tenantID uuid.UUID, environment 
 	// Keyed on the tenant, not the key: two keys held by one customer share one
 	// budget, which is the budget GetRateLimit describes.
 	bucket := fmt.Sprintf("relay:sendrate:%s:%s", tenantID, environment)
-	used, err := s.Redis.Incr(ctx, bucket).Result()
+	used, err := sendRateScript.Run(ctx, s.Redis, []string{bucket},
+		sendRateWindow.Milliseconds()).Int64()
 	if err != nil {
 		return true
 	}
-	if used == 1 {
-		// The first send of a window starts the clock. If this EXPIRE is lost
-		// the key would live forever and throttle the tenant permanently, so it
-		// is set on the counter that has just been created rather than assumed.
-		s.Redis.Expire(ctx, bucket, sendRateWindow)
-	}
 	return used <= int64(burst)
 }
+
+// sendRateScript counts one send and, on the first send of a window, starts
+// the window's clock, in one round trip. It was INCR then a separate EXPIRE:
+// two trips on every window's first send, and an EXPIRE lost between them
+// left a key that lived forever and throttled the tenant permanently. Atomic
+// here, so that cannot happen; a counter already left without a TTL by the
+// old code is given one rather than trusted.
+//
+// KEYS: the tenant's bucket. ARGV: the window in milliseconds.
+var sendRateScript = redis.NewScript(`
+local used = redis.call('INCR', KEYS[1])
+if used == 1 or redis.call('PTTL', KEYS[1]) == -1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+return used
+`)

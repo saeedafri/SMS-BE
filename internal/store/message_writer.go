@@ -88,6 +88,9 @@ func (w *MessageWriter) WriteLater(write MessageWrite, failed func(error)) {
 type writeRequest struct {
 	write MessageWrite
 	done  chan error
+	// arrived is when Run took the request in; the linger counts from the
+	// oldest waiting one.
+	arrived time.Time
 }
 
 // recentSendsHeld is how many accepted messages are held for their receipts:
@@ -95,11 +98,24 @@ type writeRequest struct {
 // the collector's scan of the held rows cost more than the reads it saved.
 const recentSendsHeld = 100_000
 
-// NewMessageWriter writes through conn with group commit: a flush starts as
-// soon as something waits and no flush is running; whatever arrives while one
-// runs is gathered and written by the next, up to maxRows rows (messages plus
-// events) per flush. linger, when above zero, holds the first rows of an idle
-// writer that long for company before flushing; zero flushes at once.
+// DefaultWriteLinger is the linger the process's shared writer uses:
+// CLICKHOUSE_WRITE_LINGER, 100 ms unless set (see Run for why). Set once at
+// boot, before StartSettlement builds the writer; zero is the old behaviour,
+// a flush as soon as rows wait.
+var DefaultWriteLinger = 100 * time.Millisecond
+
+// lingerEnoughRows is the size (messages plus events) at which one write is a
+// decent ClickHouse part by itself and skips the linger: a campaign page of
+// 500 messages and their 500 events. ClickHouse's own guidance is inserts of
+// at least 1,000 rows.
+const lingerEnoughRows = 1_000
+
+// NewMessageWriter writes through conn with group commit: a flush starts once
+// something waits and no flush is running; whatever arrives while one runs is
+// gathered and written by the next, up to maxRows rows (messages plus events)
+// per flush. linger, when above zero, lets a small write wait up to that long,
+// counted from when it arrived, for company before it is flushed; zero
+// flushes at once. See Run.
 func NewMessageWriter(conn func(context.Context) (driver.Conn, error),
 	linger time.Duration, maxRows int) *MessageWriter {
 
@@ -151,11 +167,29 @@ func takeBatch(pending []writeRequest, maxRows int) (taken, rest []writeRequest)
 // its own small insert per table and ClickHouse spent its CPU merging them:
 // 17,773 msg/s on the integration build, against 21,144 for the same build
 // flushing on a 10 ms timer (2 vCPU, fake SMSC at 30 ms, 20 Dec 2026). Now one
-// flush runs at a time: it starts the moment rows wait and nothing is running,
-// and every write that arrives meanwhile joins the next one. A quiet system
-// pays no timer; a busy one gets inserts as large as the previous insert took
-// to write, up to maxRows, which also stops a backlog from becoming one giant
-// insert that holds every waiter for its whole duration.
+// flush runs at a time: it starts once rows wait and nothing is running, and
+// every write that arrives meanwhile joins the next one, up to maxRows, which
+// also stops a backlog from becoming one giant insert that holds every waiter
+// for its whole duration.
+//
+// The linger. With nothing else, a flush started the moment any row waited,
+// so the API path (small coalesced batches, small settler batches, ~3.3 row
+// versions per message) made a new part per table per flush: about 4 new
+// parts a second per table, every row rewritten ~15 times by merges (54 for
+// server_log), merges ~10% of a 2-core box and growing through a run (22 Dec
+// 2026, bottlenecks.md #3). Each part ClickHouse gets is one more it must
+// merge, so fewer, larger inserts are the cheapest cut in that work. With a
+// linger, a small write waits up to that long for company. The wait counts
+// from when the oldest waiting row arrived, not from the last flush: rows
+// that waited out a slow flush go the moment it ends, so a busy writer
+// flushes back to back as before (one flush per max(flush time, linger)) and
+// no row waits longer than the linger plus one flush. A write of
+// lingerEnoughRows or more (a campaign page) is a decent part on its own and
+// does not wait: the campaign waits for its queued rows before it submits.
+//
+// Waiters are still answered the moment the flush holding their rows ends,
+// after RecentSends has them (see flush), so a settler or a page that reads
+// back what it wrote still finds it.
 //
 // One flush at a time also keeps the order the callers rely on: rows written
 // by one flush are in before the next flush starts, and within a flush refs go
@@ -164,9 +198,9 @@ func (w *MessageWriter) Run(ctx context.Context) {
 	var (
 		pending  []writeRequest
 		rows     int
+		large    bool          // a pending request is big enough not to linger
 		running  chan struct{} // closed when the flush in flight ends; nil when none
 		armed    bool          // the linger timer is set
-		lingered bool          // the linger has passed: flush even below maxRows
 		stopping bool
 		landed   chan struct{} // closed once every WriteLater has returned
 		allIn    bool          // landed has closed
@@ -176,19 +210,20 @@ func (w *MessageWriter) Run(ctx context.Context) {
 	timer.Stop()
 	flushCtx := context.WithoutCancel(ctx)
 	for {
-		if running == nil && len(pending) > 0 &&
-			(w.interval <= 0 || lingered || rows >= w.maxRows || stopping) {
+		if running == nil && len(pending) > 0 && (w.interval <= 0 || stopping || large ||
+			rows >= w.maxRows || time.Since(pending[0].arrived) >= w.interval) {
 			var taken []writeRequest
 			taken, pending = takeBatch(pending, w.maxRows)
-			rows = 0
+			rows, large = 0, false
 			for _, request := range pending {
 				rows += request.rows()
+				large = large || request.rows() >= lingerEnoughRows
 			}
 			running = w.startFlush(flushCtx, taken)
 			if armed {
 				timer.Stop()
+				armed = false
 			}
-			armed, lingered = false, false
 		}
 		if stopping && allIn && running == nil && len(pending) == 0 {
 			// Writes nobody waits for are all in; take any last request that
@@ -202,18 +237,21 @@ func (w *MessageWriter) Run(ctx context.Context) {
 				return
 			}
 		}
-		if w.interval > 0 && running == nil && len(pending) > 0 && !armed && !lingered && !stopping {
-			timer.Reset(w.interval)
+		if w.interval > 0 && running == nil && len(pending) > 0 && !armed && !stopping {
+			// The oldest waiting row decides: it waits out the rest of its linger.
+			timer.Reset(w.interval - time.Since(pending[0].arrived))
 			armed = true
 		}
 		select {
 		case request := <-w.requests:
+			request.arrived = time.Now()
 			pending = append(pending, request)
 			rows += request.rows()
+			large = large || request.rows() >= lingerEnoughRows
 		case <-running:
 			running = nil
 		case <-timer.C:
-			armed, lingered = false, true
+			armed = false
 		case <-done:
 			// Writes nobody waits for are still served, each flushed as it
 			// comes (they may be waiting on a flush themselves), until all of

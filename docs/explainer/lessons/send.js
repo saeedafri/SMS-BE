@@ -362,17 +362,17 @@ RELAY.lesson({
       ],
       pills: [
         { at: 'shard', text: 'same tenant, same queue', icon: 'layers' },
-        { at: 'send', text: 'last 4 bytes of the UUID', icon: 'key' },
+        { at: 'send', text: 'least-busy free worker', icon: 'key' },
         { at: 'pg', text: '8 batches: 650 ms wait', icon: 'clock', warn: true },
       ],
       changed: [
         { sign: '+', text: '8 workers, each with its own queue' },
-        { sign: '~', text: 'A tenant’s sends always reach one worker' },
+        { sign: '~', text: 'A tenant keeps one worker while it has sends' },
         { sign: '-', text: 'Eight small batches on one wallet row' },
       ],
-      body: ['There are 8 workers, each with its own queue. A tenant’s sends always go to the same one, picked from the last four bytes of its UUID, so they form one batch and one charge.',
+      body: ['There are 8 workers, each with its own queue. A tenant with sends in flight keeps one worker, so they form one batch and one charge; a tenant with none takes the least busy worker. Picking by the UUID’s last bytes put 4 of 8 test tenants on one worker while 3 sat idle (22 Dec 2026).',
         'Spread over every worker, one tenant’s sends became eight small batches charging the same wallet row. They queued on its lock one commit at a time, and a hundred callers waited 650 ms together.'],
-      refs: ['internal/sending/coalesce.go::Coalescer.shardFor', 'internal/sending/coalesce.go::coalesceWorkers=8'] },
+      refs: ['internal/sending/coalesce.go::Coalescer.bind', 'internal/sending/coalesce.go::coalesceWorkers=8', 'documentation/rcs-real-capacity/runs-profile-2026-12-22/ANALYSIS.md'] },
 
     { title: 'No timer, no batch window', short: 'No linger', tag: 'Key idea',
       show: ['callers', 'send', 'pg', 'shard', 'shards', 'queue', 'plan'],

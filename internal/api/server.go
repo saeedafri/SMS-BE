@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
@@ -688,6 +690,20 @@ func writeOperationError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "dependency_unmet", dependency.Error())
 		return
 	}
+	if databaseUnavailable(err) {
+		// The database dropped or refused the connection (a restart, a
+		// failover, a full pool at boot). That is "retry", not "bug": during
+		// a Postgres restart on 22 Dec 2026, 55 sends answered 500 for
+		// "terminating connection due to administrator command". Logged as a
+		// warning so a real 500 still stands out.
+		noteInternalError(r.Context(), err)
+		slog.Warn("operation unavailable: database", "error", err,
+			"request_id", middleware.GetReqID(r.Context()))
+		w.Header().Set("Retry-After", "1")
+		writeError(w, http.StatusServiceUnavailable, "unavailable",
+			"The service is briefly unavailable. Retry shortly.")
+		return
+	}
 	// Deliberately not err.Error() in the body: internal failure detail belongs
 	// in logs, not in a response a tenant can read. It must still reach the
 	// logs though — an unexplained 500 is unactionable, and this envelope was
@@ -697,6 +713,26 @@ func writeOperationError(w http.ResponseWriter, r *http.Request, err error) {
 		"request_id", middleware.GetReqID(r.Context()))
 	writeError(w, http.StatusInternalServerError, "internal_error",
 		"an unexpected error occurred")
+}
+
+// databaseUnavailable reports an error that means Postgres could not be
+// reached or cut the connection, as opposed to a query that failed on its
+// merits: a connect failure, SQLSTATE class 08 (connection exception), or
+// 57P01-57P03 (administrator shutdown, crash shutdown, cannot connect now).
+func databaseUnavailable(err error) bool {
+	var connectErr *pgconn.ConnectError
+	if errors.As(err, &connectErr) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch {
+		case strings.HasPrefix(pgErr.Code, "08"),
+			pgErr.Code == "57P01", pgErr.Code == "57P02", pgErr.Code == "57P03":
+			return true
+		}
+	}
+	return false
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

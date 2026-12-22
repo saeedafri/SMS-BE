@@ -2,7 +2,6 @@ package sending
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"sync"
@@ -50,8 +49,9 @@ import (
 // safety property is unchanged: same gate, same order, money before carrier.
 const (
 	// coalesceWorkers is how many batches run at once. Each one holds a wallet
-	// row lock for its tenants while it charges, so this is also the number of
-	// ways a single busy tenant's charges can contend.
+	// row lock for its tenants while it charges. A tenant's sends go to one
+	// worker at a time (see Coalescer.bound), so its charges never contend
+	// with each other.
 	coalesceWorkers = 8
 
 	// coalesceMaxBatch bounds how much money one wallet hold covers. With the
@@ -82,15 +82,53 @@ type Coalescer struct {
 	// reopens: a Service captured once would keep using a connection that had
 	// already been abandoned.
 	resolve func(context.Context) *Service
-	// shards holds one queue per worker, and a tenant's sends always go to the
-	// same one. Spread over every worker, one tenant's sends became eight
-	// small batches at once, each charging the same wallet row: they queued
-	// on its lock one commit at a time, and a hundred callers waited 650 ms
-	// together. On one worker they form one batch and one charge.
-	shards   []chan *pendingSend
+	// runBatch processes one assembled batch: c.process, except in tests.
+	runBatch func(batch []*pendingSend)
+	// place, when set, picks the worker for a tenant with nothing in flight
+	// instead of the least-loaded one. Tests only: the benchmark reproduces
+	// the old hash placement with it.
+	place func(tenant uuid.UUID) int
+
+	// queues holds one queue per worker, and while a tenant has sends in
+	// flight they all go to the same one. Spread over every worker, one
+	// tenant's sends became eight small batches at once, each charging the
+	// same wallet row: they queued on its lock one commit at a time, and a
+	// hundred callers waited 650 ms together. On one worker they form one
+	// batch and one charge, and the next batch of theirs cannot start until
+	// this one has answered — which is what keeps their order and their
+	// idempotency claims straight.
+	queues []chan *pendingSend
+
+	// bound is which worker each tenant with sends in flight is on, and how
+	// many it has there (queued, in a batch, or waiting to be admitted). It
+	// used to be a hash of the tenant id, fixed for life, and with few
+	// tenants the hash collided: the 22 Dec 2026 run put 4 of 8 tenants on
+	// one worker and none on three others, so half of all sends queued
+	// behind one serial chain of Postgres round trips (~192 ms of ~280 ms
+	// latency, runs-profile-2026-12-22/ANALYSIS.md §4). Now a tenant with
+	// nothing in flight takes the least-loaded worker, and keeps it until its
+	// count falls back to zero. Only tenants with work in flight have an
+	// entry, so it is bounded by the sends in flight.
+	mu       sync.Mutex
+	bound    map[uuid.UUID]*binding
+	load     []workerLoad
 	stop     chan struct{}
 	stopOnce sync.Once
 	workers  sync.WaitGroup
+}
+
+// binding is one tenant's place while it has sends in flight.
+type binding struct {
+	worker int
+	sends  int
+}
+
+// workerLoad is what the least-loaded choice compares: tenants bound to the
+// worker first, since each one costs the batch its own round trips, then
+// sends.
+type workerLoad struct {
+	tenants int
+	sends   int
 }
 
 // pendingSend is one caller waiting for its own message's outcome.
@@ -149,23 +187,85 @@ func (p *pendingSend) answer(result SendResult, err error) {
 }
 
 func NewCoalescer(resolve func(context.Context) *Service) *Coalescer {
-	c := &Coalescer{resolve: resolve, stop: make(chan struct{})}
+	c := &Coalescer{resolve: resolve, stop: make(chan struct{}),
+		bound: map[uuid.UUID]*binding{}, load: make([]workerLoad, coalesceWorkers)}
+	c.runBatch = c.process
 	for range coalesceWorkers {
-		c.shards = append(c.shards, make(chan *pendingSend, coalesceQueueDepth))
+		c.queues = append(c.queues, make(chan *pendingSend, coalesceQueueDepth))
 	}
 	return c
 }
 
 func (c *Coalescer) Start() {
-	for _, shard := range c.shards {
+	for _, queue := range c.queues {
 		c.workers.Add(1)
-		go c.work(shard)
+		go c.work(queue)
 	}
 }
 
-// shardFor is the queue a tenant's sends always take.
-func (c *Coalescer) shardFor(tenant uuid.UUID) chan *pendingSend {
-	return c.shards[binary.BigEndian.Uint32(tenant[12:])%uint32(len(c.shards))]
+// bind counts one more send in flight for tenant and returns its worker. A
+// tenant already in flight stays where it is, so its sends are never in two
+// batches at once; one with nothing in flight takes the least-loaded worker.
+func (c *Coalescer) bind(tenant uuid.UUID) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, ok := c.bound[tenant]
+	if !ok {
+		b = &binding{worker: c.leastLoaded()}
+		if c.place != nil {
+			b.worker = c.place(tenant)
+		}
+		c.bound[tenant] = b
+		c.load[b.worker].tenants++
+	}
+	b.sends++
+	c.load[b.worker].sends++
+	return b.worker
+}
+
+// leastLoaded is the worker with the fewest tenants bound, then the fewest
+// sends, then the lowest index. Called with c.mu held.
+func (c *Coalescer) leastLoaded() int {
+	best := 0
+	for i, load := range c.load[1:] {
+		if load.tenants < c.load[best].tenants ||
+			load.tenants == c.load[best].tenants && load.sends < c.load[best].sends {
+			best = i + 1
+		}
+	}
+	return best
+}
+
+// release counts n of tenant's sends as finished: answered by their batch,
+// abandoned before one took them, or never admitted. At zero the tenant has
+// nothing queued or running anywhere, so it is free to move.
+func (c *Coalescer) release(tenant uuid.UUID, n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.releaseLocked(tenant, n)
+}
+
+func (c *Coalescer) releaseLocked(tenant uuid.UUID, n int) {
+	b, ok := c.bound[tenant]
+	if !ok {
+		return
+	}
+	b.sends -= n
+	c.load[b.worker].sends -= n
+	if b.sends <= 0 {
+		c.load[b.worker].sends -= b.sends // never below what was counted
+		c.load[b.worker].tenants--
+		delete(c.bound, tenant)
+	}
+}
+
+// releaseAll releases every send in batch under one lock.
+func (c *Coalescer) releaseAll(batch []*pendingSend) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, pending := range batch {
+		c.releaseLocked(pending.identity.TenantID, 1)
+	}
 }
 
 // Stop ends the workers and waits for the batches already in flight. Sends
@@ -175,16 +275,17 @@ func (c *Coalescer) shardFor(tenant uuid.UUID) chan *pendingSend {
 func (c *Coalescer) Stop() {
 	c.stopOnce.Do(func() { close(c.stop) })
 	c.workers.Wait()
-	for _, shard := range c.shards {
+	for _, queue := range c.queues {
 	drain:
 		for {
 			select {
-			case pending := <-shard:
+			case pending := <-queue:
 				// Taken first, so a caller that abandoned it is not answered
 				// twice and one still waiting hears that nothing was sent.
 				if pending.take() {
 					pending.answer(SendResult{}, errors.New("sending: shutting down"))
 				}
+				c.release(pending.identity.TenantID, 1)
 			default:
 				break drain
 			}
@@ -226,16 +327,28 @@ func (c *Coalescer) work(incoming chan *pendingSend) {
 		// charge: the API kept the send's idempotency key with no outcome, and
 		// the client's retry took the stale key over and sent again (review
 		// 2026-12-20, finding 1). Whatever is taken here is owed an answer.
+		//
+		// An abandoned send is finished here, so it stops holding its tenant
+		// on this worker. The taken ones hold it until their batch has
+		// answered: released earlier, the tenant's next send could start a
+		// second batch on another worker beside this one.
 		taken := batch[:0]
+		var abandoned []*pendingSend
 		for _, pending := range batch {
 			if pending.take() {
 				taken = append(taken, pending)
+			} else {
+				abandoned = append(abandoned, pending)
 			}
+		}
+		if len(abandoned) > 0 {
+			c.releaseAll(abandoned)
 		}
 		if len(taken) == 0 {
 			continue
 		}
-		c.process(taken)
+		c.runBatch(taken)
+		c.releaseAll(taken)
 	}
 }
 
@@ -262,6 +375,20 @@ func failPending(batch []*pendingSend, err error) {
 	}
 }
 
+// admit puts one send on its tenant's worker queue. A full queue blocks the
+// caller — the backpressure coalesceQueueDepth is for — until its deadline,
+// and a send that never got in is not counted against its tenant.
+func (c *Coalescer) admit(ctx context.Context, pending *pendingSend) error {
+	tenant := pending.identity.TenantID
+	select {
+	case c.queues[c.bind(tenant)] <- pending:
+		return nil
+	case <-ctx.Done():
+		c.release(tenant, 1)
+		return fmt.Errorf("%w: %w", ErrSendAbandoned, ctx.Err())
+	}
+}
+
 // submit queues one send and waits for its outcome.
 func (c *Coalescer) submit(ctx context.Context, identity store.Identity,
 	request SendRequest) (SendResult, error) {
@@ -270,10 +397,8 @@ func (c *Coalescer) submit(ctx context.Context, identity store.Identity,
 		ctx: ctx, identity: identity, request: request,
 		outcome: make(chan sendOutcome, 1),
 	}
-	select {
-	case c.shardFor(identity.TenantID) <- pending:
-	case <-ctx.Done():
-		return SendResult{}, fmt.Errorf("%w: %w", ErrSendAbandoned, ctx.Err())
+	if err := c.admit(ctx, pending); err != nil {
+		return SendResult{}, err
 	}
 	select {
 	case outcome := <-pending.outcome:
@@ -414,6 +539,10 @@ func (s *Service) sendMixedBatch(ctx context.Context, batch []*pendingSend) {
 			// for the same reason the template binding is: a gate that is
 			// weaker when messages arrive in company is not a gate.
 			UnresolvedVariables: plan.message.unresolved(),
+			// The carrier's own variable limit, applied identically to the
+			// batched path (carrierVariableTooLong).
+			CarrierVariableTooLong: carrierVariableTooLong(plan.sender.Channel,
+				plan.rcsCarrier, plan.template, plan.message.variables),
 			// The balance already committed to earlier messages in this batch is
 			// subtracted, so a wallet that runs dry mid-batch refuses the rest
 			// instead of going negative — the same running total SendBatch keeps.

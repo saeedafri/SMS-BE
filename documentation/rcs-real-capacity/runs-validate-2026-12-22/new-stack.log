@@ -1,0 +1,150 @@
+Restart OrbStack with "orbctl stop" to apply changes.
+Restart OrbStack with "orbctl stop" to apply changes.
+ Container relay-local-api Healthy 
+2
+               total        used        free      shared  buff/cache   available
+Mem:            8005        1797        5161          60        1306        6207
+{"checks":{"carrier":"up","clickhouse":"up","postgres":"up","redis":"up"},"commit":"8c2d2af2d447d5c014d7814a9fed7060f9287fc2","status":"ok"}
+
+ Image relay-local-api:latest Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 571B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 603B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/alpine:3.20
+#3 DONE 2.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+#5 resolve docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc 0.0s done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 transferring context: 21.12MB 5.0s
+#6 transferring context: 50.14MB 10.1s
+#6 transferring context: 58.89MB 11.6s done
+#6 DONE 11.6s
+
+#7 [2/5] RUN apk add --no-cache ca-certificates wget tzdata &&     adduser -D -H -s /sbin/nologin relay &&     mkdir -p /var/lib/relay && chown relay:relay /var/lib/relay
+#7 CACHED
+
+#8 [3/5] WORKDIR /opt/relay
+#8 CACHED
+
+#9 [4/5] COPY bin/control-api bin/seed-demo bin/operator-admin ./
+#9 DONE 0.2s
+
+#10 [5/5] COPY db ./db
+#10 DONE 0.1s
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 1.0s done
+#11 exporting manifest sha256:ef2d40cfccac828a959a521e8c720a57ba595f7a8982debff94a50c4dde5a2d5
+#11 exporting manifest sha256:ef2d40cfccac828a959a521e8c720a57ba595f7a8982debff94a50c4dde5a2d5 done
+#11 exporting config sha256:16cdf118d28ef95a6efce9d27d14f0fc8969b0e33ff64e98388853328f9d0816 done
+#11 exporting attestation manifest sha256:ee18b32893a5f94096b85729135da7e8ef6573925f12b47bd677dc1a5f4538ac done
+#11 exporting manifest list sha256:6009ac01cb0a509f755a14f8d51ecf80a4705a4379d972f9c860153878fdbc0f done
+#11 naming to docker.io/library/relay-local-api:latest done
+#11 unpacking to docker.io/library/relay-local-api:latest
+#11 unpacking to docker.io/library/relay-local-api:latest 0.2s done
+#11 DONE 1.2s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.0s
+ Image relay-local-api:latest Built 
+2026/12/22 11:44:46 OK   00106_node_leases.sql (17.08ms)
+2026/12/22 11:44:46 OK   00107_variable_too_long_reason.sql (2.47ms)
+2026/12/22 11:44:46 goose: successfully migrated database to version: 107
+2026/12/22 11:44:49 goose: no migrations to run. current version: 107
+applied 001_messages.sql to sms
+applied 002_message_carrier.sql to sms
+applied 003_carrier_ref_index.sql to sms
+applied 004_messages_retention_ceiling.sql to sms
+applied 005_message_sender_and_read.sql to sms
+applied 006_message_text_and_dlr.sql to sms
+applied 007_message_simulated.sql to sms
+applied 008_message_fallback_reason.sql to sms
+applied 009_email_events.sql to sms
+applied 010_provider_billing.sql to sms
+applied 011_campaign_counts_and_refs.sql to sms
+applied 012_server_log.sql to sms
+applied 013_server_log_one_year.sql to sms
+applied 014_insert_deduplication.sql to sms
+applied 015_zstd_codecs.sql to sms
+applied 016_retention_drops_whole_parts.sql to sms
+applied 017_campaign_counts_deduplication.sql to sms
+applied 001_messages.sql to sms_test
+applied 002_message_carrier.sql to sms_test
+applied 003_carrier_ref_index.sql to sms_test
+applied 004_messages_retention_ceiling.sql to sms_test
+applied 005_message_sender_and_read.sql to sms_test
+applied 006_message_text_and_dlr.sql to sms_test
+applied 007_message_simulated.sql to sms_test
+applied 008_message_fallback_reason.sql to sms_test
+applied 009_email_events.sql to sms_test
+applied 010_provider_billing.sql to sms_test
+applied 011_campaign_counts_and_refs.sql to sms_test
+applied 012_server_log.sql to sms_test
+applied 013_server_log_one_year.sql to sms_test
+applied 014_insert_deduplication.sql to sms_test
+applied 015_zstd_codecs.sql to sms_test
+applied 016_retention_drops_whole_parts.sql to sms_test
+applied 017_campaign_counts_deduplication.sql to sms_test
+time="2026-12-22T11:44:49+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-clickhouse Recreate 
+ Container relay-local-clickhouse Recreated 
+ Container relay-local-clickhouse Starting 
+ Container relay-local-clickhouse Started 
+ Container relay-local-clickhouse Waiting 
+ Container relay-local-clickhouse Healthy 
+time="2026-12-22T11:44:59+05:30" level=warning msg="Found orphan containers (relay-local-kafka) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container relay-local-api Recreate 
+ Container relay-local-api Recreated 
+ Container relay-local-api Starting 
+ Container relay-local-api Started 
+ Container relay-local-api Waiting 
+ Container relay-local-api Healthy 
+{"checks":{"carrier":"up","clickhouse":"up","postgres":"up","redis":"up"},"commit":"3eccf0c-dirty","status":"ok"}
+
+{"time":"2026-12-22T06:14:59.826995709Z","level":"INFO","msg":"node lease acquired; this is the only full node","lease":"control-api","holder":"37d6bd5932d4","fencing":1,"ttl":15000000000}
+ Container relay-local-api Stopped 
+BEGIN
+SELECT 0
+SELECT 0
+ lt_tenants 
+------------
+          0
+(1 row)
+
+ALTER TABLE
+DELETE 0
+ALTER TABLE
+DELETE 0
+DELETE 0
+DELETE 0
+COMMIT
+VACUUM
+ tenants_left 
+--------------
+            0
+(1 row)
+
+ pg_size_pretty 
+----------------
+ 353 MB
+(1 row)
+
+truncated messages
+truncated message_events
+truncated message_rollup_hourly
+truncated campaign_counts
+truncated message_refs
+ Container relay-local-api Started 

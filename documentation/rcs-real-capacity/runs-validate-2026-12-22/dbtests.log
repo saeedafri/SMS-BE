@@ -1,0 +1,45 @@
+2026/12/22 11:41:13 OK   00106_node_leases.sql (25.32ms)
+2026/12/22 11:41:13 OK   00107_variable_too_long_reason.sql (4.86ms)
+2026/12/22 11:41:13 goose: successfully migrated database to version: 107
+applied 001_messages.sql to sms_test
+applied 002_message_carrier.sql to sms_test
+applied 003_carrier_ref_index.sql to sms_test
+applied 004_messages_retention_ceiling.sql to sms_test
+applied 005_message_sender_and_read.sql to sms_test
+applied 006_message_text_and_dlr.sql to sms_test
+applied 007_message_simulated.sql to sms_test
+applied 008_message_fallback_reason.sql to sms_test
+applied 009_email_events.sql to sms_test
+applied 010_provider_billing.sql to sms_test
+applied 011_campaign_counts_and_refs.sql to sms_test
+applied 012_server_log.sql to sms_test
+applied 013_server_log_one_year.sql to sms_test
+applied 014_insert_deduplication.sql to sms_test
+applied 015_zstd_codecs.sql to sms_test
+applied 016_retention_drops_whole_parts.sql to sms_test
+applied 017_campaign_counts_deduplication.sql to sms_test
+applied 018_message_events_14_days.sql to sms_test
+ok  	github.com/saeedafri/sms-be/internal/store	9.454s
+ok  	github.com/saeedafri/sms-be/internal/sending	62.200s
+redis: 2026/12/22 11:42:15 pool.go:762: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:1: connect: connection refused
+redis: 2026/12/22 11:42:15 pool.go:762: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:1: connect: connection refused
+--- FAIL: TestQuietHoursHoldALaunchAndRefuseAResume (0.56s)
+    sms_batch5_test.go:164: S8 inside the window = 201 {"cancelledAt":null,"channel":"SMS","costMinorMax":0,"costMinorMin":0,"country":"IN","counts":{"cancelled":0,"delivered":0,"failed":0,"queued":0,"read":0,"rejected":0,"sent":0},"createdAt":"2026-12-22T11:42:15.840427+05:30","currency":"INR","delivered":0,"failed":0,"heldUntil":"2026-11-24T11:30:00+05:30","id":"19d88983-6d8a-482d-bbd1-8d6726808f36","listId":"","name":"Batch 5","pausedAt":null,"quietHours":{"from":"22:00","to":"06:00","zone":"UTC"},"recipients":0,"retriedByCampaignId":null,"retryOf":null,"scheduledAt":"2026-11-24T04:30:00+05:30","segmentsPerMessageMax":1,"segmentsPerMessageMin":1,"sendStartedAt":null,"senderId":"a92296dd-8c14-42dd-b46d-074802430523","status":"scheduled","templateId":"7c2e77b1-a1ca-47fe-9b8b-02dc6aa1e703"}
+redis: 2026/12/22 11:42:16 pool.go:762: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:1: connect: connection refused
+redis: 2026/12/22 11:42:16 pool.go:762: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:1: connect: connection refused
+FAIL
+FAIL	github.com/saeedafri/sms-be/internal/api	51.008s
+ok  	github.com/saeedafri/sms-be/internal/connector	36.140s
+ok  	github.com/saeedafri/sms-be/internal/domain/audience	0.324s
+ok  	github.com/saeedafri/sms-be/internal/domain/auth	1.162s
+ok  	github.com/saeedafri/sms-be/internal/domain/billing	0.332s
+ok  	github.com/saeedafri/sms-be/internal/domain/compliance	0.328s
+ok  	github.com/saeedafri/sms-be/internal/domain/failures	0.333s
+ok  	github.com/saeedafri/sms-be/internal/domain/media	0.339s
+ok  	github.com/saeedafri/sms-be/internal/domain/messaging	0.402s
+ok  	github.com/saeedafri/sms-be/internal/domain/rcs	0.330s
+ok  	github.com/saeedafri/sms-be/internal/domain/verify	0.324s
+ok  	github.com/saeedafri/sms-be/internal/domain/whatsapp	0.352s
+ok  	github.com/saeedafri/sms-be/cmd/control-api	0.510s
+FAIL
+dbtests exit 1

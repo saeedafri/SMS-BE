@@ -1,0 +1,13 @@
+linger-r1-100ms start 1797927395
+linger-r1-100ms end 1797927797 API sends: 1000000 in 334.4s (2991/s http map[max:3557.061 p50:72.693 p90:197.975 p99:367.778 ALLPASS
+linger-r2-0s start 1797927821
+linger-r2-0s end 1797928224 API sends: 1000000 in 335.5s (2981/s http map[max:3420.67 p50:118.978 p90:269.984 p99:452.34 ALLPASS
+linger-r3-0s start 1797928249
+linger-r3-0s end 1797928654 API sends: 1000000 in 337.7s (2962/s http map[max:987.058 p50:126.088 p90:290.037 p99:494.18 ALLPASS
+linger-r4-100ms start 1797928679
+linger-r4-100ms end 1797929125 API sends: 1000000 in 378.2s (2644/s http map[max:3614.463 p50:197.238 p90:526.596 p99:861.366 ALLPASS
+c4 api start 1797929208
+c4 api end 1797929710 API sends: 2000000 in 433.9s (4609/s ALLPASS
+c4 campaigns start 1797929718
+c4 campaigns end 1797930745 NOTALLPASS
+done Tue Dec 22 14:44:14 IST 2026

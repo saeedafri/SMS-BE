@@ -10,6 +10,7 @@ import (
 	"net/http/pprof"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -77,7 +78,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger := telemetry.NewLogger(cfg.LogLevel)
+	// Set before anything builds the message writer or the router: both read
+	// these process-wide values once (CLICKHOUSE_WRITE_LINGER,
+	// REQUEST_LOG_SUCCESS_SAMPLE).
+	store.DefaultWriteLinger = cfg.ClickHouseWriteLinger
+	api.RequestLogSuccessSample = cfg.RequestLogSuccessSample
+	// Deferred first, so it runs after every other deferred step and their
+	// lines: it writes out what the stdout buffer still holds.
+	logger, flushLog := telemetry.NewLogger(cfg.LogLevel)
+	defer flushLog()
 	// Every line also goes to ClickHouse's server_log, kept 90 days. The
 	// writer starts once ClickHouse is known and stops last.
 	serverLog := store.NewServerLog()
@@ -90,9 +99,19 @@ func run() error {
 	// Profiling for load tests, never on unless asked for. A separate mux on its
 	// own address, so nothing of it is reachable through the public listener.
 	if addr := os.Getenv("PPROF_ADDR"); addr != "" {
+		// Contention shows in neither a CPU profile nor a goroutine dump: record
+		// lock waits and blocking too, sampled, so the 4-core run's poor scaling
+		// (2,993/s on 4 cores vs 2,487/s on 2, 22 Dec 2026) can be traced to a lock.
+		// Opt-in: sampling them cost ~5% of the API's CPU in the 4-core run
+		// (runs-profile-2026-12-22/ANALYSIS.md), so only PPROF_CONTENTION=1 pays it.
+		if os.Getenv("PPROF_CONTENTION") == "1" {
+			runtime.SetMutexProfileFraction(10)
+			runtime.SetBlockProfileRate(int((50 * time.Microsecond).Nanoseconds()))
+		}
 		profiles := http.NewServeMux()
 		profiles.HandleFunc("/debug/pprof/", pprof.Index)
 		profiles.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		profiles.HandleFunc("/debug/pprof/trace", pprof.Trace)
 		go func() { logger.Warn("pprof stopped", "error", http.ListenAndServe(addr, profiles)) }()
 	}
 
@@ -167,6 +186,18 @@ func run() error {
 		return err
 	}
 	defer operatorPool.Close()
+
+	// The primary-node lease, before anything below can send, settle, bind or
+	// resume a campaign: a second full node on these databases sent live
+	// campaigns twice (nodelease.go, review of 22 Dec 2026). Waits up to
+	// NODE_LEASE_WAIT for a draining predecessor, then stops. Released by
+	// this defer, so after the whole shutdown below — sends drained, binds
+	// closed, settlement stopped — and before the pools close.
+	releaseNodeLease, err := holdNodeLease(ctx, cfg.Multinode, operatorPool, logger)
+	if err != nil {
+		return err
+	}
+	defer releaseNodeLease()
 
 	sandbox := connector.NewSandbox(0)
 	metrics := api.NewMetrics()
@@ -568,6 +599,9 @@ func run() error {
 	go resilience.Supervise(ctx, "invoicing", time.Hour, logger,
 		func(name string) { metrics.RecordIncident("worker_panic", name) },
 		apiServer.IssueMonthlyInvoices)
+	// Asks carriers for the verdict on pending templates, so an approval is not
+	// lost when the carrier's webhook is missing (Airtel's was never registered).
+	apiServer.StartCarrierTemplatePoller(ctx)
 
 	errs := make(chan error, 1)
 	go func() {
@@ -615,6 +649,8 @@ func run() error {
 	apiServer.DrainLateSubmits(lateCtx)
 	cancelLate()
 	apiServer.StopSettlement()
+	// The node lease is released after this returns (the deferred
+	// releaseNodeLease), with nothing left that sends or settles.
 	return err
 }
 
