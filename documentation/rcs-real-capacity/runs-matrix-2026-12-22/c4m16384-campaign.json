@@ -1,0 +1,450 @@
+{
+  "n": 100000,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "5000",
+    "accounts": 4,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 5000
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "5s",
+    "dlrFailPct": 0.5,
+    "rcsFailPct": 0,
+    "rcsRespDelay": "80ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 10,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "471d0c58-157f-4dc3-a6f1-d3184c4591cb",
+    "500d9c2d-c624-45d8-9042-4850d2c6f17e",
+    "f5dbf64f-6457-473a-9db7-b04a1c6baaa6",
+    "96a069a5-6d69-4765-b9e1-b3e6b98b6472",
+    "dace1be5-a6fd-4fc1-a2aa-baad142df6ac",
+    "9b344890-03d3-40e9-8ea5-13291ab57a62",
+    "89ff8360-6fe2-49e8-8e31-26058e706ac5",
+    "02ce79ef-cc04-499a-a9e2-42b132c8cd64",
+    "96164fa2-b013-4e15-b40b-d419c7688a14",
+    "a3621df1-03b5-4ad3-9f56-f9436fd2bdf2"
+  ],
+  "seedSeconds": 13.746513958,
+  "launchSeconds": 1.354430167,
+  "wallSeconds": 402.040288917,
+  "submitPerSecond": 2150.279453885063,
+  "settlePerSecond": 2386.4009629072198,
+  "carrierRequestsPerSecond": 2150.4923545369265,
+  "webhooks": {
+    "errors": {
+      "Post \"http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829": 4672
+    },
+    "failed": 176,
+    "latencyMax": "1m0.046s",
+    "latencyP50": "8.7ms",
+    "latencyP90": "29.4ms",
+    "latencyP95": "56.6ms",
+    "latencyP99": "827.3ms",
+    "peakConcurrency": 512,
+    "perSecond": 2803.353223519247,
+    "posted": 1140928,
+    "reads": 262402,
+    "retries": 4496
+  },
+  "carrierPacing": {
+    "capTPS": 5000,
+    "carrierHandlerMax": "148ms",
+    "carrierHandlerP50": "80ms",
+    "carrierHandlerP99": "83.7ms",
+    "max1s": 20054,
+    "max30sAvg": 5299,
+    "maxOverCap": 15054,
+    "p50Second": 60,
+    "p99Second": 19780,
+    "seconds": 409,
+    "secondsOverCap": 66
+  },
+  "campaigns": [
+    {
+      "id": "537422d0-db40-4352-9e22-00251491b890",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 5771,
+        "Delivered": 87028,
+        "Failed": 7201,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "2d9561d3-4a4e-4951-ad59-732f58c6013e",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 4890,
+        "Delivered": 84759,
+        "Failed": 10351,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "9e7dc508-c6ee-42af-b29b-ce0dcb73040d",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 4228,
+        "Delivered": 87673,
+        "Failed": 8099,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "104ef21e-a2a7-4939-bf30-97230ea098f5",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 5998,
+        "Delivered": 85322,
+        "Failed": 8680,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "5a196228-0ef6-4932-a475-d836d630867c",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 6049,
+        "Delivered": 86773,
+        "Failed": 7178,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "811bfb67-75a3-413b-9212-0866e4c38a75",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 4511,
+        "Delivered": 87604,
+        "Failed": 7885,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "976d2b76-3234-4450-ab55-6a33b6e92960",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 5394,
+        "Delivered": 85694,
+        "Failed": 8912,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "67cc0d46-9c3a-4094-b11e-2835b6686a57",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 6062,
+        "Delivered": 84817,
+        "Failed": 9121,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "270620fb-8f35-491a-90bb-3526e94e7c35",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 5951,
+        "Delivered": 85018,
+        "Failed": 9031,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "616d606b-f233-4ecb-9c63-2a19518db913",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 5830,
+        "Delivered": 85220,
+        "Failed": 8950,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "accepted": 878693,
+    "badRequests": 0,
+    "capabilityCalls": 0,
+    "peakConcurrency": 3093,
+    "refused": 0,
+    "requests": 878780,
+    "retriedAfter429": 87,
+    "sentTwice": 0,
+    "throttled429": 87,
+    "throttledNeverRetried": 0,
+    "undelivered": 4418,
+    "webhookFailed": 176,
+    "webhookPeakConcurrency": 512,
+    "webhookReads": 262402,
+    "webhookRetries": 4496,
+    "webhooksPosted": 1140928
+  },
+  "wallet": {
+    "charged": 32010720,
+    "expected": 32010720
+  },
+  "outcomes": {
+    "accepted": 23,
+    "carrier_rejected carrier_unreachable": 81067,
+    "delivered": 859908,
+    "read_at set": 258119,
+    "submitted": 54661,
+    "undelivered unreachable_handset": 4341
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 108,
+      "cpuPeakPct": 279.82,
+      "cpuAvgPct": 59.42601851851853,
+      "memPeakMiB": 1856.512,
+      "memAvgMiB": 1227.4601851851855
+    },
+    "relay-local-clickhouse": {
+      "samples": 108,
+      "cpuPeakPct": 141.24,
+      "cpuAvgPct": 53.379537037037025,
+      "memPeakMiB": 1623.04,
+      "memAvgMiB": 1334.2056296296296
+    },
+    "relay-local-postgres": {
+      "samples": 108,
+      "cpuPeakPct": 346.27,
+      "cpuAvgPct": 9.168611111111105,
+      "memPeakMiB": 949.7,
+      "memAvgMiB": 934.9212962962963
+    },
+    "relay-local-redis": {
+      "samples": 108,
+      "cpuPeakPct": 2.35,
+      "cpuAvgPct": 0.6663888888888889,
+      "memPeakMiB": 7.414,
+      "memAvgMiB": 6.328129629629633
+    }
+  },
+  "postgresActive": {
+    "CPU\t INSERT INTO message_releases (tenant_id, message_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT (mes": 2,
+    "CPU\t SELECT count(*) FROM contacts c WHERE ($1::uuid IS NULL OR EXISTS ( SELECT 1 FROM contact_list_memb": 10,
+    "CPU\t WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at,": 3,
+    "Client:ClientRead\tcommit": 1,
+    "IO:WALSync\tcommit": 1,
+    "IO:WALWrite\tcommit": 1
+  },
+  "slowClickHouse": [
+    {
+      "avgMs": 7.3,
+      "calls": "3528",
+      "readRows": "3118182",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 25.8,
+      "writtenRows": "3118182"
+    },
+    {
+      "avgMs": 6.2,
+      "calls": "3528",
+      "readRows": "6236364",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 21.9,
+      "writtenRows": "7846680"
+    },
+    {
+      "avgMs": 9.4,
+      "calls": "1322",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 12.4,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 3.1,
+      "calls": "3064",
+      "readRows": "73936",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('AIRTEL:01madvwgw50001hwvmwqfbk79x','AIRTE",
+      "seconds": 9.4,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 7.1,
+      "calls": "1322",
+      "readRows": "0",
+      "sample": "INSERT INTO sms.message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 9.3,
+      "writtenRows": "864272"
+    },
+    {
+      "avgMs": 12.3,
+      "calls": "441",
+      "readRows": "0",
+      "sample": "INSERT INTO server_log (at, level, msg, request_id, method, route, status, duration_ms, auth, tenant_id, user_id, operat",
+      "seconds": 5.4,
+      "writtenRows": "0"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 65,
+      "merges": "969",
+      "newParts": "3528",
+      "rowsInserted": "3116969",
+      "rowsMerged": "43913924",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 26,
+      "merges": "1237",
+      "newParts": "3528",
+      "rowsInserted": "3118182",
+      "rowsMerged": "109361502",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 6,
+      "merges": "170",
+      "newParts": "441",
+      "rowsInserted": "1159237",
+      "rowsMerged": "24128888",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "682",
+      "newParts": "3412",
+      "rowsInserted": "16638",
+      "rowsMerged": "38451",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "682",
+      "newParts": "3412",
+      "rowsInserted": "10820",
+      "rowsMerged": "39200",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 1173052439,
+      "clickhouseBytes": {
+        "campaign_counts": 2466,
+        "message_events": 26084125,
+        "message_rollup_hourly": 3954,
+        "messages": 31641792,
+        "server_log": 2197126027
+      }
+    },
+    "seeded": {
+      "postgresBytes": 1166425111,
+      "clickhouseBytes": {
+        "server_log": 2190498115
+      }
+    },
+    "start": {
+      "postgresBytes": 369531927,
+      "clickhouseBytes": {
+        "server_log": 2190496740
+      }
+    }
+  },
+  "apiErrors": {
+    "ERROR request failed": 112,
+    "WARN delivery receipt matched no message": 13162,
+    "WARN delivery report not on disk in time; asking the carrier to send it again": 112
+  },
+  "checks": [
+    "PASS no message sent twice: 0 duplicate sends of one (template, number) []",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 87 (by customer id map[Profile_ltdebe2928_00:11 Profile_ltdebe2928_01:10 Profile_ltdebe2928_02:39 Profile_ltdebe2928_03:27]), Relay retries after a 429 87",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "FAIL every message settled: 54684 still queued or sent",
+    "FAIL delivered 859908 + failed 85408 + rejected 0 == recipients 1000000",
+    "FAIL delivered + failed (refunded) 945316 == sent to the carrier 878693 (accepted 878693 + refused 0)",
+    "FAIL delivered 859908 == carrier accepted 878693 - reported failed 4418",
+    "PASS every message settled exactly once: 945316 terminal events for 945316 settled messages",
+    "FAIL wallets charged 32010720 paise == delivered 859908 x 35",
+    "PASS refunds 2989280 paise == failed 85408 x 35",
+    "FAIL holds 35000000 paise == (delivered + failed) 945316 x 35",
+    "FAIL no webhook given up after 5 attempts: 176 gave up",
+    "NOTE webhooks posted 1140928 (reads 262402), retried 4496, errors map[Post \"http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829:4672]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched"
+  ],
+  "errors": [
+    "GET /v1/campaigns/2d9561d3-4a4e-4951-ad59-732f58c6013e: Get \"http://127.0.0.1:8080/v1/campaigns/2d9561d3-4a4e-4951-ad59-732f58c6013e\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+    "GET /v1/campaigns/9e7dc508-c6ee-42af-b29b-ce0dcb73040d: Get \"http://127.0.0.1:8080/v1/campaigns/9e7dc508-c6ee-42af-b29b-ce0dcb73040d\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+    "GET /v1/campaigns/104ef21e-a2a7-4939-bf30-97230ea098f5: Get \"http://127.0.0.1:8080/v1/campaigns/104ef21e-a2a7-4939-bf30-97230ea098f5\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "stalled: 54684 messages still 'sent' a minute after the last receipt was acknowledged",
+    "tenant 0: counts do not add up: delivered 87028 + failed 7201 + rejected 0 != recipients 100000",
+    "tenant 1: counts do not add up: delivered 84759 + failed 10351 + rejected 0 != recipients 100000",
+    "tenant 2: counts do not add up: delivered 87673 + failed 8099 + rejected 0 != recipients 100000",
+    "tenant 3: counts do not add up: delivered 85322 + failed 8680 + rejected 0 != recipients 100000",
+    "tenant 4: counts do not add up: delivered 86773 + failed 7178 + rejected 0 != recipients 100000",
+    "tenant 5: counts do not add up: delivered 87604 + failed 7885 + rejected 0 != recipients 100000",
+    "tenant 6: counts do not add up: delivered 85694 + failed 8912 + rejected 0 != recipients 100000",
+    "tenant 7: counts do not add up: delivered 84817 + failed 9121 + rejected 0 != recipients 100000",
+    "tenant 8: counts do not add up: delivered 85018 + failed 9031 + rejected 0 != recipients 100000",
+    "tenant 9: counts do not add up: delivered 85220 + failed 8950 + rejected 0 != recipients 100000",
+    "delivered 859908, but the carrier accepted 878693 and reported 4418 undelivered",
+    "262402 read webhooks answered 200, but 258119 messages have read_at",
+    "FAIL every message settled: 54684 still queued or sent",
+    "FAIL delivered 859908 + failed 85408 + rejected 0 == recipients 1000000",
+    "FAIL delivered + failed (refunded) 945316 == sent to the carrier 878693 (accepted 878693 + refused 0)",
+    "FAIL delivered 859908 == carrier accepted 878693 - reported failed 4418",
+    "FAIL wallets charged 32010720 paise == delivered 859908 x 35",
+    "FAIL holds 35000000 paise == (delivered + failed) 945316 x 35",
+    "FAIL no webhook given up after 5 attempts: 176 gave up"
+  ],
+  "dropped": true
+}

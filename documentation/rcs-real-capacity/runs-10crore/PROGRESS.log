@@ -38,4 +38,179 @@ last 5 rounds avg 3723/s; all rounds min 2694 max 4579
   1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
 last 30 min: box CPU avg 1.58 of 2 cores; used RAM now 4256MiB; root disk used 17.2 GiB; api 0.55, clickhouse 0.51, kafka 0.12, postgres 0.11, redis 0.04
 relay-local-api Up 41 minutes (healthy);relay-local-postgres Up 10 hours (healthy);relay-local-clickhouse Up 7 hours (healthy);relay-local-redis Up About an hour (healthy);
-relay-local-api 747.8MiB / 1.5GiB;relay-local-postgres 669.4MiB / 2GiB;relay-local-clickhouse 1.46GiB / 2GiB;relay-local-redis 7.848MiB / 192MiB;
+relay-local-api 747.8MiB / 1.5GiB;relay-local-postgres 669.4MiB / 2GiB;relay-local-clickhouse 1.46GiB / 2GiB;relay-local-redis 7.848MiB / 192MiB;== 2026-12-21 20:32:41 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.88 of 2 cores; used RAM now 4509MiB; root disk used 17.2 GiB; api 0.73, clickhouse 0.62, postgres 0.06, redis 0.06
+relay-local-api Up About an hour (healthy);relay-local-postgres Up 10 hours (healthy);relay-local-clickhouse Up 7 hours (healthy);relay-local-redis Up 2 hours (healthy);
+relay-local-api 761.2MiB / 1.5GiB;relay-local-postgres 666MiB / 2GiB;relay-local-clickhouse 1.386GiB / 2GiB;relay-local-redis 7.797MiB / 192MiB;== 2026-12-21 21:02:44 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4302MiB; root disk used 17.2 GiB; api 0.76, clickhouse 0.62, postgres 0.05, redis 0.06
+relay-local-api Up 2 hours (healthy);relay-local-postgres Up 11 hours (healthy);relay-local-clickhouse Up 8 hours (healthy);relay-local-redis Up 2 hours (healthy);
+relay-local-api 800.3MiB / 1.5GiB;relay-local-postgres 675MiB / 2GiB;relay-local-clickhouse 1.442GiB / 2GiB;relay-local-redis 7.73MiB / 192MiB;== 2026-12-21 21:32:46 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.92 of 2 cores; used RAM now 4229MiB; root disk used 18.1 GiB; api 0.78, clickhouse 0.56, postgres 0.06, redis 0.07
+relay-local-api Up 2 hours (healthy);relay-local-postgres Up 11 hours (healthy);relay-local-clickhouse Up 8 hours (healthy);relay-local-redis Up 3 hours (healthy);
+relay-local-api 794.3MiB / 1.5GiB;relay-local-postgres 666MiB / 2GiB;relay-local-clickhouse 1.373GiB / 2GiB;relay-local-redis 7.387MiB / 192MiB;== 2026-12-21 22:02:49 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.91 of 2 cores; used RAM now 4154MiB; root disk used 18.8 GiB; api 0.79, clickhouse 0.55, postgres 0.06, redis 0.06
+relay-local-api Up 3 hours (healthy);relay-local-postgres Up 12 hours (healthy);relay-local-clickhouse Up 9 hours (healthy);relay-local-redis Up 3 hours (healthy);
+relay-local-api 779.1MiB / 1.5GiB;relay-local-postgres 675.8MiB / 2GiB;relay-local-clickhouse 1.254GiB / 2GiB;relay-local-redis 7.285MiB / 192MiB;== 2026-12-21 22:32:51 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.92 of 2 cores; used RAM now 4218MiB; root disk used 18.1 GiB; api 0.76, clickhouse 0.62, postgres 0.06, redis 0.06
+relay-local-api Up 3 hours (healthy);relay-local-postgres Up 12 hours (healthy);relay-local-clickhouse Up 9 hours (healthy);relay-local-redis Up 4 hours (healthy);
+relay-local-api 833.5MiB / 1.5GiB;relay-local-postgres 663.6MiB / 2GiB;relay-local-clickhouse 1.298GiB / 2GiB;relay-local-redis 7.082MiB / 192MiB;== 2026-12-21 23:02:54 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4048MiB; root disk used 19.1 GiB; api 0.75, clickhouse 0.64, postgres 0.05, redis 0.06
+relay-local-api Up 4 hours (healthy);relay-local-postgres Up 13 hours (healthy);relay-local-clickhouse Up 10 hours (healthy);relay-local-redis Up 4 hours (healthy);
+relay-local-api 734.9MiB / 1.5GiB;relay-local-postgres 667.3MiB / 2GiB;relay-local-clickhouse 1.072GiB / 2GiB;relay-local-redis 7.188MiB / 192MiB;== 2026-12-21 23:32:56 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.94 of 2 cores; used RAM now 3908MiB; root disk used 19.0 GiB; api 0.74, clickhouse 0.66, postgres 0.05, redis 0.06
+relay-local-api Up 4 hours (healthy);relay-local-postgres Up 13 hours (healthy);relay-local-clickhouse Up 10 hours (healthy);relay-local-redis Up 5 hours (healthy);
+relay-local-api 776.4MiB / 1.5GiB;relay-local-postgres 671.8MiB / 2GiB;relay-local-clickhouse 1.14GiB / 2GiB;relay-local-redis 7.516MiB / 192MiB;== 2026-12-22 00:02:58 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.94 of 2 cores; used RAM now 3964MiB; root disk used 19.2 GiB; api 0.73, clickhouse 0.69, postgres 0.05, redis 0.06
+relay-local-api Up 5 hours (healthy);relay-local-postgres Up 14 hours (healthy);relay-local-clickhouse Up 11 hours (healthy);relay-local-redis Up 5 hours (healthy);
+relay-local-api 808.5MiB / 1.5GiB;relay-local-postgres 664.4MiB / 2GiB;relay-local-clickhouse 1.212GiB / 2GiB;relay-local-redis 7.102MiB / 192MiB;== 2026-12-22 00:33:01 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 3826MiB; root disk used 19.3 GiB; api 0.74, clickhouse 0.65, postgres 0.05, redis 0.06
+relay-local-api Up 5 hours (healthy);relay-local-postgres Up 14 hours (healthy);relay-local-clickhouse Up 11 hours (healthy);relay-local-redis Up 6 hours (healthy);
+relay-local-api 810.4MiB / 1.5GiB;relay-local-postgres 663MiB / 2GiB;relay-local-clickhouse 1.037GiB / 2GiB;relay-local-redis 6.535MiB / 192MiB;== 2026-12-22 01:03:03 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.92 of 2 cores; used RAM now 3854MiB; root disk used 20.8 GiB; api 0.74, clickhouse 0.64, postgres 0.05, redis 0.06
+relay-local-api Up 6 hours (healthy);relay-local-postgres Up 15 hours (healthy);relay-local-clickhouse Up 12 hours (healthy);relay-local-redis Up 6 hours (healthy);
+relay-local-api 791.3MiB / 1.5GiB;relay-local-postgres 675.5MiB / 2GiB;relay-local-clickhouse 1.166GiB / 2GiB;relay-local-redis 6.473MiB / 192MiB;== 2026-12-22 01:33:05 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 3817MiB; root disk used 21.3 GiB; api 0.72, clickhouse 0.69, postgres 0.05, redis 0.06
+relay-local-api Up 6 hours (healthy);relay-local-postgres Up 15 hours (healthy);relay-local-clickhouse Up 12 hours (healthy);relay-local-redis Up 7 hours (healthy);
+relay-local-api 805.9MiB / 1.5GiB;relay-local-postgres 663.9MiB / 2GiB;relay-local-clickhouse 1.213GiB / 2GiB;relay-local-redis 6.641MiB / 192MiB;== 2026-12-22 02:03:07 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 3884MiB; root disk used 21.3 GiB; api 0.70, clickhouse 0.76, postgres 0.05, redis 0.05
+relay-local-api Up 7 hours (healthy);relay-local-postgres Up 16 hours (healthy);relay-local-clickhouse Up 13 hours (healthy);relay-local-redis Up 7 hours (healthy);
+relay-local-api 833.2MiB / 1.5GiB;relay-local-postgres 675.9MiB / 2GiB;relay-local-clickhouse 1.248GiB / 2GiB;relay-local-redis 6.801MiB / 192MiB;== 2026-12-22 02:33:09 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 3953MiB; root disk used 21.8 GiB; api 0.69, clickhouse 0.77, postgres 0.06, redis 0.05
+relay-local-api Up 7 hours (healthy);relay-local-postgres Up 16 hours (healthy);relay-local-clickhouse Up 13 hours (healthy);relay-local-redis Up 8 hours (healthy);
+relay-local-api 803.7MiB / 1.5GiB;relay-local-postgres 663.3MiB / 2GiB;relay-local-clickhouse 1.187GiB / 2GiB;relay-local-redis 6.676MiB / 192MiB;== 2026-12-22 03:03:11 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4167MiB; root disk used 21.9 GiB; api 0.70, clickhouse 0.74, postgres 0.06, redis 0.05
+relay-local-api Up 8 hours (healthy);relay-local-postgres Up 17 hours (healthy);relay-local-clickhouse Up 14 hours (healthy);relay-local-redis Up 8 hours (healthy);
+relay-local-api 852.3MiB / 1.5GiB;relay-local-postgres 667.6MiB / 2GiB;relay-local-clickhouse 1.2GiB / 2GiB;relay-local-redis 6.762MiB / 192MiB;== 2026-12-22 03:33:13 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4361MiB; root disk used 22.8 GiB; api 0.71, clickhouse 0.73, postgres 0.05, redis 0.05
+relay-local-api Up 8 hours (healthy);relay-local-postgres Up 17 hours (healthy);relay-local-clickhouse Up 14 hours (healthy);relay-local-redis Up 9 hours (healthy);
+relay-local-api 807.4MiB / 1.5GiB;relay-local-postgres 672.2MiB / 2GiB;relay-local-clickhouse 1.179GiB / 2GiB;relay-local-redis 6.559MiB / 192MiB;== 2026-12-22 04:03:16 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4408MiB; root disk used 23.3 GiB; api 0.72, clickhouse 0.74, postgres 0.06, redis 0.05
+relay-local-api Up 9 hours (healthy);relay-local-postgres Up 18 hours (healthy);relay-local-clickhouse Up 15 hours (healthy);relay-local-redis Up 9 hours (healthy);
+relay-local-api 820.7MiB / 1.5GiB;relay-local-postgres 664.8MiB / 2GiB;relay-local-clickhouse 1.264GiB / 2GiB;relay-local-redis 6.449MiB / 192MiB;== 2026-12-22 04:33:18 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.92 of 2 cores; used RAM now 4151MiB; root disk used 23.8 GiB; api 0.70, clickhouse 0.77, postgres 0.06, redis 0.05
+relay-local-api Up 9 hours (healthy);relay-local-postgres Up 18 hours (healthy);relay-local-clickhouse Up 15 hours (healthy);relay-local-redis Up 10 hours (healthy);
+relay-local-api 802.7MiB / 1.5GiB;relay-local-postgres 677.5MiB / 2GiB;relay-local-clickhouse 1.21GiB / 2GiB;relay-local-redis 6.652MiB / 192MiB;== 2026-12-22 05:03:20 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.92 of 2 cores; used RAM now 3965MiB; root disk used 24.9 GiB; api 0.70, clickhouse 0.76, postgres 0.06, redis 0.05
+relay-local-api Up 10 hours (healthy);relay-local-postgres Up 19 hours (healthy);relay-local-clickhouse Up 16 hours (healthy);relay-local-redis Up 10 hours (healthy);
+relay-local-api 793MiB / 1.5GiB;relay-local-postgres 666.3MiB / 2GiB;relay-local-clickhouse 1.25GiB / 2GiB;relay-local-redis 5.461MiB / 192MiB;== 2026-12-22 05:33:21 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.92 of 2 cores; used RAM now 4045MiB; root disk used 25.1 GiB; api 0.70, clickhouse 0.77, postgres 0.06, redis 0.05
+relay-local-api Up 10 hours (healthy);relay-local-postgres Up 19 hours (healthy);relay-local-clickhouse Up 16 hours (healthy);relay-local-redis Up 11 hours (healthy);
+relay-local-api 804MiB / 1.5GiB;relay-local-postgres 663.2MiB / 2GiB;relay-local-clickhouse 1.368GiB / 2GiB;relay-local-redis 5.367MiB / 192MiB;== 2026-12-22 06:03:23 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4068MiB; root disk used 25.8 GiB; api 0.69, clickhouse 0.78, postgres 0.06, redis 0.05
+relay-local-api Up 11 hours (healthy);relay-local-postgres Up 20 hours (healthy);relay-local-clickhouse Up 17 hours (healthy);relay-local-redis Up 11 hours (healthy);
+relay-local-api 809MiB / 1.5GiB;relay-local-postgres 676.2MiB / 2GiB;relay-local-clickhouse 1.224GiB / 2GiB;relay-local-redis 5.543MiB / 192MiB;== 2026-12-22 06:33:25 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4273MiB; root disk used 25.8 GiB; api 0.68, clickhouse 0.79, postgres 0.06, redis 0.05
+relay-local-api Up 11 hours (healthy);relay-local-postgres Up 20 hours (healthy);relay-local-clickhouse Up 17 hours (healthy);relay-local-redis Up 12 hours (healthy);
+relay-local-api 766MiB / 1.5GiB;relay-local-postgres 663.2MiB / 2GiB;relay-local-clickhouse 1.255GiB / 2GiB;relay-local-redis 5.273MiB / 192MiB;== 2026-12-22 07:03:26 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4217MiB; root disk used 26.0 GiB; api 0.68, clickhouse 0.79, postgres 0.06, redis 0.05
+relay-local-api Up 12 hours (healthy);relay-local-postgres Up 21 hours (healthy);relay-local-clickhouse Up 18 hours (healthy);relay-local-redis Up 12 hours (healthy);
+relay-local-api 786.2MiB / 1.5GiB;relay-local-postgres 675.9MiB / 2GiB;relay-local-clickhouse 1.253GiB / 2GiB;relay-local-redis 5.594MiB / 192MiB;== 2026-12-22 07:33:29 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.93 of 2 cores; used RAM now 4052MiB; root disk used 27.2 GiB; api 0.69, clickhouse 0.77, postgres 0.06, redis 0.05
+relay-local-api Up 12 hours (healthy);relay-local-postgres Up 21 hours (healthy);relay-local-clickhouse Up 18 hours (healthy);relay-local-redis Up 13 hours (healthy);
+relay-local-api 806.9MiB / 1.5GiB;relay-local-postgres 662.7MiB / 2GiB;relay-local-clickhouse 1.298GiB / 2GiB;relay-local-redis 5.594MiB / 192MiB;== 2026-12-22 08:03:31 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.88 of 2 cores; used RAM now 2688MiB; root disk used 19.5 GiB; api 0.67, clickhouse 0.75, postgres 0.06, redis 0.05
+relay-local-postgres Up 16 seconds (healthy);relay-local-clickhouse Up 16 seconds (healthy);relay-local-redis Up 16 seconds (healthy);
+relay-local-clickhouse 801.4MiB / 2GiB;relay-local-redis 3.875MiB / 192MiB;== 2026-12-22 08:33:33 IST
+rounds done: 4 of 100 (each 10 lakh)
+last round 4: 371.1s, 2694/s settled, carrier total 4,000,000, webhook give-ups 0, retries 0, stalled False
+last 5 rounds avg 3723/s; all rounds min 2694 max 4579
+  1210s carrier 4496529 (5627/s) backlog 503471 settled 4000000 active 10 (late 0) webhooks pending 1248759
+last 30 min: box CPU avg 1.88 of 2 cores; used RAM now 2688MiB; root disk used 19.5 GiB; api 0.67, clickhouse 0.75, postgres 0.06, redis 0.05
+relay-local-api Up 11 minutes (healthy);relay-local-redis Up 11 minutes (healthy);relay-local-postgres Up 11 minutes (healthy);relay-local-clickhouse Up 11 minutes (healthy);
+relay-local-api 1.265GiB / 1.5GiB;relay-local-redis 6.527MiB / 192MiB;relay-local-postgres 915.7MiB / 2GiB;relay-local-clickhouse 1.26GiB / 2GiB;

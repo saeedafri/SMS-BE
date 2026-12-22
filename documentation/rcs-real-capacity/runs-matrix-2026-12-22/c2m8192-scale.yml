@@ -1,0 +1,8 @@
+services:
+  clickhouse:
+    deploy: {resources: {limits: {memory: 2048M, cpus: "1.5"}}}
+  postgres:
+    deploy: {resources: {limits: {memory: 2048M}}}
+  api:
+    environment: {GOMEMLIMIT: 1200MiB}
+    deploy: {resources: {limits: {memory: 1536M}}}

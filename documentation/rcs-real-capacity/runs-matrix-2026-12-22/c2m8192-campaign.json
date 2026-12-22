@@ -1,0 +1,536 @@
+{
+  "n": 100000,
+  "channel": "RCS",
+  "config": {
+    "accountTPS": "5000",
+    "accounts": 4,
+    "airtel": {
+      "burst": 0,
+      "limiter": "window",
+      "pinAgents": false,
+      "retryAfter": "",
+      "tpsPerCustomerId": 5000
+    },
+    "batchSize": 500,
+    "carrier": "host.orb.internal:9090",
+    "dlrDelay": "5s",
+    "dlrFailPct": 0.5,
+    "rcsFailPct": 0,
+    "rcsRespDelay": "80ms",
+    "readDelay": "1s",
+    "readPct": 30,
+    "tenants": 10,
+    "vendor": "airtel",
+    "webhookConcurrency": 512,
+    "webhookRate": 0
+  },
+  "tenants": [
+    "d1ea96a2-d994-484a-adca-4364b8715693",
+    "933ad19c-ac98-4baf-877b-04d41b474007",
+    "ba995404-4afb-4587-a7cb-043597a12700",
+    "df261625-7416-4fc6-a5ca-8fff07d42adc",
+    "92159e88-cf17-41a5-8377-327f79a6c338",
+    "f8b810f5-fc34-4cff-8ac5-11ee0703d379",
+    "ac319515-bb83-459d-acc7-ca1d15fb4204",
+    "1f8679a8-c814-49f3-9cc1-e45c2736af08",
+    "1cdc4a4a-515d-4e33-8cf6-03f489f84f61",
+    "508d859a-aa35-4045-96eb-33ac011d9f2a"
+  ],
+  "seedSeconds": 17.815187417,
+  "launchSeconds": 2.557888292,
+  "wallSeconds": 648.022062625,
+  "submitPerSecond": 1250.5461178066057,
+  "settlePerSecond": 1394.6541482606192,
+  "carrierRequestsPerSecond": 1250.5461178066057,
+  "webhooks": {
+    "errors": {
+      "Post \"http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829": 9985
+    },
+    "failed": 534,
+    "latencyMax": "1m0.009s",
+    "latencyP50": "25ms",
+    "latencyP90": "72.4ms",
+    "latencyP95": "170.7ms",
+    "latencyP99": "7.0954s",
+    "peakConcurrency": 512,
+    "perSecond": 1638.270837053757,
+    "posted": 1045706,
+    "reads": 240371,
+    "retries": 9451
+  },
+  "carrierPacing": {
+    "capTPS": 5000,
+    "carrierHandlerMax": "411ms",
+    "carrierHandlerP50": "80ms",
+    "carrierHandlerP99": "86.5ms",
+    "max1s": 19959,
+    "max30sAvg": 3883.9,
+    "maxOverCap": 14959,
+    "p50Second": 67,
+    "p99Second": 10176,
+    "seconds": 646,
+    "secondsOverCap": 66
+  },
+  "campaigns": [
+    {
+      "id": "33781f88-7228-4532-ac27-519cd3ba731e",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 9763,
+        "Delivered": 76185,
+        "Failed": 14052,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "6cf95a57-f14d-4230-a1cc-8385bd9c54ea",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 9214,
+        "Delivered": 78740,
+        "Failed": 12046,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "ce4e073e-e24f-4054-acd7-08e7ab33d66d",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 11353,
+        "Delivered": 77053,
+        "Failed": 11594,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "c1d25a02-966d-4c50-8e51-d902f3a630d0",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 10496,
+        "Delivered": 77103,
+        "Failed": 12401,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "4e29e305-b41a-4a84-9ee7-24b9e5efa643",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 11570,
+        "Delivered": 77407,
+        "Failed": 11023,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "59860cc2-2c27-434c-85d1-d98a513228bc",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 11061,
+        "Delivered": 76492,
+        "Failed": 12447,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "94893cd5-faa3-454f-8c64-7896d9d7200e",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 10584,
+        "Delivered": 78996,
+        "Failed": 10420,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "62ddd190-a650-41ea-a76f-1def19c46476",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 11469,
+        "Delivered": 76756,
+        "Failed": 11775,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "f59cf01d-2da4-4351-a2a0-f76c0f1f28ba",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 10224,
+        "Delivered": 77162,
+        "Failed": 12614,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    },
+    {
+      "id": "fdb1c25c-8fcf-43e6-8dea-82660a0ce655",
+      "status": "sent",
+      "recipients": 100000,
+      "counts": {
+        "Queued": 0,
+        "Sent": 10522,
+        "Delivered": 77081,
+        "Failed": 12397,
+        "Rejected": 0,
+        "Read": 0,
+        "Cancelled": 0
+      }
+    }
+  ],
+  "operator": {
+    "accepted": 805664,
+    "badRequests": 0,
+    "capabilityCalls": 0,
+    "peakConcurrency": 3438,
+    "refused": 0,
+    "requests": 805664,
+    "retriedAfter429": 0,
+    "sentTwice": 11,
+    "throttled429": 0,
+    "throttledNeverRetried": 0,
+    "undelivered": 4004,
+    "webhookFailed": 534,
+    "webhookPeakConcurrency": 512,
+    "webhookReads": 240371,
+    "webhookRetries": 9451,
+    "webhooksPosted": 1045706
+  },
+  "wallet": {
+    "charged": 30773085,
+    "expected": 30773085
+  },
+  "outcomes": {
+    "accepted": 84,
+    "carrier_rejected carrier_unreachable": 116908,
+    "delivered": 772975,
+    "read_at set": 231817,
+    "submitted": 106172,
+    "undelivered unreachable_handset": 3861
+  },
+  "containers": {
+    "relay-local-api": {
+      "samples": 128,
+      "cpuPeakPct": 191.45,
+      "cpuAvgPct": 44.58843750000002,
+      "memPeakMiB": 1336.32,
+      "memAvgMiB": 1044.2799375000002
+    },
+    "relay-local-clickhouse": {
+      "samples": 128,
+      "cpuPeakPct": 140.33,
+      "cpuAvgPct": 45.23796874999997,
+      "memPeakMiB": 1359.872,
+      "memAvgMiB": 1100.5245937500003
+    },
+    "relay-local-postgres": {
+      "samples": 128,
+      "cpuPeakPct": 190.82,
+      "cpuAvgPct": 5.8834375,
+      "memPeakMiB": 971.4,
+      "memAvgMiB": 925.0445312500001
+    },
+    "relay-local-redis": {
+      "samples": 128,
+      "cpuPeakPct": 2.52,
+      "cpuAvgPct": 0.6690625,
+      "memPeakMiB": 5.645,
+      "memAvgMiB": 5.375867187499995
+    }
+  },
+  "postgresActive": {
+    "CPU\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 8,
+    "CPU\t SELECT count(*) FROM contacts c WHERE ($1::uuid IS NULL OR EXISTS ( SELECT 1 FROM contact_list_memb": 10,
+    "CPU\t WITH candidates AS MATERIALIZED (SELECT * FROM contacts c WHERE c.tenant_id = $1 AND (c.created_at,": 7,
+    "CPU\tDELETE FROM pending_holds WHERE id = $1": 1,
+    "IO:BufFileRead\t SELECT ARRAY(SELECT f FROM unnest($3::text[]) AS f WHERE btrim(coalesce(c.fields -\u003e\u003e f, '')) \u003c\u003e '')": 1,
+    "IO:WALSync\tcommit": 3,
+    "LWLock:WALWrite\tcommit": 1,
+    "Lock:transactionid\tINSERT INTO wallet_balances (tenant_id, currency) VALUES ($1, $2) ON CONFLICT (tenant_id, currency)": 1,
+    "Timeout:VacuumDelay\tautovacuum: ANALYZE public.wallet_ledger": 1
+  },
+  "slowClickHouse": [
+    {
+      "avgMs": 169.3,
+      "calls": "261",
+      "readRows": "76804844",
+      "sample": " SELECT id, status, segments, cost_minor, currency, campaign_id, campaign_name, journey_id, journey_name, channel, count",
+      "seconds": 44.2,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 13,
+      "calls": "3271",
+      "readRows": "3008653",
+      "sample": "INSERT INTO messages ( tenant_id, id, campaign_id, campaign_name, journey_id, journey_name, conversation_id, channel, co",
+      "seconds": 42.6,
+      "writtenRows": "3008653"
+    },
+    {
+      "avgMs": 10.9,
+      "calls": "3271",
+      "readRows": "6017306",
+      "sample": "INSERT INTO message_events (tenant_id, message_id, from_state, to_state, error_code, detail, occurred_at, campaign_id) F",
+      "seconds": 35.6,
+      "writtenRows": "7562325"
+    },
+    {
+      "avgMs": 4.8,
+      "calls": "4885",
+      "readRows": "418607",
+      "sample": "SELECT key, tenant_id, message_id, created_at FROM message_refs WHERE key IN ('AIRTEL:01madsvaa70001hwvjyk45cc6a','AIRTE",
+      "seconds": 23.4,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 15.8,
+      "calls": "992",
+      "readRows": "0",
+      "sample": "INSERT INTO message_refs (key, tenant_id, message_id, created_at) FORMAT Native",
+      "seconds": 15.7,
+      "writtenRows": "0"
+    },
+    {
+      "avgMs": 21.6,
+      "calls": "639",
+      "readRows": "0",
+      "sample": "INSERT INTO server_log (at, level, msg, request_id, method, route, status, duration_ms, auth, tenant_id, user_id, operat",
+      "seconds": 13.8,
+      "writtenRows": "0"
+    }
+  ],
+  "clickhouseMerges": [
+    {
+      "mergeSeconds": 91,
+      "merges": "1061",
+      "newParts": "3271",
+      "rowsInserted": "3008653",
+      "rowsMerged": "47238792",
+      "table": "messages"
+    },
+    {
+      "mergeSeconds": 38,
+      "merges": "1424",
+      "newParts": "3271",
+      "rowsInserted": "3008653",
+      "rowsMerged": "115681038",
+      "table": "message_events"
+    },
+    {
+      "mergeSeconds": 19,
+      "merges": "333",
+      "newParts": "639",
+      "rowsInserted": "1081743",
+      "rowsMerged": "58596242",
+      "table": "server_log"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "601",
+      "newParts": "3005",
+      "rowsInserted": "14386",
+      "rowsMerged": "34450",
+      "table": "campaign_counts"
+    },
+    {
+      "mergeSeconds": 1,
+      "merges": "601",
+      "newParts": "3005",
+      "rowsInserted": "9827",
+      "rowsMerged": "34955",
+      "table": "message_rollup_hourly"
+    }
+  ],
+  "sizes": {
+    "after": {
+      "postgresBytes": 1506212887,
+      "clickhouseBytes": {
+        "campaign_counts": 1275,
+        "message_events": 28078093,
+        "message_rollup_hourly": 2037,
+        "messages": 41454570,
+        "server_log": 2165359508
+      }
+    },
+    "seeded": {
+      "postgresBytes": 1506319383,
+      "clickhouseBytes": {
+        "server_log": 2160136926
+      }
+    },
+    "start": {
+      "postgresBytes": 708467735,
+      "clickhouseBytes": {
+        "server_log": 2160134543
+      }
+    }
+  },
+  "apiErrors": {
+    "ERROR request failed": 190,
+    "WARN delivery receipt matched no message": 27283,
+    "WARN delivery report not on disk in time; asking the carrier to send it again": 190,
+    "WARN request refused or slow": 4431
+  },
+  "checks": [
+    "FAIL no message sent twice: 11 duplicate sends of one (template, number) [01madssh6y0001hwvjyk45c234 +919800026904 01madssh910001hwvjyk45c235 +919800002781 01madssh6y0001hwvjyk45c234 +919800083832 01madssgzx0001hwvjyk45c231 +919800024267 01madssgzx0001hwvjyk45c231 +919800033229]",
+    "PASS carrier saw no malformed or unauthorised request: 0 bad",
+    "NOTE airtel 429s 0 (by customer id map[Profile_ltc85a7918_00:0 Profile_ltc85a7918_01:0 Profile_ltc85a7918_02:0 Profile_ltc85a7918_03:0]), Relay retries after a 429 0",
+    "PASS every message answered 429 was sent again: 0 never were",
+    "PASS no capability calls for a text template: 0",
+    "PASS no message refused at the gate: 0 rejected",
+    "FAIL every message settled: 106256 still queued or sent",
+    "FAIL delivered 772975 + failed 120769 + rejected 0 == recipients 1000000",
+    "FAIL delivered + failed (refunded) 893744 == sent to the carrier 805664 (accepted 805664 + refused 0)",
+    "FAIL delivered 772975 == carrier accepted 805664 - reported failed 4004",
+    "PASS every message settled exactly once: 893744 terminal events for 893744 settled messages",
+    "FAIL wallets charged 30773085 paise == delivered 772975 x 35",
+    "PASS refunds 4226915 paise == failed 120769 x 35",
+    "FAIL holds 35000000 paise == (delivered + failed) 893744 x 35",
+    "FAIL no webhook given up after 5 attempts: 534 gave up",
+    "NOTE webhooks posted 1045706 (reads 240371), retried 9451, errors map[Post \"http://127.0.0.1:8080/v1/carrier-webhooks/rcs/airtel/42e157b60732c9c0a1829:9985]",
+    "PASS every receipt matched a message Relay sent: 0 unmatched"
+  ],
+  "errors": [
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0: Get \"http://127.0.0.1:8080/v1/campaigns/c1d25a02-966d-4c50-8e51-d902f3a630d0\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643: Get \"http://127.0.0.1:8080/v1/campaigns/4e29e305-b41a-4a84-9ee7-24b9e5efa643\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655: Get \"http://127.0.0.1:8080/v1/campaigns/fdb1c25c-8fcf-43e6-8dea-82660a0ce655\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e: Get \"http://127.0.0.1:8080/v1/campaigns/33781f88-7228-4532-ac27-519cd3ba731e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea: Get \"http://127.0.0.1:8080/v1/campaigns/6cf95a57-f14d-4230-a1cc-8385bd9c54ea\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e: Get \"http://127.0.0.1:8080/v1/campaigns/94893cd5-faa3-454f-8c64-7896d9d7200e\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476: Get \"http://127.0.0.1:8080/v1/campaigns/62ddd190-a650-41ea-a76f-1def19c46476\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba: Get \"http://127.0.0.1:8080/v1/campaigns/f59cf01d-2da4-4351-a2a0-f76c0f1f28ba\": dial tcp 127.0.0.1:8080: connect: can't assign requested address",
+    "GET /v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc: Get \"http://127.0.0.1:8080/v1/campaigns/59860cc2-2c27-434c-85d1-d98a513228bc\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+    "GET /v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d: Get \"http://127.0.0.1:8080/v1/campaigns/ce4e073e-e24f-4054-acd7-08e7ab33d66d\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+    "stalled: 106256 messages still 'sent' a minute after the last receipt was acknowledged",
+    "tenant 0: counts do not add up: delivered 76185 + failed 14052 + rejected 0 != recipients 100000",
+    "tenant 1: counts do not add up: delivered 78740 + failed 12046 + rejected 0 != recipients 100000",
+    "tenant 2: counts do not add up: delivered 77053 + failed 11594 + rejected 0 != recipients 100000",
+    "tenant 3: counts do not add up: delivered 77103 + failed 12401 + rejected 0 != recipients 100000",
+    "tenant 4: counts do not add up: delivered 77407 + failed 11023 + rejected 0 != recipients 100000",
+    "tenant 5: counts do not add up: delivered 76492 + failed 12447 + rejected 0 != recipients 100000",
+    "tenant 6: counts do not add up: delivered 78996 + failed 10420 + rejected 0 != recipients 100000",
+    "tenant 7: counts do not add up: delivered 76756 + failed 11775 + rejected 0 != recipients 100000",
+    "tenant 8: counts do not add up: delivered 77162 + failed 12614 + rejected 0 != recipients 100000",
+    "tenant 9: counts do not add up: delivered 77081 + failed 12397 + rejected 0 != recipients 100000",
+    "delivered 772975, but the carrier accepted 805664 and reported 4004 undelivered",
+    "240371 read webhooks answered 200, but 231817 messages have read_at",
+    "FAIL no message sent twice: 11 duplicate sends of one (template, number) [01madssh6y0001hwvjyk45c234 +919800026904 01madssh910001hwvjyk45c235 +919800002781 01madssh6y0001hwvjyk45c234 +919800083832 01madssgzx0001hwvjyk45c231 +919800024267 01madssgzx0001hwvjyk45c231 +919800033229]",
+    "FAIL every message settled: 106256 still queued or sent",
+    "FAIL delivered 772975 + failed 120769 + rejected 0 == recipients 1000000",
+    "FAIL delivered + failed (refunded) 893744 == sent to the carrier 805664 (accepted 805664 + refused 0)",
+    "FAIL delivered 772975 == carrier accepted 805664 - reported failed 4004",
+    "FAIL wallets charged 30773085 paise == delivered 772975 x 35",
+    "FAIL holds 35000000 paise == (delivered + failed) 893744 x 35",
+    "FAIL no webhook given up after 5 attempts: 534 gave up"
+  ],
+  "dropped": true
+}
