@@ -1,0 +1,12 @@
+BEGIN;
+CREATE TEMP TABLE lt AS SELECT DISTINCT m.tenant_id FROM tenant_users m JOIN users u ON u.id = m.user_id WHERE u.email LIKE 'loadtest-%@relay.test';
+CREATE TEMP TABLE lt_emails AS SELECT u.email FROM users u JOIN tenant_users m ON m.user_id = u.id WHERE m.tenant_id IN (SELECT tenant_id FROM lt) AND u.email LIKE 'loadtest-%@relay.test';
+SELECT count(*) AS lt_tenants FROM lt;
+ALTER TABLE wallet_ledger DISABLE TRIGGER wallet_ledger_append_only;
+DELETE FROM tenants WHERE id IN (SELECT tenant_id FROM lt);
+ALTER TABLE wallet_ledger ENABLE TRIGGER wallet_ledger_append_only;
+DELETE FROM users WHERE email IN (SELECT email FROM lt_emails);
+DELETE FROM routes WHERE label = 'Load test RCS route'; DELETE FROM rcs_connections WHERE label IN ('Load test Trustsignal','Load test Airtel');
+COMMIT;
+VACUUM FULL contacts, contact_list_members;
+SELECT count(*) AS tenants_left FROM tenants; SELECT pg_size_pretty(pg_database_size('sms'));
